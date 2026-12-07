@@ -1,8 +1,8 @@
 # Plan: M1 — App shell and repository opening
 
-Status: in progress — code done and reviewed; user checks open (approved by user 2026-12-07; revised after Codex review, chat-000 msg-002). Updated: 2026-12-07.
+Status: done (approved by user 2026-12-07; user checks passed 2026-12-07; revised after Codex review, chat-000 msg-002). Updated: 2026-12-07.
 
-Part of [roadmap](roadmap.md), phase 1 (Foundation). Mock: `docs/mocks/index.html`, presets "Welcome", "Welcome: not a Git repository", "Welcome: last repository missing", "Repository menu".
+Part of [roadmap](../roadmap.md), phase 1 (Foundation). Mock: `docs/mocks/index.html`, presets "Welcome", "Welcome: not a Git repository", "Welcome: last repository missing", "Repository menu".
 
 ## Validation Commands
 
@@ -162,7 +162,7 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - `npm run tauri dev` opens an empty window. All validation commands pass.
 
-### [ ] Task 2: Window chrome and Welcome screen
+### [x] Task 2: Window chrome and Welcome screen
 
 #### Steps:
 
@@ -175,8 +175,8 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Visual checkpoint: the window drags by the title bar (also by the path text later), not by buttons; the traffic lights are centered in the bar; the screen matches the mock preset "Welcome".
 
-- User checks (open):
-  - [ ] Drag the window by the title bar and by the path text; buttons do not drag.
+- User checks (done by the user 2026-12-07):
+  - [x] Drag the window by the title bar and by the path text; buttons do not drag.
 
 ### [x] Task 3: Git executable, runner and `open_repository`
 
@@ -202,7 +202,7 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. The UI does not change in this task.
 
-### [ ] Task 4: Choose folder and app shell
+### [x] Task 4: Choose folder and app shell
 
 #### Steps:
 
@@ -218,10 +218,10 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Run the app: choose a repository → shell with its path; choose a controlled non-repository fixture folder (`./tmp/not-a-repo`) → error; choose a subfolder → shell with the root path.
 
-- User checks (open):
-  - [ ] Choose a repository in the native folder dialog → shell with its path.
-  - [ ] Choose `./tmp/not-a-repo` → error under the button.
-  - [ ] Choose a subfolder of a repository → shell with the root path.
+- User checks (done by the user 2026-12-07):
+  - [x] Choose a repository in the native folder dialog → shell with its path.
+  - [x] Choose `./tmp/not-a-repo` → error under the button.
+  - [x] Choose a subfolder of a repository → shell with the root path.
 
 ### [x] Task 5: Settings and reopen the last repository
 
@@ -238,7 +238,7 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Run the app: open two repositories, restart → the last one opens; rename its folder, restart → Welcome with the message and the other repository in the list.
 
-### [ ] Task 6: Repository menu
+### [x] Task 6: Repository menu
 
 #### Steps:
 
@@ -251,10 +251,10 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Run the app: switch between three repositories with the menu; the mock preset "Repository menu" and the app look the same.
 
-- User checks (open):
-  - [ ] Open the menu and compare it with the mock preset "Repository menu"; switch between repositories.
+- User checks (done by the user 2026-12-07):
+  - [x] Open the menu and compare it with the mock preset "Repository menu"; switch between repositories.
 
-### [ ] Task 7: Packaged app check
+### [x] Task 7: Packaged app check
 
 #### Steps:
 
@@ -268,11 +268,11 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - The checks in steps 2–3 by hand. A clean Mac without Command Line Tools is checked in M6.
 
-- User checks (open):
-  - [ ] Last repository in `~/Documents`, start the `.app` from Finder, choose **Allow** → the repository opens; start again → it opens with no question.
-  - [ ] Reset with `tccutil reset SystemPolicyDocumentsFolder dev.gitview.app`, start again, choose **Don't Allow** → `permission_denied` text, recent entry kept; start again → same text.
-  - [ ] Choose a folder in `~/Documents` with the native picker → it opens.
-  - [ ] On the waiting screen: **Cancel** → Welcome; **Choose another folder…** → that folder opens.
+- User checks (done by the user 2026-12-07):
+  - [x] Last repository in `~/Documents`, start the `.app` from Finder, choose **Allow** → the repository opens; start again → it opens with no question.
+  - [x] Reset with `tccutil reset SystemPolicyDocumentsFolder dev.gitview.app`, start again, choose **Don't Allow** → `permission_denied` text, recent entry kept; start again → same text.
+  - [x] Choose a folder in `~/Documents` with the native picker → it opens.
+  - [x] On the waiting screen: **Cancel** → Welcome; **Choose another folder…** → that folder opens.
 ## Decisions
 
 - Codex review (chat-000 msg-002), accepted by agent, all ten findings applied to this plan and the roadmap. Claims checked by hand: `GIT_DIR` override of `-C` [code-trace+agent-check]; mock `layout()` drops parents outside the list (`docs/mocks/index.html:288`) [code-trace+agent-check].
@@ -310,6 +310,7 @@ One task = one commit; each commit keeps the app working and the checks green.
   - Fix: `Info.plist` usage texts (Documents, Desktop, Downloads, removable and network volumes; checked in the built bundle with PlistBuddy). The texts only explain the question; they do not give access. The "Opening repository…" screen shows the path; after 1.5 s it says that macOS may ask for access, with "Cancel" and "Choose another folder…" (a late result of the stopped request is ignored); ⌘O works while an open waits (Codex, msg-013).
   - Not checked by the agent, because the agent must not answer the macOS access question: "Allow", "Don't Allow" (expected: `permission_denied` text, recent entry kept), relaunch after each, and a Documents folder chosen in the native picker. User checks.
 - Batch 3 review (Codex, chat-000 msg-015): `startup()` kept `starting` true until the automatic reopen settled, so Cancel or a failed replacement during a waiting reopen showed only the title bar. Fixed: the reopen starts (and sets `opening`) before `starting` becomes false; 2 tests fail before and pass after. Task status corrected: tasks with open user checks stay unchecked. Agent, from review.
+- User checks passed (user, 2026-12-07: "all good"): window drag, native folder dialog (repository, not a repository, subfolder), repository menu vs mock, Documents access (Allow / Don't Allow / relaunch / picker / Cancel / Choose another).
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.

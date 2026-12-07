@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0 done; M1 code done and reviewed, user checks open). Updated: 2026-12-07.
+Status: in progress (M0 and M1 done; M2 next). Updated: 2026-12-07.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -45,7 +45,7 @@ Phases group milestones by what the user can do at the end.
 
 ### M1 — App shell and repository opening
 
-Plan: [m1-app-shell.md](m1-app-shell.md).
+Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
 
 - Scaffold Tauri v2 + React + TypeScript + Vite + Tailwind. Window with an overlay title bar (traffic lights + repository selector in one row, as in the mock).
 - Find a usable `git` executable for a Finder launch (login-shell `PATH`, known install paths, version check). Clear errors for missing or unusable Git.
@@ -129,9 +129,9 @@ The task lists go into each milestone file when we start that milestone.
 
 - Open `docs/mocks/index.html` and click through every preset.
 
-### [ ] M1: App shell and repository opening
+### [x] M1: App shell and repository opening
 
-See [m1-app-shell.md](m1-app-shell.md). User checks still open: window drag, native folder dialog, macOS folder access (Allow / Don't Allow).
+See [completed/m1-app-shell.md](completed/m1-app-shell.md). Done 2026-12-07; user checks passed.
 
 ### [ ] M2–M6
 
