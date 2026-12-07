@@ -238,14 +238,14 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. No visible UI change yet (the store is not used by a view).
 
-### [ ] Task 5: Branch explorer
+### [x] Task 5: Branch explorer
 
 #### Steps:
 
-1. [ ] `refsTree.ts`: build the tree from refs, sort folders first, filter by query, limit rows; unit tests (folders, `origin/feat/x`, a branch `a` next to a folder `a/b`, search, limit).
-2. [ ] `BranchExplorer.tsx` per Design; selecting a row calls `select()`; collapse state in the history store.
-3. [ ] `HistoryView.tsx`: sidebar uses it; main area shows the selected ref name and session state until Task 6.
-4. [ ] Component tests (happy-dom): sections and counts, collapse, search with no match + clear, HEAD dot, detached row, a tag with `target: null` is not selectable.
+1. [x] `refsTree.ts`: build the tree from refs, sort folders first, filter by query, limit rows; unit tests (folders, `origin/feat/x`, a branch `a` next to a folder `a/b`, search, limit).
+2. [x] `BranchExplorer.tsx` per Design; selecting a row calls `select()`; collapse state in the history store.
+3. [x] `HistoryView.tsx`: sidebar uses it; main area shows the selected ref name and session state until Task 6.
+4. [x] Component tests (happy-dom): sections and counts, collapse, search with no match + clear, HEAD dot, detached row, a tag with `target: null` is not selectable.
 
 #### Verification & Tests
 
@@ -287,6 +287,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- Task 5 details (agent): sections without refs show with count 0 when no search is set (as in the mock); tags use a tag icon (the mock uses the branch icon for all rows); a ref with `target: null` is a disabled row with a hint; the detached-HEAD row shows only without a search. Checked in `tauri dev` on this repository against the mock preset "History" (screenshot `tmp/t5-dev.png`) [code-trace+agent-check].
 - Codex batch 1 review (chat-002 msg-003), accepted by agent; each finding reproduced with a failing test first: (Major) shutdown returned while a resolve child still ran, and replaced sessions were not waited for → the resolve is spawned under the session lock with its group registered (`collect_limited`), retired sessions stay in the slot until reaped, shutdown cancels and waits for all of them within 1 s; (Major) a stderr read error counted as EOF → it is `git_failed`; (Minor) a known cut record waited for the page deadline → it fails at once; (Minor) queue and record limits could be passed by one record or by the NUL bytes → exact limits with boundary tests. Design text updated. The spawn-lock comment now says it covers only spawns through `process::spawn` (Codex). Also: a cancel drops the record queue (agent).
 - Test fixtures: fake-Git scripts and their data paths use `$dir` (the `-C` folder), so the script text is the same in every run and the cache in `tmp/rust-tests/fakes` stops growing (it grew by 13 scripts per run, which made the M1 locate timing test fail again). Agent.
 - Task 4 details (agent): page intents live in `src/services/intents.ts` (the first `next()` awaits `history_epoch()` and the claim `close_history(epoch, 0)`; a failed epoch call is asked again); `useHistoryStore` (`src/app/historyMount.ts`) makes the store in an effect and the view reads the live store from the `currentHistory` holder (no `setState` in an effect), and uses it only when its `root` and `openedId` match; a page writes only while its session object is the current one (a refresh keeps the old list until the new session's first page, then replaces it); `select` of the ref that is already shown without an error does nothing; Tags start collapsed (`collapsed` = `{"tags"}`). Mutation checks: without the generation check after `startHistory`, or without the `openedId` guard, the order tests fail [code-trace+agent-check].

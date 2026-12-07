@@ -61,7 +61,11 @@ export default function AppShell({ repository }: Props) {
       ) : null}
       <TabBar />
       {/* key: a successful open (also of the same root) makes a new view and history store */}
-      <HistoryView key={`${repository.root}#${openedId}`} repository={repository} />
+      <HistoryView
+        key={`${repository.root}#${openedId}`}
+        repository={repository}
+        openedId={openedId}
+      />
     </div>
   );
 }
