@@ -1,6 +1,6 @@
 # Plan: M2 — Branches, commit list, refresh
 
-Status: in progress (approved: Codex, chat-001 msg-011; user 2026-12-07: "commit the doc. and handoff implementation of m2 to a new session in autopilot mode"). Updated: 2026-12-07.
+Status: in progress — all tasks done and reviewed (Codex chat-002 msg-005, msg-009); waits for the user checks in Task 7 (approved: Codex, chat-001 msg-011; user 2026-12-07: "commit the doc. and handoff implementation of m2 to a new session in autopilot mode"). Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html`, presets "History", "History: other branch", "Branch search: no match", "Loading". Branch: `m2-history` (made from `m1-app-shell`, because M1 is not merged into `master` yet).
 
@@ -272,7 +272,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 1. [x] Refresh button on; ⌘R in `App.tsx` with `preventDefault`.
 2. [x] Measure in the dev app on `tmp/fixtures/history-50k`: time to the first page, time per page while scrolling, memory (`ps -o rss` of the app and its WebContent process) after all 50k are loaded. Set the final page size and write the numbers into Decisions.
-3. [x] Make a commit in a fixture repository while the app shows it, press ⌘R → the new commit is first; delete the selected branch, ⌘R → fallback and notice.
+3. [x] Check the refresh path through the debug timer (`GITVIEW_DEV_REFRESH`): a new fixture commit appears first; deleting the selected branch produces the fallback and notice. Actual ⌘R and button input remain in the user checks below.
 4. [x] Roadmap: M2 status.
 
 #### Verification & Tests
