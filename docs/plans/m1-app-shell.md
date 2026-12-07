@@ -1,6 +1,6 @@
 # Plan: M1 — App shell and repository opening
 
-Status: approved (user, 2026-12-07; revised after Codex review, chat-000 msg-002). Updated: 2026-12-07.
+Status: in progress (approved by user 2026-12-07; revised after Codex review, chat-000 msg-002). Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 1 (Foundation). Mock: `docs/mocks/index.html`, presets "Welcome", "Welcome: not a Git repository", "Welcome: last repository missing", "Repository menu".
 
@@ -147,15 +147,15 @@ Drag: `data-tauri-drag-region` works only on the element that has it [docs-trace
 
 One task = one commit; each commit keeps the app working and the checks green.
 
-### [ ] Task 1: Scaffold Tauri v2 + React + TypeScript + Tailwind
+### [x] Task 1: Scaffold Tauri v2 + React + TypeScript + Tailwind
 
 #### Steps:
 
-1. [ ] Run `npm create tauri-app@latest` (template React + TypeScript, npm) in `./tmp/scaffold`, then move the files to the root. The root is not empty (`docs/`), so the tool cannot write there directly.
-2. [ ] Set identifier `dev.gitview.app` (codename), product name `GitView`.
-3. [ ] Add Tailwind (version per open question 4); `app.css` with the mock tokens (colors, 13px base, system font, JetBrains Mono from `@fontsource`, so it works offline).
-4. [ ] Add ESLint (typescript-eslint, react-hooks) + Prettier, Vitest; scripts `lint`, `typecheck` (`tsc -b`), `test` (`vitest run --passWithNoTests`), `build`, `mocks`.
-5. [ ] Replace the template page with an empty white window. Add `.gitignore` items (`node_modules`, `dist`, `src-tauri/target`, `tmp`).
+1. [x] Run `npm create tauri-app@latest` (template React + TypeScript, npm) in `./tmp/scaffold`, then move the files to the root. The root is not empty (`docs/`), so the tool cannot write there directly.
+2. [x] Set identifier `dev.gitview.app` (codename), product name `GitView`.
+3. [x] Add Tailwind (version per open question 4); `app.css` with the mock tokens (colors, 13px base, system font, JetBrains Mono from `@fontsource`, so it works offline).
+4. [x] Add ESLint (typescript-eslint, react-hooks) + Prettier, Vitest; scripts `lint`, `typecheck` (`tsc -b`), `test` (`vitest run --passWithNoTests`), `build`, `mocks`.
+5. [x] Replace the template page with an empty white window. Add `.gitignore` items (`node_modules`, `dist`, `src-tauri/target`, `tmp`).
 
 #### Verification & Tests
 

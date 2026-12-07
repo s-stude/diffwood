@@ -1,0 +1,11 @@
+dist
+src-tauri
+docs
+tmp
+tauri-skills
+node_modules
+package-lock.json
+.peer-chats
+.handoffs
+.idea
+.claude
