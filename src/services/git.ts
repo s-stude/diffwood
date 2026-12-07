@@ -121,13 +121,14 @@ export function devOpenPath(): Promise<string | null> {
 }
 
 export type DevAutoScroll =
-  { mode: "end" | "sweep" | "details" } | { mode: "step"; steps: number } | null;
+  { mode: "end" | "sweep" | "details" } | { mode: "step"; steps: number; open: boolean } | null;
 
 export async function devAutoScroll(): Promise<DevAutoScroll> {
   const mode = await devCall<string | null>("dev_autoscroll", {}, null);
   if (mode === "end" || mode === "sweep" || mode === "details") return { mode };
-  const step = /^step(?::(\d+))?$/.exec(mode ?? "");
-  return step ? { mode: "step", steps: step[1] ? Number(step[1]) : 300 } : null;
+  const step = /^step(-closed)?(?::(\d+))?$/.exec(mode ?? "");
+  if (!step) return null;
+  return { mode: "step", steps: step[2] ? Number(step[2]) : 300, open: !step[1] };
 }
 
 export function devLog(line: string): void {

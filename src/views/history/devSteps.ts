@@ -67,16 +67,19 @@ export function useDevSteps(store: HistoryStore, details: DetailsStore | null) {
       while (alive() && idle.times.length < IDLE_FRAMES) await sleep(50);
       idle.stop();
       if (dev.mode === "step") {
-        // The drawer opens first and is timed alone: it changes the table's columns once.
-        const opening = frames();
-        const openAt = performance.now();
-        store.getState().selectAt(0);
-        await sleep(1000);
-        opening.stop();
-        devLog(
-          `step: drawer open: longest frame ${Math.max(0, ...opening.times).toFixed(1)} ms; ` +
-            `long frames ${opening.long(openAt)}`,
-        );
+        // `step` opens the drawer first and times that alone (it changes the table's columns
+        // once); `step-closed` starts the moves with the drawer closed, as a user does.
+        if (dev.open) {
+          const opening = frames();
+          const openAt = performance.now();
+          store.getState().selectAt(0);
+          await sleep(1000);
+          opening.stop();
+          devLog(
+            `step: drawer open: longest frame ${Math.max(0, ...opening.times).toFixed(1)} ms; ` +
+              `long frames ${opening.long(openAt)}`,
+          );
+        }
         const before = { ...detailsCalls };
         const run = frames();
         const start = performance.now();

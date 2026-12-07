@@ -82,6 +82,19 @@ describe("FileTree", () => {
     );
   });
 
+  it("a BOM name and a plain name are separate folders and separately selected", async () => {
+    show([
+      f("\ufeffdir/bad\ufffd.txt", { pathBytes: "efbbbf6469722f626164ff2e747874" }),
+      f("dir/bad\ufffd.txt", { pathBytes: "6469722f626164ff2e747874" }),
+    ]);
+    const rows = (await screen.findAllByText("bad\ufffd.txt")).map((e) =>
+      e.closest("[role=treeitem]")!,
+    );
+    expect(rows).toHaveLength(2);
+    fireEvent.click(rows[0]);
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+  });
+
   it("a folder click calls onToggle with its key; a collapsed folder hides its files", async () => {
     const onToggle = show([f("src/a.ts"), f("src/b.ts")]);
     fireEvent.click(await row("src"));

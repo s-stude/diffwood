@@ -115,75 +115,84 @@ export default function CommitDrawer({ store, details, width }: Props) {
           </button>
         </div>
       </div>
-      {/* Only the message scrolls, at most 40 % of the drawer, so it cannot hide the files. */}
-      <div className="max-h-[40%] shrink-0 overflow-y-auto px-4" data-testid="drawer-message">
-        <h3 className="text-[15px] leading-snug font-semibold break-words select-text">
-          {c.subject}
-        </h3>
-        {body ? (
-          <p className="mt-1.5 text-[12.5px] leading-[18px] break-words whitespace-pre-wrap text-[#4b5563] select-text">
-            {body}
-          </p>
-        ) : null}
-      </div>
-      <div className="shrink-0 border-b border-line px-4 pb-3">
-        <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
-          <span className="text-mute">Hash</span>
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-mono select-text" title={c.oid}>
-              {c.oid.slice(0, 20)}…
+      {/* Message and metadata scroll together in at most half of the drawer; the notices can
+          shrink, and the files keep at least 72 px, so nothing above can hide the files. */}
+      <div
+        className="max-h-[50%] min-h-0 shrink-0 overflow-y-auto border-b border-line"
+        data-testid="drawer-top"
+      >
+        <div className="max-h-[30vh] overflow-y-auto px-4" data-testid="drawer-message">
+          <h3 className="text-[15px] leading-snug font-semibold break-words select-text">
+            {c.subject}
+          </h3>
+          {body ? (
+            <p className="mt-1.5 text-[12.5px] leading-[18px] break-words whitespace-pre-wrap text-[#4b5563] select-text">
+              {body}
+            </p>
+          ) : null}
+        </div>
+        <div className="px-4 pb-3">
+          <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
+            <span className="text-mute">Hash</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-mono select-text" title={c.oid}>
+                {c.oid.slice(0, 20)}…
+              </span>
+              <CopyHash oid={c.oid} />
             </span>
-            <CopyHash oid={c.oid} />
-          </span>
-          <span className="text-mute">Author</span>
-          <span
-            className="truncate"
-            title={mine ? `${mine.author.name} <${mine.author.email}>` : c.author}
-          >
-            {mine ? mine.author.name : c.author}
-            {mine ? <span className="text-mute"> &lt;{mine.author.email}&gt;</span> : null}
-          </span>
-          <span className="text-mute">Date</span>
-          <span>{fullDate(c.time)}</span>
-          {mine && !samePerson(mine.author, mine.committer) ? (
-            <>
-              <span className="text-mute">Committer</span>
-              <span className="truncate" title={`${mine.committer.name} <${mine.committer.email}>`}>
-                {mine.committer.name}
-                <span className="text-mute"> &lt;{mine.committer.email}&gt;</span>
-              </span>
-              <span className="text-mute">Committed</span>
-              <span>{fullDate(mine.committer.time)}</span>
-            </>
-          ) : null}
-          {commitLabels ? (
-            <>
-              <span className="text-mute">Refs</span>
-              <span className="min-w-0">
-                <RefBadges labels={commitLabels} max={3} />
-              </span>
-            </>
-          ) : null}
-          <span className="text-mute">Parents</span>
-          <span className="flex flex-wrap gap-x-2">
-            {c.boundary ? (
-              <span className="text-mute">not available (shallow clone)</span>
-            ) : c.parents.length === 0 ? (
-              <span className="text-mute">none</span>
-            ) : (
-              c.parents.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => void selectOid(p)}
-                  title={p}
-                  className="font-mono text-acc hover:underline"
+            <span className="text-mute">Author</span>
+            <span
+              className="truncate"
+              title={mine ? `${mine.author.name} <${mine.author.email}>` : c.author}
+            >
+              {mine ? mine.author.name : c.author}
+              {mine ? <span className="text-mute"> &lt;{mine.author.email}&gt;</span> : null}
+            </span>
+            <span className="text-mute">Date</span>
+            <span>{fullDate(c.time)}</span>
+            {mine && !samePerson(mine.author, mine.committer) ? (
+              <>
+                <span className="text-mute">Committer</span>
+                <span
+                  className="truncate"
+                  title={`${mine.committer.name} <${mine.committer.email}>`}
                 >
-                  {p.slice(0, 7)}
-                </button>
-              ))
-            )}
-          </span>
+                  {mine.committer.name}
+                  <span className="text-mute"> &lt;{mine.committer.email}&gt;</span>
+                </span>
+                <span className="text-mute">Committed</span>
+                <span>{fullDate(mine.committer.time)}</span>
+              </>
+            ) : null}
+            {commitLabels ? (
+              <>
+                <span className="text-mute">Refs</span>
+                <span className="min-w-0">
+                  <RefBadges labels={commitLabels} max={3} />
+                </span>
+              </>
+            ) : null}
+            <span className="text-mute">Parents</span>
+            <span className="flex flex-wrap gap-x-2">
+              {c.boundary ? (
+                <span className="text-mute">not available (shallow clone)</span>
+              ) : c.parents.length === 0 ? (
+                <span className="text-mute">none</span>
+              ) : (
+                c.parents.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => void selectOid(p)}
+                    title={p}
+                    className="font-mono text-acc hover:underline"
+                  >
+                    {p.slice(0, 7)}
+                  </button>
+                ))
+              )}
+            </span>
+          </div>
         </div>
       </div>
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[#f0f0f2] px-4">
@@ -202,31 +211,33 @@ export default function CommitDrawer({ store, details, width }: Props) {
           </span>
         ) : null}
       </div>
-      {c.parents.length > 1 ? (
-        <Notice>
-          Compared with first parent <span className="font-mono">{c.parents[0].slice(0, 7)}</span>.
-          Other parents: in the commit tab (later).
-        </Notice>
-      ) : null}
-      {finding ? <Notice>Looking for the parent in the history…</Notice> : null}
-      {findFailed ? <Notice tone="warn">{findFailed}</Notice> : null}
-      {mine?.boundary ? (
-        <Notice tone="warn">
-          The parent commit is not in this shallow clone, so the changes are not known.
-        </Notice>
-      ) : null}
-      {mine?.notes.includes("renames_skipped") ? (
-        <Notice tone="warn">
-          Rename detection was skipped: too many files (diff.renameLimit).
-        </Notice>
-      ) : null}
-      {mine?.notes.includes("lines_unavailable") ? (
-        <Notice>
-          Line counts are not shown and only exact renames are found: file contents are not in this
-          partial clone.
-        </Notice>
-      ) : null}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="drawer-files">
+      <div className="min-h-0 shrink overflow-y-auto" data-testid="drawer-notices">
+        {c.parents.length > 1 ? (
+          <Notice>
+            Compared with first parent <span className="font-mono">{c.parents[0].slice(0, 7)}</span>
+            . Other parents: in the commit tab (later).
+          </Notice>
+        ) : null}
+        {finding ? <Notice>Looking for the parent in the history…</Notice> : null}
+        {findFailed ? <Notice tone="warn">{findFailed}</Notice> : null}
+        {mine?.boundary ? (
+          <Notice tone="warn">
+            The parent commit is not in this shallow clone, so the changes are not known.
+          </Notice>
+        ) : null}
+        {mine?.notes.includes("renames_skipped") ? (
+          <Notice tone="warn">
+            Rename detection was skipped: too many files (diff.renameLimit).
+          </Notice>
+        ) : null}
+        {mine?.notes.includes("lines_unavailable") ? (
+          <Notice>
+            Line counts are not shown and only exact renames are found: file contents are not in
+            this partial clone.
+          </Notice>
+        ) : null}
+      </div>
+      <div className="flex min-h-[72px] flex-1 flex-col overflow-hidden" data-testid="drawer-files">
         {mine ? (
           <Files d={mine} store={store} />
         ) : error ? (

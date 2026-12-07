@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fullDate, shortDate } from "./format";
+import { fullDate, shortDate, messageBody } from "./format";
 
 const at = (y: number, m: number, d: number, h = 12, min = 0, s = 0) =>
   new Date(y, m - 1, d, h, min, s).getTime() / 1000;
@@ -21,5 +21,25 @@ describe("shortDate", () => {
 describe("fullDate", () => {
   it("is the local date and time", () => {
     expect(fullDate(at(2026, 2, 3, 4, 5, 6))).toBe("2026-02-03 04:05:06");
+  });
+});
+
+describe("messageBody (batch 2 review)", () => {
+  it("is the text after the first paragraph, as Git splits %s and %b", () => {
+    expect(messageBody("Subject")).toBe("");
+    expect(messageBody("Subject\n\nBody\n\nMore")).toBe("Body\n\nMore");
+    expect(messageBody("Two line\nsubject\n\nBody")).toBe("Body");
+  });
+
+  it("keeps the body after a CRLF or a whitespace-only separator line", () => {
+    expect(messageBody("Subject\r\n\r\nBody must stay visible.\r\n")).toBe(
+      "Body must stay visible.",
+    );
+    expect(messageBody("Subject\n \nBody must stay visible.\n")).toBe("Body must stay visible.");
+    expect(messageBody("\n\nSubject\n\t\nBody")).toBe("Body");
+  });
+
+  it("does not take a line with U+FEFF as blank (Git's whitespace is ASCII)", () => {
+    expect(messageBody("Subject\n\ufeff\nBody")).toBe("");
   });
 });

@@ -14,8 +14,14 @@ export function fullDate(seconds: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-// The message after its first paragraph (the subject is the list row's `%s`).
+// The message after its first paragraph (the subject is the list row's `%s`). As Git does, a
+// paragraph ends at a blank line, and a line of only whitespace (also "\r") is blank.
 export function messageBody(message: string): string {
-  const at = message.indexOf("\n\n");
-  return at < 0 ? "" : message.slice(at + 2).replace(/^\n+/, "");
+  const lines = message.split("\n");
+  const blank = (l: string) => /^[ \t\r\f\v]*$/.test(l);
+  let i = 0;
+  while (i < lines.length && blank(lines[i])) i++;
+  while (i < lines.length && !blank(lines[i])) i++;
+  while (i < lines.length && blank(lines[i])) i++;
+  return lines.slice(i).join("\n").trimEnd();
 }

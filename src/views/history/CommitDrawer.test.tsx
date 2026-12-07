@@ -111,6 +111,12 @@ describe("CommitDrawer", () => {
     expect(screen.queryByText("Committer")).toBeNull();
   });
 
+  it("shows the body after a CRLF separator (batch 2 review)", () => {
+    const c = commit([P1]);
+    setup(c, details(c, { message: "Fix the parser\r\n\r\nBody must stay visible.\r\n" }));
+    expect(screen.getByText("Body must stay visible.")).toBeTruthy();
+  });
+
   it("shows the committer when it differs from the author", () => {
     const c = commit([P1]);
     setup(c, details(c, { committer: { name: "Cid", email: "cid@x", time: c.time + 60 } }));

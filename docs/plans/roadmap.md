@@ -170,7 +170,7 @@ Each gets its plan file when it starts.
 - Multiple windows, one repository per window: `idea.md` §2 says "one active repository per window". MVP uses one window.
 - Dark theme: `idea.md` §11 says "Light initially".
 - Code signing and notarization: wait for M6 and a decision about distribution.
-- From M4: a details cache (stepping back reads Git again, ~20–50 ms); author time zone, signature status and notes in the drawer; a file filter in the drawer (the commit tab has one in M5a); the cause of one long frame (83–115 ms, release) when the first ↓ opens the drawer while steps go on (see [m4-details.md](m4-details.md) Decisions).
+- From M4: a details cache (stepping back reads Git again, ~20–50 ms); author time zone, signature status and notes in the drawer; a file filter in the drawer (the commit tab has one in M5a); the cause of one long frame (49–68 ms, release) when the drawer opens (see [m4-details.md](m4-details.md) Decisions).
 
 ## Open questions
 

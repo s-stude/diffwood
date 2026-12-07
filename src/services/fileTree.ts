@@ -10,8 +10,9 @@ export type FileRow =
 
 type Segment = { key: string; name: string };
 
-const strict = new TextDecoder("utf-8", { fatal: true });
-const lossy = new TextDecoder("utf-8");
+// `ignoreBOM`: a leading U+FEFF is part of the name, not a mark to drop (else two names merge).
+const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
 
 function bytesOf(hex: string): Uint8Array {
   const out = new Uint8Array(hex.length / 2);
@@ -81,7 +82,8 @@ function tree(files: readonly ChangedFile[]): Folder {
 }
 
 // Folders first, then files, both by name. A chain of folders with one child folder and no
-// files is one row ("src/views/history"); its key is the key of the last folder.
+// files is one row ("src/views/history"); its key is the key of the last folder. A chain stops
+// at a collapsed folder, so a folder collapsed in one commit stays collapsed in the next.
 export function buildFileRows(
   files: readonly ChangedFile[],
   collapsed: ReadonlySet<string>,
@@ -91,7 +93,7 @@ export function buildFileRows(
     for (const start of [...node.folders.values()].sort(byName)) {
       let f = start;
       let name = f.name;
-      while (f.files.length === 0 && f.folders.size === 1) {
+      while (!collapsed.has(f.key) && f.files.length === 0 && f.folders.size === 1) {
         f = f.folders.values().next().value as Folder;
         name = `${name}/${f.name}`;
       }

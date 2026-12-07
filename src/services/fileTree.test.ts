@@ -100,3 +100,28 @@ describe("fileTitle", () => {
     expect(fileTitle(colliding[0])).toBe("Modified: lat�.txt (name is not UTF-8)");
   });
 });
+
+describe("batch 2 review", () => {
+  it("a leading BOM is part of a segment, also when another segment is not UTF-8", () => {
+    const withBom = f("\ufeffdir/bad\ufffd.txt", { pathBytes: "efbbbf6469722f626164ff2e747874" });
+    const plain = f("dir/bad\ufffd.txt", { pathBytes: "6469722f626164ff2e747874" });
+    expect(segments(withBom.path, withBom.pathBytes)[0]).toEqual({
+      key: "u:\ufeffdir",
+      name: "\ufeffdir",
+    });
+    expect(fileKey(withBom)).not.toBe(fileKey(plain));
+    const rows = buildFileRows([withBom, plain], new Set());
+    const folders = rows.filter((r) => r.type === "folder").map((r) => r.key);
+    expect(folders.sort()).toEqual(["u:dir", "u:\ufeffdir"].sort());
+    const files = rows.filter((r) => r.type === "file").map((r) => r.key);
+    expect(new Set(files).size).toBe(2);
+  });
+
+  it("a folder collapsed while it branched stays collapsed when it becomes a chain", () => {
+    const branching = [f("src/a.ts"), f("src/nested/b.ts")];
+    expect(buildFileRows(branching, new Set())[0].key).toBe("u:src");
+    const collapsed = new Set(["u:src"]);
+    expect(shape([f("src/nested/b.ts")], collapsed)).toEqual(["▸src"]);
+    expect(shape([f("src/nested/b.ts")])).toEqual(["▸src/nested", "  b.ts"]);
+  });
+});
