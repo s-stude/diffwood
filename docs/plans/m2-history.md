@@ -1,6 +1,6 @@
 # Plan: M2 — Branches, commit list, refresh
 
-Status: approved (Codex, chat-001 msg-011; user 2026-12-07: "commit the doc. and handoff implementation of m2 to a new session in autopilot mode"). Updated: 2026-12-07.
+Status: in progress (approved: Codex, chat-001 msg-011; user 2026-12-07: "commit the doc. and handoff implementation of m2 to a new session in autopilot mode"). Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html`, presets "History", "History: other branch", "Branch search: no match", "Loading". Branch: `m2-history` (made from `m1-app-shell`, because M1 is not merged into `master` yet).
 
@@ -167,13 +167,13 @@ As in the mock: "Branches" title, search field, sections Local / Remote / Tags w
 
 One task = one commit; each commit keeps the app working and the checks green. Review batches (option B): Tasks 1–3, Tasks 4–6, then Task 7.
 
-### [ ] Task 1: Content Security Policy and minimum Rust version
+### [x] Task 1: Content Security Policy and minimum Rust version
 
 #### Steps:
 
-1. [ ] `src-tauri/tauri.conf.json`: replace `"csp": null` with a strict policy: `default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost`. Tauri adds its nonces and hashes to the bundled assets at build [docs-trace: tauri-skills docs/security/csp.md]. Add a `devCsp` only if the Vite dev server needs it (HMR websocket).
-2. [ ] `src-tauri/Cargo.toml`: `rust-version = "1.94"`: the locked `tauri-plugin-dialog` 2.9.0 declares 1.94 (the locked store 2.5.1 declares 1.90) [code-trace+agent-check: their `Cargo.toml:14`].
-3. [ ] Check that the app has no CSP errors in the console (`tauri dev`) and that the packaged `.app` opens a repository and shows fonts and icons.
+1. [x] `src-tauri/tauri.conf.json`: replace `"csp": null` with a strict policy: `default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost`. Tauri adds its nonces and hashes to the bundled assets at build [docs-trace: tauri-skills docs/security/csp.md]. Add a `devCsp` only if the Vite dev server needs it (HMR websocket).
+2. [x] `src-tauri/Cargo.toml`: `rust-version = "1.94"`: the locked `tauri-plugin-dialog` 2.9.0 declares 1.94 (the locked store 2.5.1 declares 1.90) [code-trace+agent-check: their `Cargo.toml:14`].
+3. [x] Check that the app has no CSP errors in the console (`tauri dev`) and that the packaged `.app` opens a repository and shows fonts and icons.
 
 #### Verification & Tests
 
@@ -287,6 +287,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- No `devCsp`. Tauri does not apply the CSP to the Vite dev server page: an inline-script probe in `index.html` ran in `tauri dev` [code-trace+agent-check]. In the packaged `.app` the CSP applies: a probe script from `index.html` (hashed by Tauri at build) ran, and an inline script that it injected at run time was blocked; styles set from script (`style.cssText`), the icon font and IPC worked [code-trace+agent-check: screenshots `tmp/t1-*.png`]. So every CSP check (Task 7) runs on the packaged `.app`, not in dev. Agent.
 - Plan approved by the user for implementation in autopilot, review option B, in a new session (2026-12-07). The three open questions take the recommended answers; the user did not change them. User.
 - Codex third review (chat-001 msg-009), one Major accepted by agent: a single counter with `history_base()` could not reject a late call of the old page with a higher number; replaced by `(epoch, seq)` intents, `history_epoch()` without side effects and an explicit claim. Stale `key={root}` text fixed.
 - Codex second review (chat-001 msg-007), three Major findings and one Minor accepted by agent and applied: the page takes records while it waits and has a 4 MiB budget (short page, `done: false`); `openedId` instead of `requestId` for the history store lifetime and the refresh guard; pending starts are in the slot before the resolve, with cancel of `rev-parse` and of an unpublished log, and `shutting_down` on exit; the supervisor does not block in reader joins; intents do not use the wall clock. `requestId` claims checked [code-trace+agent-check].

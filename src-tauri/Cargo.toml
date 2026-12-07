@@ -3,6 +3,7 @@ name = "gitview"
 version = "0.1.0"
 description = "Read-only Git repository explorer"
 edition = "2024"
+rust-version = "1.94"
 
 [lib]
 name = "gitview_lib"
