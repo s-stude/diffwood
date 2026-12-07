@@ -1,0 +1,14 @@
+{
+  "permissions": [
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "run-git-commit",
+          "cmd": "git",
+          "args": ["commit", "-m", { "validator": "\\S+" }]
+        }
+      ]
+    }
+  ]
+}

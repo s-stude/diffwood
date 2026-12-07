@@ -1,0 +1,90 @@
+{
+  "tauridoc-setup": {
+    "scope": "Installing prerequisites, scaffolding a Tauri v2 app (create-tauri-app / tauri init), project layout, dev server wiring (devUrl, beforeDevCommand, frontendDist), running tauri dev on desktop and mobile.",
+    "docs": ["start.md", "start/prerequisites.md", "start/create-project.md", "start/project-structure.md", "develop.md"]
+  },
+  "tauridoc-frontend": {
+    "scope": "Integrating a frontend framework or bundler with Tauri: Vite, Next.js, Nuxt, Qwik, SvelteKit, Leptos, Trunk; SSG/SPA requirements and tauri.conf.json build settings per framework.",
+    "docs": ["start/frontend.md", "start/frontend/vite.md", "start/frontend/nextjs.md", "start/frontend/nuxt.md", "start/frontend/qwik.md", "start/frontend/sveltekit.md", "start/frontend/leptos.md", "start/frontend/trunk.md"]
+  },
+  "tauridoc-migration": {
+    "scope": "Upgrading apps from Tauri 1.x or 2.0 beta to Tauri 2: tauri migrate, config renames, allowlist to capabilities, API/module moves to plugins, Rust API changes.",
+    "docs": ["start/migrate.md", "start/migrate/from-tauri-1.md", "start/migrate/from-tauri-2-beta.md"]
+  },
+  "tauridoc-architecture": {
+    "scope": "How Tauri works: core crates (tauri, wry, tao), process model, WebView versions per platform, binary size optimization (Cargo profiles), project philosophy, governance, trademark, Tauri book.",
+    "docs": ["concept.md", "concept/architecture.md", "concept/process-model.md", "concept/size.md", "reference/webview-versions.md", "about.md", "about/book.md", "about/governance.md", "about/philosophy.md", "about/trademark.md"]
+  },
+  "tauridoc-ipc": {
+    "scope": "Frontend-Rust communication: commands (#[tauri::command], invoke), events (emit/listen), channels, calling the frontend from Rust (eval, events, Channel), managed state (app.manage, State<T>, Mutex), IPC concepts, brownfield vs isolation patterns.",
+    "docs": ["concept/inter-process-communication.md", "concept/inter-process-communication/brownfield.md", "concept/inter-process-communication/isolation.md", "develop/calling-rust.md", "develop/calling-frontend.md", "develop/state-management.md"]
+  },
+  "tauridoc-js-api": {
+    "scope": "@tauri-apps/api reference for the non-window modules: core (invoke, Channel, convertFileSrc, Resource), event, app, path, image, dpi, plus the api index.",
+    "docs": ["reference/javascript/api.md", "reference/javascript/api/namespacecore.md", "reference/javascript/api/namespaceevent.md", "reference/javascript/api/namespaceapp.md", "reference/javascript/api/namespacepath.md", "reference/javascript/api/namespaceimage.md", "reference/javascript/api/namespacedpi.md"]
+  },
+  "tauridoc-window-ui": {
+    "scope": "Windows, webviews and native UI: window customization (decorations, custom titlebar, transparency), splashscreen, system tray, window menus/context menus, mobile multiwindow, and the window/webview/webviewWindow/menu/tray JS API references.",
+    "docs": ["learn.md", "learn/window-customization.md", "learn/splashscreen.md", "learn/system-tray.md", "learn/window-menu.md", "learn/mobile-multiwindow.md", "reference/javascript/api/namespacewindow.md", "reference/javascript/api/namespacewebview.md", "reference/javascript/api/namespacewebviewwindow.md", "reference/javascript/api/namespacemenu.md", "reference/javascript/api/namespacetray.md"]
+  },
+  "tauridoc-security": {
+    "scope": "Tauri security model: permissions, scopes, capabilities, runtime authority, CSP, HTTP headers, asset protocol, ecosystem/lifecycle, ACL file formats and core permission identifiers, practical capability/plugin-permission tutorials.",
+    "docs": ["security.md", "security/permissions.md", "security/scope.md", "security/capabilities.md", "security/runtime-authority.md", "security/csp.md", "security/http-headers.md", "security/asset-protocol.md", "security/ecosystem.md", "security/lifecycle.md", "security/future.md", "learn/security/using-plugin-permissions.md", "learn/security/capabilities-for-windows-and-platforms.md", "reference/acl/capability.md", "reference/acl/permission.md", "reference/acl/scope.md", "reference/acl/core-permissions.md"]
+  },
+  "tauridoc-config": {
+    "scope": "tauri.conf.json / Tauri.toml / platform-specific config files and the full configuration schema reference (app, build, bundle, plugins sections).",
+    "docs": ["develop/configuration-files.md", "reference/config.md"]
+  },
+  "tauridoc-cli": {
+    "scope": "Tauri CLI commands and flags (init, dev, build, bundle, android, ios, migrate, icon, signer, permission, capability, add, ...), environment variables read by the CLI/bundler, updating Tauri dependencies.",
+    "docs": ["reference/cli.md", "reference/environment-variables.md", "develop/updating-dependencies.md"]
+  },
+  "tauridoc-resources": {
+    "scope": "Bundling extra files and binaries: resources (bundle.resources, resolve paths), sidecars (externalBin, target triples, shell plugin spawn), Node.js sidecar tutorial, app icons (tauri icon).",
+    "docs": ["develop/resources.md", "develop/sidecar.md", "learn/sidecar-nodejs.md", "develop/icons.md"]
+  },
+  "tauridoc-debugging": {
+    "scope": "Debugging Tauri apps: devtools, debug builds, logging to console, CrabNebula DevTools, VS Code / RustRover / Neovim debugger setup, Linux graphics/WebKitGTK issues.",
+    "docs": ["develop/debug.md", "develop/debug/vscode.md", "develop/debug/rustrover.md", "develop/debug/neovim.md", "develop/debug/crabnebula-devtools.md", "develop/debug/linux-graphics.md"]
+  },
+  "tauridoc-testing": {
+    "scope": "Testing Tauri apps: mocking the Tauri runtime/IPC in frontend unit tests (@tauri-apps/api/mocks), Rust mock runtime, WebDriver end-to-end testing with tauri-driver, Selenium and WebdriverIO examples, CI setup.",
+    "docs": ["develop/tests.md", "develop/tests/mocking.md", "reference/javascript/api/namespacemocks.md", "develop/tests/webdriver.md", "develop/tests/webdriver/manual-setup.md", "develop/tests/webdriver/ci.md", "develop/tests/webdriver/example/selenium.md", "develop/tests/webdriver/example/webdriverio.md"]
+  },
+  "tauridoc-plugin-development": {
+    "scope": "Writing your own Tauri plugins: plugin scaffolding (tauri plugin new), Builder, commands, lifecycle hooks, JS bindings, mobile (Android Kotlin / iOS Swift) plugin code, writing plugin permissions; overview of official plugins.",
+    "docs": ["develop/plugins.md", "develop/plugins/develop-mobile.md", "learn/security/writing-plugin-permissions.md", "plugin.md"]
+  },
+  "tauridoc-distribute": {
+    "scope": "Building and shipping installers/packages: tauri build/bundle, Linux (AppImage, Debian, RPM, Flatpak, Snapcraft, AUR), macOS (.app, DMG, App Store), Windows (NSIS/MSI, Microsoft Store), Android (Google Play), CrabNebula Cloud, CI pipelines (GitHub Actions, CrabNebula).",
+    "docs": ["distribute.md", "distribute/appimage.md", "distribute/debian.md", "distribute/rpm.md", "distribute/flatpak.md", "distribute/snapcraft.md", "distribute/aur.md", "distribute/macos-application-bundle.md", "distribute/dmg.md", "distribute/app-store.md", "distribute/windows-installer.md", "distribute/microsoft-store.md", "distribute/google-play.md", "distribute/crabnebula-cloud.md", "distribute/pipelines/github.md", "distribute/pipelines/crabnebula-cloud.md"]
+  },
+  "tauridoc-code-signing": {
+    "scope": "Code signing and notarization for every platform: macOS (Developer ID, notarization), Windows (OV/EV certs, Azure Key Vault/Trusted Signing, custom sign command), Linux (AppImage GPG), iOS, Android keystores.",
+    "docs": ["distribute/sign/macos.md", "distribute/sign/windows.md", "distribute/sign/linux.md", "distribute/sign/ios.md", "distribute/sign/android.md"]
+  },
+  "tauridoc-updater": {
+    "scope": "In-app auto-updates with tauri-plugin-updater: signing keys (tauri signer generate), update artifacts, static JSON vs dynamic server, endpoints config, check/downloadAndInstall from JS and Rust.",
+    "docs": ["plugin/updater.md", "reference/javascript/updater.md"]
+  },
+  "tauridoc-plugins-storage": {
+    "scope": "Official data/storage plugins: file-system (fs), store (key-value), sql (SQLite/MySQL/Postgres), stronghold (encrypted secrets), persisted-scope.",
+    "docs": ["plugin/file-system.md", "reference/javascript/fs.md", "plugin/store.md", "reference/javascript/store.md", "plugin/sql.md", "reference/javascript/sql.md", "plugin/stronghold.md", "reference/javascript/stronghold.md", "plugin/persisted-scope.md"]
+  },
+  "tauridoc-plugins-network": {
+    "scope": "Official networking plugins: http client (fetch), websocket, upload/download, localhost server.",
+    "docs": ["plugin/http-client.md", "reference/javascript/http.md", "plugin/websocket.md", "reference/javascript/websocket.md", "plugin/upload.md", "reference/javascript/upload.md", "plugin/localhost.md"]
+  },
+  "tauridoc-plugins-system": {
+    "scope": "Official OS-interaction plugins: shell (spawn commands), process (exit/restart), os-info, clipboard, notification, dialog (file/message dialogs), logging.",
+    "docs": ["plugin/shell.md", "reference/javascript/shell.md", "plugin/process.md", "reference/javascript/process.md", "plugin/os-info.md", "reference/javascript/os.md", "plugin/clipboard.md", "reference/javascript/clipboard-manager.md", "plugin/notification.md", "reference/javascript/notification.md", "plugin/dialog.md", "reference/javascript/dialog.md", "plugin/logging.md", "reference/javascript/log.md"]
+  },
+  "tauridoc-plugins-desktop": {
+    "scope": "Official app-integration plugins: opener (open URLs/files), deep-linking and mobile file associations, single-instance, autostart, global-shortcut, window-state, positioner, cli (argument parsing).",
+    "docs": ["plugin/opener.md", "reference/javascript/opener.md", "plugin/deep-linking.md", "reference/javascript/deep-link.md", "learn/mobile-file-associations.md", "plugin/single-instance.md", "plugin/autostart.md", "reference/javascript/autostart.md", "plugin/global-shortcut.md", "reference/javascript/global-shortcut.md", "plugin/window-state.md", "reference/javascript/window-state.md", "plugin/positioner.md", "reference/javascript/positioner.md", "plugin/cli.md", "reference/javascript/cli.md"]
+  },
+  "tauridoc-plugins-mobile": {
+    "scope": "Official mobile-hardware plugins: barcode-scanner, biometric auth, geolocation, haptics, NFC.",
+    "docs": ["plugin/barcode-scanner.md", "reference/javascript/barcode-scanner.md", "plugin/biometric.md", "reference/javascript/biometric.md", "plugin/geolocation.md", "reference/javascript/geolocation.md", "plugin/haptics.md", "reference/javascript/haptics.md", "plugin/nfc.md", "reference/javascript/nfc.md"]
+  }
+}

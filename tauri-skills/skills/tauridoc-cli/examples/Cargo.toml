@@ -1,0 +1,8 @@
+# Source: develop/updating-dependencies.md
+# Replace %version% with the target tauri / tauri-build version, then run `cargo update` in src-tauri.
+[build-dependencies]
+tauri-build = "%version%"
+
+
+[dependencies]
+tauri = { version = "%version%" }

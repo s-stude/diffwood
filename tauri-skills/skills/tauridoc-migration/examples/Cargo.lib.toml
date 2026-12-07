@@ -1,0 +1,4 @@
+# From start/migrate/from-tauri-1.md "Preparing for Mobile": append to src-tauri/Cargo.toml
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]

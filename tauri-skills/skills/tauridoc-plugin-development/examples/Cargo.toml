@@ -1,0 +1,19 @@
+# Source: references/develop/plugins.md and references/develop/plugins/develop-mobile.md
+# Fragments to merge into the plugin crate's Cargo.toml.
+
+[package.metadata.platforms.support]
+windows = { level = "full" }
+linux = { level = "full" }
+macos = { level = "full" }
+android = { level = "partial", notes = "Access is restricted to the Application folder by default" }
+ios = { level = "none" }
+
+# we need to add schemars to both dependencies and build-dependencies because the scope.rs module is shared between the app code and build script
+[dependencies]
+schemars = "0.8"
+
+[build-dependencies]
+schemars = "0.8"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
