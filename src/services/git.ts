@@ -98,8 +98,11 @@ export function devOpenPath(): Promise<string | null> {
   return devCall<string | null>("dev_open_path", {}, null);
 }
 
-export async function devAutoScroll(): Promise<boolean> {
-  return (await devCall("dev_autoscroll", {}, false)) === true;
+export type DevAutoScroll = "end" | "sweep" | null;
+
+export async function devAutoScroll(): Promise<DevAutoScroll> {
+  const mode = await devCall<string | null>("dev_autoscroll", {}, null);
+  return mode === "end" || mode === "sweep" ? mode : null;
 }
 
 export function devLog(line: string): void {

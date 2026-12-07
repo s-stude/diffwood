@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useStore } from "zustand";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsLeftRight, ChevronsRightLeft, TriangleAlert, X } from "lucide-react";
@@ -93,7 +93,7 @@ type RowProps = {
   labels: readonly Label[] | undefined;
 };
 
-function CommitRow({ c, cols, rows, index, lanes, labels }: RowProps) {
+function CommitRowImpl({ c, cols, rows, index, lanes, labels }: RowProps) {
   return (
     <>
       <div className="shrink-0 overflow-hidden" style={{ width: cols.graph }}>
@@ -137,6 +137,9 @@ function CommitRow({ c, cols, rows, index, lanes, labels }: RowProps) {
   );
 }
 
+// The table re-renders on every scroll event; rows that stay visible keep their output.
+const CommitRow = memo(CommitRowImpl);
+
 function Skeleton() {
   return (
     <div aria-label="Loading history">
@@ -175,7 +178,10 @@ export default function CommitTable({ store }: Props) {
   const tableWidth = useWidth(section);
   // `state.width` only grows within a list; `rows` re-renders the table on each page.
   const lanes = Math.max(1, list.state.width);
-  const cols = columnsFor(tableWidth, lanes, expanded);
+  const cols = useMemo(
+    () => columnsFor(tableWidth, lanes, expanded),
+    [tableWidth, lanes, expanded],
+  );
   const shown = Math.min(lanes, cols.cap);
   const labels = useMemo(() => refsAt(refs, head), [refs, head]);
   const footer = done || loadingMore || error ? 1 : 0;

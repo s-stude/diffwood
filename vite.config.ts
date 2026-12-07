@@ -18,6 +18,8 @@ export default defineConfig(() => ({
   },
   build: {
     target: "safari16.4",
+    // No data: URLs: the strict CSP (`font-src 'self'`) blocks inlined font subsets.
+    assetsInlineLimit: 0,
   },
   test: {
     environment: "node",

@@ -1254,3 +1254,178 @@ fn a_resolve_without_the_shallow_path_is_git_failed() {
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::GitFailed);
 }
+
+// A merge-heavy fixture for the M3 width and smoothness measurements (docs/plans/m3-graph.md,
+// Measurements): a main line, up to 45 open feature branches of 1–20 commits that start at
+// the last 100 main commits, some "merge main into feature" merges, 5 octopus merges and tags.
+struct Lcg(u64);
+
+impl Lcg {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) % n as u64) as usize
+    }
+}
+
+struct Feature {
+    slot: usize,
+    head: usize,
+    commits: usize,
+    target: usize,
+}
+
+fn wide_commit(out: &mut String, mark: &mut usize, branch: &str, parents: &[usize]) -> usize {
+    *mark += 1;
+    let mark = *mark;
+    let msg = format!("{branch} {mark}");
+    out.push_str(&format!(
+        "commit refs/heads/{branch}\nmark :{mark}\ncommitter W <w@e> {} +0000\ndata {}\n{msg}\n",
+        1_700_000_000 + mark,
+        msg.len()
+    ));
+    if let Some((first, rest)) = parents.split_first() {
+        out.push_str(&format!("from :{first}\n"));
+        for p in rest {
+            out.push_str(&format!("merge :{p}\n"));
+        }
+    }
+    out.push('\n');
+    mark
+}
+
+fn wide_stream(total: usize) -> (String, usize) {
+    let mut rng = Lcg(0x6d33_6772_6170_6821);
+    let mut out = String::new();
+    let mut mark = 0usize;
+    let mut merges = 0usize;
+    let mut main: Vec<usize> = Vec::new();
+    let mut open: Vec<Feature> = Vec::new();
+    let mut free: Vec<usize> = (0..45).rev().collect();
+    let mut octopus_at = vec![25_000, 20_000, 15_000, 10_000, 5_000];
+    main.push(wide_commit(&mut out, &mut mark, "main", &[]));
+    while mark < total {
+        let r = rng.below(100);
+        let ready: Vec<usize> = (0..open.len()).filter(|&i| open[i].commits >= open[i].target).collect();
+        if octopus_at.last().is_some_and(|&at| mark >= at) && ready.len() >= 3 {
+            octopus_at.pop();
+            let take = 2 + rng.below(3.min(ready.len() - 1));
+            let mut parents = vec![*main.last().unwrap()];
+            let mut gone: Vec<usize> = ready[..take].to_vec();
+            parents.extend(gone.iter().map(|&i| open[i].head));
+            main.push(wide_commit(&mut out, &mut mark, "main", &parents));
+            merges += 1;
+            gone.sort_unstable_by(|a, b| b.cmp(a));
+            for i in gone {
+                free.push(open.remove(i).slot);
+            }
+        } else if r < 12 && !free.is_empty() {
+            let back = rng.below(main.len().min(100));
+            let base = main[main.len() - 1 - back];
+            let slot = free.pop().unwrap();
+            let head = wide_commit(&mut out, &mut mark, &format!("f{slot}"), &[base]);
+            open.push(Feature {
+                slot,
+                head,
+                commits: 1,
+                target: 1 + rng.below(20),
+            });
+        } else if r < 40 || open.is_empty() {
+            let head = wide_commit(&mut out, &mut mark, "main", &[*main.last().unwrap()]);
+            main.push(head);
+            if main.len().is_multiple_of(2000) {
+                out.push_str(&format!("reset refs/tags/v{}\nfrom :{head}\n\n", main.len() / 2000));
+            }
+        } else if r < 86 || ready.is_empty() {
+            let i = rng.below(open.len());
+            let f = &mut open[i];
+            f.head = wide_commit(&mut out, &mut mark, &format!("f{}", f.slot), &[f.head]);
+            f.commits += 1;
+        } else if r < 89 {
+            let i = rng.below(open.len());
+            let f = &mut open[i];
+            f.head = wide_commit(
+                &mut out,
+                &mut mark,
+                &format!("f{}", f.slot),
+                &[f.head, *main.last().unwrap()],
+            );
+            merges += 1;
+        } else {
+            let i = ready[rng.below(ready.len())];
+            let f = open.remove(i);
+            main.push(wide_commit(
+                &mut out,
+                &mut mark,
+                "main",
+                &[*main.last().unwrap(), f.head],
+            ));
+            merges += 1;
+            free.push(f.slot);
+        }
+    }
+    (out, merges)
+}
+
+// The lane rules of src/graph/layout.ts, width only.
+fn max_lanes(dir: &Path) -> usize {
+    let mut lanes: Vec<Option<String>> = Vec::new();
+    let mut width = 0;
+    for line in sh(dir, &["log", "--topo-order", "--format=%H %P", "main"]).lines() {
+        let mut it = line.split(' ');
+        let oid = it.next().unwrap().to_string();
+        let free = |lanes: &mut Vec<Option<String>>| {
+            lanes.iter().position(Option::is_none).unwrap_or_else(|| {
+                lanes.push(None);
+                lanes.len() - 1
+            })
+        };
+        let col = match lanes.iter().position(|l| l.as_deref() == Some(oid.as_str())) {
+            Some(c) => c,
+            None => free(&mut lanes),
+        };
+        let before = lanes.len();
+        lanes[col] = None;
+        let mut seen = HashSet::new();
+        for (k, p) in it.filter(|p| seen.insert(p.to_string())).enumerate() {
+            if !lanes.iter().any(|l| l.as_deref() == Some(p)) {
+                let j = if k == 0 { col } else { free(&mut lanes) };
+                lanes[j] = Some(p.to_string());
+            }
+        }
+        while lanes.last().is_some_and(Option::is_none) {
+            lanes.pop();
+        }
+        width = width.max(before).max(lanes.len()).max(col + 1);
+    }
+    width
+}
+
+#[test]
+#[ignore]
+fn graph_wide() {
+    let dir = crate::test_support::test_root().join("../fixtures/graph-wide");
+    let (stream, merges) = wide_stream(30_000);
+    if !dir.join(".git").exists() {
+        std::fs::create_dir_all(&dir).unwrap();
+        sh(&dir, &["init", "-q"]);
+        let mut cmd = std::process::Command::new("git");
+        cmd.args(["fast-import", "--quiet"])
+            .current_dir(&dir)
+            .env("GIT_CEILING_DIRECTORIES", crate::test_support::test_root().join(".."))
+            .stdin(std::process::Stdio::piped());
+        let mut child = crate::git::process::spawn(&mut cmd).unwrap();
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+        assert!(child.wait().unwrap().success());
+        sh(&dir, &["reset", "-q", "--hard", "main"]);
+    }
+    let dir = root(&dir);
+    let commits = sh(&dir, &["rev-list", "--count", "--all"]);
+    let on_main = sh(&dir, &["rev-list", "--count", "main"]);
+    let lanes = max_lanes(&dir);
+    println!("graph-wide: {commits} commits ({on_main} from main), {merges} merges, max lanes {lanes}");
+    assert!((40..=80).contains(&lanes), "max lanes {lanes} is outside 40..=80");
+}

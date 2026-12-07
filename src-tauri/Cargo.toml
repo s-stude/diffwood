@@ -9,6 +9,10 @@ rust-version = "1.94"
 name = "gitview_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Debug start options (GITVIEW_OPEN, GITVIEW_AUTOSCROLL, ...) in a release build, for measurements.
+dev-options = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

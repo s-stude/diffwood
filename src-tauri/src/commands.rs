@@ -92,10 +92,14 @@ pub async fn close_history(history: State<'_, HistoryState>, epoch: u64, seq: u6
     blocking(move || history.close(SessionId { epoch, seq })).await
 }
 
+// The debug start options also work in a release build made with `--features dev-options`
+// (measurements only; off by default).
+const DEV_OPTIONS: bool = cfg!(any(debug_assertions, feature = "dev-options"));
+
 // Debug builds only: GITVIEW_OPEN=<path> opens that repository at start, without settings.
 #[tauri::command]
 pub fn dev_open_path() -> Option<String> {
-    if cfg!(debug_assertions) {
+    if DEV_OPTIONS {
         std::env::var("GITVIEW_OPEN").ok().filter(|p| !p.is_empty())
     } else {
         None
@@ -103,15 +107,24 @@ pub fn dev_open_path() -> Option<String> {
 }
 
 // Debug builds only: GITVIEW_AUTOSCROLL=1 makes the commit table scroll to the end by itself
-// and report timings through dev_log (manual performance checks without input automation).
+// and report timings through dev_log (manual performance checks without input automation);
+// GITVIEW_AUTOSCROLL=sweep then also scrolls the loaded list from top to bottom and reports
+// frame times. Returns "end", "sweep" or nothing.
 #[tauri::command]
-pub fn dev_autoscroll() -> bool {
-    cfg!(debug_assertions) && std::env::var("GITVIEW_AUTOSCROLL").is_ok_and(|v| v == "1")
+pub fn dev_autoscroll() -> Option<&'static str> {
+    if !DEV_OPTIONS {
+        return None;
+    }
+    match std::env::var("GITVIEW_AUTOSCROLL").ok()?.as_str() {
+        "1" => Some("end"),
+        "sweep" => Some("sweep"),
+        _ => None,
+    }
 }
 
 #[tauri::command]
 pub fn dev_log(line: String) {
-    if cfg!(debug_assertions) {
+    if DEV_OPTIONS {
         eprintln!("[gitview-dev] {line}");
     }
 }
@@ -120,7 +133,7 @@ pub fn dev_log(line: String) {
 // refresh path can be checked in the app without key input.
 #[tauri::command]
 pub fn dev_refresh_seconds() -> u32 {
-    if cfg!(debug_assertions) {
+    if DEV_OPTIONS {
         std::env::var("GITVIEW_DEV_REFRESH")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -133,7 +146,7 @@ pub fn dev_refresh_seconds() -> u32 {
 // Debug builds only: GITVIEW_WINDOW=<width>x<height> sets the window size at start (logical
 // pixels; the window minimum still applies), for layout checks at a given width.
 pub fn dev_window_size() -> Option<(f64, f64)> {
-    if !cfg!(debug_assertions) {
+    if !DEV_OPTIONS {
         return None;
     }
     let v = std::env::var("GITVIEW_WINDOW").ok()?;

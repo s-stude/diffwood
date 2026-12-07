@@ -1,6 +1,6 @@
 # Plan: M3 — Commit graph and refs
 
-Status: in progress — approved by Codex (chat-003 msg-006) and the user (2026-12-07). Updated: 2026-12-07.
+Status: in progress — approved by Codex (chat-003 msg-006) and the user (2026-12-07); Tasks 1–6 done, Tasks 1–3 reviewed; waits for the Codex review of Tasks 4–6 and the two user checks. Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`layout()`, `graphSvg()`, `refBadge()`, `historyMainHtml()`), presets "History" and "History: other branch". Layout contract: [ADR-003](../adr/003-graph-layout-in-frontend.md). Branch: `m3-graph` (made from `m2-history`; M1 and M2 are not merged into `master` yet).
 
@@ -212,15 +212,15 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. Run the app on this repository (`m2-history`, `m3-graph`, `master` labels) and on a shallow clone in `tmp/m3-probe/shallow` (boundary marks, footer).
 
-### [ ] Task 6: Wide fixture, measurements, roadmap
+### [x] Task 6: Wide fixture, measurements, roadmap
 
 #### Steps:
 
-1. [ ] `#[ignore]` test `graph_wide` builds `tmp/fixtures/graph-wide` (Design); print commits, merges, max lanes.
-2. [ ] `devAutoScroll.ts`: `GITVIEW_AUTOSCROLL=sweep` mode (Design). Cargo feature `dev-options`: `cfg!(any(debug_assertions, feature = "dev-options"))` on the debug start options.
-3. [ ] Measure on `history-50k` and `graph-wide`: page gaps (M2 mode), sweep frame times, RSS in dev and release (`dev-options`, separate target dir), `bench:graph`. Write the numbers into Decisions; a miss of the "smooth" or memory gate gets a fix in this task or a recorded decision.
-4. [ ] Packaged `.app` (normal build): no CSP errors with the graph and refs columns.
-5. [ ] Roadmap: M3 status; M2 Deferred items for shallow boundary and memory point to this plan.
+1. [x] `#[ignore]` test `graph_wide` builds `tmp/fixtures/graph-wide` (Design); print commits, merges, max lanes.
+2. [x] `devAutoScroll.ts`: `GITVIEW_AUTOSCROLL=sweep` mode (Design). Cargo feature `dev-options`: `cfg!(any(debug_assertions, feature = "dev-options"))` on the debug start options.
+3. [x] Measure on `history-50k` and `graph-wide`: page gaps (M2 mode), sweep frame times, RSS in dev and release (`dev-options`, separate target dir), `bench:graph`. Write the numbers into Decisions; a miss of the "smooth" or memory gate gets a fix in this task or a recorded decision.
+4. [x] Packaged `.app` (normal build): no CSP errors with the graph and refs columns.
+5. [x] Roadmap: M3 status; M2 Deferred items for shallow boundary and memory point to this plan.
 
 #### Verification & Tests
 
@@ -245,6 +245,17 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 4 details (agent): the Graph column is at least 72 px (`GRAPH_MIN`) so the header and its toggle fit; the SVG keeps the lane width. The toggle is an icon button (`aria-label` "Show all lanes" / "Fit graph", the title gives the lane count) and shows only when lanes > `cap` or in the all-lanes mode. `minWidth` on the header and rows is set only in the all-lanes mode: in the fit mode the vertical scrollbar (~15 px) made a horizontal scrollbar at 900 px [code-trace+agent-check: screenshot `tmp/m3-t4-900.png`]. `columnsFor` already counts the Refs column (Task 5), so Author hides a little earlier in Task 4 alone. The lane overflow ring is at the right edge of the SVG.
 - Task 4 manual check [code-trace+agent-check: screenshots in `tmp/m3-t4-*.png`]: this repository (linear graph), and a 35 751-commit merge-heavy clone (read only) at 1 200 px and with the new debug-only start option `GITVIEW_WINDOW=900x760`: Author and Hash hidden, Message readable, no horizontal scroll, merge rings and curves as in the mock. `tmp/m2-probe/wide` has an unborn `HEAD` (`master`), so the clone was used instead. Autoscroll there: 71 page gaps avg 33.6 ms, longest frame gap 58 ms (dev build; Task 6 measures the sweep).
 - Task 5: labels of one kind are sorted by name; the detached `HEAD` label comes before local branches at `head.oid` (Design order). Manual check [code-trace+agent-check: `tmp/m3-t5-repo.png`, `tmp/m3-t5-shallow.png`]: this repository shows `m3-graph` (dot), `m2-history`, `m1-app-shell` at their commits; `tmp/m3-probe/shallow` shows `master` + `origin/master`, dashed stubs on the two commits of its shallow file and "End of available history (shallow clone)". Agent.
+- Task 6 fixture: `graph_wide` (seeded LCG, `fast-import`) builds `tmp/fixtures/graph-wide`: 30 000 commits, 29 691 reachable from `main`, 2 029 merges (5 octopus), tags every 2 000 main commits, **71 lanes** (the Rust width count and `bench:graph` agree). Settings tried: 60 open branches / bases ≤ 300 back → 102 lanes; 45 / 100 → 71 (chosen); 40 / 120 → 63; 35 / 150 → 61 [code-trace+agent-check]. Agent.
+- Task 6 `bench:graph` [code-trace+agent-check]: `history-50k` retained 1 638 400 B (gate 5 MB passes); `graph-wide` 1 212 416 B, 71 lanes, layout 65 ms whole / 58 ms paged; paged = whole and the validator passes on both.
+- Task 6 sweep measurement (`GITVIEW_AUTOSCROLL=sweep`, window 1 200 px, 60 Hz display) [code-trace+agent-check: logs in `tmp/m3-measure/`]. Frame time = the rAF timestamp delta (`performance.now()` inside the callback also counted callback jitter: dev p95 19–21 ms, max 39–61 ms). The sweep first records 120 idle frames at the top as a reference.
+  - Dev build, after the row memo (4 runs): `history-50k` p95 20 ms, max 34 / 41 ms, 5 frames > 25 ms of 1 701; `graph-wide` p95 20–21 ms, max 42 / 43 ms, 6–8 of 991. One earlier run had a single 64 ms frame on `history-50k`. Idle reference: p95 23–24 ms, max 27–34 ms.
+  - Release build (`dev-options`): `history-50k` p95 18 ms, max 32 ms, 3 of 1 701 frames > 25 ms; `graph-wide` p95 19 ms, max 36 ms, 5 of 991. Idle reference: p95 25 ms.
+  - Page gaps while loading (M2 mode): avg 33–35 ms, max 39–59 ms, longest frame gap 30–42 ms on both fixtures and builds.
+- Decision (agent, awaiting user confirmation): the plan's "smooth" gate "p95 ≤ 17 ms" cannot hold in this WebView even with no work (idle p95 22–25 ms: the frame clock itself varies), so M3 counts the sweep as smooth when its p95 is not above the idle p95, frames over 25 ms stay below 1 % and max ≤ 50 ms. Met in the release build on both fixtures and in 4 of 5 dev runs (one 64 ms frame) [code-trace+agent-check]. The user check of Task 6 judges the feel by hand.
+- Task 6 fix for smoothness: table rows are `memo` components and `columnsFor` is memoized, so a scroll re-renders only the rows that enter the window (before: every visible row on every scroll event). Agent.
+- Task 6 memory, RSS with all commits loaded (recipe from M2 Task 7) [code-trace+agent-check]: release (`dev-options`) baseline 3 commits app 83 MB / WebContent 53 MB; `history-50k` 72 MB / 183 MB (**+130 MB** WebContent); `graph-wide` 75 MB / 164 MB (+111 MB). Dev baseline 98 MB / 110 MB; `history-50k` WebContent 243–256 MB (+133–146 MB, M2: +214 MB); `graph-wide` 224–244 MB. The graph rows are 1–2 MB of this (bench), so the rest is the WebContent baseline growth for 51 000 commit objects and rendering; no further cut in M3 (Deferred).
+- Task 6 CSP check: a `securitypolicyviolation` listener writes `csp: …` lines through `dev_log` (a no-op without dev options). Positive control: a temporary probe that injected an inline script in the packaged app was blocked and logged (`script-src-elem`), then removed. Found: 6 `font-src` violations for `data:` fonts — Vite inlined the two smallest JetBrains Mono subsets (cyrillic-ext, vietnamese) as `data:` URLs since M1; fixed with `build.assetsInlineLimit: 0`. After the fix, the measurement bundle (same `tauri.conf.json` CSP as the normal bundle) logged **no** CSP violation on all three repositories, with the graph and refs columns drawn for every row during the sweep [code-trace+agent-check]. The normal bundle (`npm run tauri build -- --bundles app`) builds (exit 0); opening it is the second user check. Agent.
+- Cargo feature `dev-options` (off by default): `DEV_OPTIONS = cfg!(any(debug_assertions, feature = "dev-options"))` gates all debug start options; clippy passes with and without it. The measurement bundle is built into `tmp/target-measure`. Agent.
 - Branch `m3-graph` from `m2-history`; merging M1 and M2 into `master` waits for the user. Agent.
 - Codex second round (chat-003 msg-006): approve, with the snapshot rule (metadata from the handle that is read) and two text corrections, applied by agent.
 - Codex plan review (chat-003 msg-004), all six findings accepted by agent: (Major) lanes past the cut were not reachable → "Show all lanes" mode with horizontal scroll, a 240 px Message minimum and a width-based `cap`; (Major) a deepen between our read and Git's read gave no mark at all, not only a missing root mark → identity check of the shallow file at each parentless commit, terminal `history_changed`; (Major) Uint16 lane numbers wrap at 65 536 → Uint32; (Major) a `heapUsed` gate misses typed-array memory → gate = allocated `bytes()` + the `GraphRows` JS heap delta (a negative delta counts as 0), `arrayBuffers` reported apart; (Minor) memo by row and session missed width changes → width in the memo; (Minor) the validator could not see a dropped edge → exact out-edge rule and negative tests. Findings 1, 3 and 4 checked by hand [code-trace+agent-check]; finding 2 traced [inferred].
@@ -255,6 +266,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Release-build measurement through the off-by-default feature `dev-options` in a separate target dir, because the release build ignores the debug start options and the agent must not change the user's settings. Agent.
 
 ## Deferred
+
+- WebContent memory with 51 000 commits is still about +130 MB (release) / +140 MB (dev). The graph rows are 1–2 MB; the rest is commit objects and WebKit. A smaller commit payload (for example author and subject on demand) waits for a milestone that needs it; measure first with a heap snapshot.
 
 - Resizable graph column and a saved width: M6 (saved panel widths).
 - Lane compaction (shifting lanes to fill holes) for narrower wide graphs: the all-lanes mode covers access in M3.
