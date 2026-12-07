@@ -19,6 +19,18 @@ describe("CommitList", () => {
     expect(list.toArray()).toEqual(all);
   });
 
+  it("indexOf uses a right hint, scans after a wrong one, and is -1 for an unknown OID", () => {
+    const all = linear(30);
+    const list = new CommitList();
+    list.append(all.slice(0, 10));
+    list.append(all.slice(10, 30));
+    expect(list.indexOf(all[17].oid, 17)).toBe(17);
+    expect(list.indexOf(all[17].oid, 3)).toBe(17);
+    expect(list.indexOf(all[17].oid, 99)).toBe(17);
+    expect(list.indexOf(all[4].oid)).toBe(4);
+    expect(list.indexOf("f".repeat(40), 2)).toBe(-1);
+  });
+
   it("an empty list has no rows and no commits", () => {
     const list = new CommitList();
     expect(list.count).toBe(0);

@@ -9,7 +9,7 @@ import type {
   RepositoryInfo,
   SessionId,
 } from "../services/types";
-import { createHistoryStore, type HistoryDeps } from "./history";
+import { createHistoryStore, NOT_LOADED, type HistoryDeps, type HistoryStore } from "./history";
 import { createAppStore } from "./store";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -700,5 +700,272 @@ describe("graph per session (M3)", () => {
     void b.s.getState().select("refs/heads/dev");
     await tick();
     expect(b.s.getState().shallow).toBe(false);
+  });
+});
+
+describe("selection and keyboard moves (M4)", () => {
+  const sel = (s: HistoryStore) => s.getState().selection?.commit.subject ?? null;
+  async function firstPage(commits = [commit(1), commit(2), commit(3)], done = false) {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, commits, done);
+    return b;
+  }
+
+  it("move without a selection starts at the first visible row and clamps at both ends", async () => {
+    const { s } = await firstPage();
+    s.getState().move(1);
+    expect(sel(s)).toBe("c1");
+    expect(s.getState().drawer).toBe(true);
+    s.getState().move(-1);
+    expect(sel(s)).toBe("c1");
+    s.getState().move(1);
+    s.getState().move(1);
+    s.getState().move(1);
+    expect(sel(s)).toBe("c3");
+    s.setState({ selection: null });
+    s.getState().reportFirstVisible(1);
+    s.getState().move(-1);
+    expect(sel(s)).toBe("c2");
+  });
+
+  it("closeDrawer keeps the selection; a move opens the drawer again", async () => {
+    const { s } = await firstPage();
+    s.getState().selectAt(1);
+    s.getState().closeDrawer();
+    expect(s.getState().drawer).toBe(false);
+    expect(sel(s)).toBe("c2");
+    s.getState().move(1);
+    expect(s.getState().drawer).toBe(true);
+    expect(sel(s)).toBe("c3");
+  });
+
+  it("after a refresh moved the row, move finds it by OID", async () => {
+    const b = await firstPage();
+    const { s } = b;
+    s.getState().selectAt(1);
+    void s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    await b.started(1);
+    await b.page(1, [commit(9), commit(1), commit(2), commit(3)], false);
+    expect(sel(s)).toBe("c2");
+    expect(s.getState().drawer).toBe(true);
+    s.getState().move(1);
+    expect(s.getState().selection).toMatchObject({ index: 3, commit: { subject: "c3" } });
+  });
+
+  it("a selection whose row is not loaded (deep or force-pushed away) moves to the first visible row", async () => {
+    const { s } = await firstPage();
+    s.setState({ selection: { commit: commit(10_000), index: 10_000 }, drawer: true });
+    s.getState().reportFirstVisible(2);
+    s.getState().move(1);
+    expect(sel(s)).toBe("c3");
+  });
+
+  it("after a retry of a failed page, moves work on the new list", async () => {
+    const b = await firstPage([commit(1), commit(2)]);
+    const { s } = b;
+    s.getState().selectAt(0);
+    void s.getState().loadMore();
+    b.calls.commits[1].d.reject(err("git_failed"));
+    await tick();
+    expect(s.getState().error).not.toBeNull();
+    void s.getState().retry();
+    await tick();
+    await b.started(1);
+    await b.page(2, [commit(1), commit(2), commit(3)], false);
+    s.getState().move(1);
+    expect(sel(s)).toBe("c2");
+  });
+
+  it("select(rev) clears the selection and closes the drawer; refresh keeps both", async () => {
+    const b = await firstPage();
+    b.s.getState().selectAt(0);
+    void b.s.getState().refresh();
+    await tick();
+    expect(sel(b.s)).toBe("c1");
+    expect(b.s.getState().drawer).toBe(true);
+    void b.s.getState().select("refs/heads/dev");
+    expect(b.s.getState().selection).toBeNull();
+    expect(b.s.getState().drawer).toBe(false);
+  });
+
+  it("loadMore while a page is in flight returns that page's promise and sends no second request", async () => {
+    const b = await firstPage([commit(1), commit(2)]);
+    const first = b.s.getState().loadMore();
+    const second = b.s.getState().loadMore();
+    expect(b.calls.commits).toHaveLength(2);
+    let settled = false;
+    void second.then(() => (settled = true));
+    await tick();
+    expect(settled).toBe(false);
+    b.calls.commits[1].d.resolve({ commits: [commit(3)], done: false });
+    await Promise.all([first, second]);
+    expect(b.s.getState().count).toBe(3);
+    expect(b.calls.commits).toHaveLength(2);
+  });
+});
+
+describe("parent search (selectOid, M4)", () => {
+  const sel = (s: HistoryStore) => s.getState().selection?.commit.subject ?? null;
+  async function firstPage(commits = [commit(1), commit(2)], done = false) {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, commits, done);
+    return b;
+  }
+  const oid = (i: number) => commit(i).oid;
+
+  it("a loaded row is selected at once", async () => {
+    const { s, calls } = await firstPage();
+    await s.getState().selectOid(oid(2));
+    expect(sel(s)).toBe("c2");
+    expect(calls.commits).toHaveLength(1);
+  });
+
+  it("waits for a scroll-triggered page, then loads pages until the row is loaded", async () => {
+    const b = await firstPage();
+    void b.s.getState().loadMore();
+    const search = b.s.getState().selectOid(oid(5));
+    let timer = false;
+    setTimeout(() => (timer = true), 0);
+    await tick();
+    expect(timer).toBe(true);
+    expect(b.calls.commits).toHaveLength(2);
+    expect(b.s.getState().finding).toBe(true);
+    await b.page(1, [commit(3)], false);
+    expect(b.calls.commits).toHaveLength(3);
+    expect(b.calls.commits[2].args[1]).toBe(3);
+    await b.page(2, [commit(4), commit(5)], false);
+    await search;
+    expect(sel(b.s)).toBe("c5");
+    expect(b.s.getState().finding).toBe(false);
+    expect(b.calls.commits).toHaveLength(3);
+  });
+
+  it("sets findFailed when the list ends without the row", async () => {
+    const b = await firstPage();
+    const search = b.s.getState().selectOid(oid(9));
+    await tick();
+    await b.page(1, [commit(3)], true);
+    await search;
+    expect(b.s.getState().findFailed).toBe(NOT_LOADED);
+    expect(b.s.getState().finding).toBe(false);
+    expect(b.calls.commits).toHaveLength(2);
+  });
+
+  it("sets findFailed on a page error", async () => {
+    const b = await firstPage();
+    const search = b.s.getState().selectOid(oid(9));
+    await tick();
+    b.calls.commits[1].d.reject(err("git_failed"));
+    await search;
+    expect(b.s.getState().findFailed).toBe(NOT_LOADED);
+  });
+
+  it("stops on a newer selection, and loads no more pages", async () => {
+    const b = await firstPage();
+    const search = b.s.getState().selectOid(oid(9));
+    await tick();
+    b.s.getState().selectAt(0);
+    await b.page(1, [commit(3)], false);
+    await search;
+    expect(sel(b.s)).toBe("c1");
+    expect(b.calls.commits).toHaveLength(2);
+    expect(b.s.getState().finding).toBe(false);
+    expect(b.s.getState().findFailed).toBeNull();
+  });
+
+  it("stops on a branch change", async () => {
+    const b = await firstPage();
+    const search = b.s.getState().selectOid(oid(9));
+    await tick();
+    void b.s.getState().select("refs/heads/dev");
+    await b.page(1, [commit(3)], false);
+    await search;
+    expect(b.s.getState().selection).toBeNull();
+    expect(b.s.getState().finding).toBe(false);
+    expect(b.calls.commits).toHaveLength(2);
+  });
+
+  it("stops on a refresh that replaces the session", async () => {
+    const b = await firstPage();
+    const search = b.s.getState().selectOid(oid(9));
+    await tick();
+    void b.s.getState().refresh();
+    await b.page(1, [commit(3)], false);
+    await search;
+    expect(b.s.getState().finding).toBe(false);
+    expect(b.calls.commits).toHaveLength(2);
+  });
+
+  it("during a held refresh: no loadMore loop, timers run, it can stop, and the wait settles", async () => {
+    const b = await firstPage();
+    const listeners = new Set<unknown>();
+    const subscribe = b.s.subscribe;
+    b.s.subscribe = (fn) => {
+      const un = subscribe(fn);
+      listeners.add(un);
+      return () => {
+        listeners.delete(un);
+        un();
+      };
+    };
+    void b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    expect(b.calls.start).toHaveLength(2);
+    const search = b.s.getState().selectOid(oid(9));
+    let timer = false;
+    setTimeout(() => (timer = true), 0);
+    await tick();
+    await tick();
+    expect(timer).toBe(true);
+    expect(b.calls.commits).toHaveLength(1);
+    expect(listeners.size).toBe(1);
+    // No watched field changes: the stop alone settles the wait and removes the listener.
+    b.s.getState().closeDrawer();
+    b.s.getState().selectAt(0);
+    await search;
+    expect(listeners.size).toBe(0);
+    expect(b.s.getState().finding).toBe(false);
+  });
+
+  it("during a held refresh it continues on the new list after the new first page", async () => {
+    const b = await firstPage();
+    void b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    const search = b.s.getState().selectOid(oid(5));
+    await tick();
+    expect(b.calls.commits).toHaveLength(1);
+    await b.started(1);
+    expect(b.calls.commits).toHaveLength(2);
+    await b.page(1, [commit(4), commit(1)], false);
+    expect(b.calls.commits).toHaveLength(3);
+    await b.page(2, [commit(5)], false);
+    await search;
+    expect(sel(b.s)).toBe("c5");
+    expect(b.calls.commits).toHaveLength(3);
+  });
+
+  it("dispose stops a search", async () => {
+    const b = await firstPage();
+    const search = b.s.getState().selectOid(oid(9));
+    await tick();
+    b.s.getState().dispose();
+    await search;
+    await b.page(1, [commit(3)], false);
+    expect(b.calls.commits).toHaveLength(2);
   });
 });

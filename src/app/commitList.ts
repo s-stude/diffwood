@@ -54,6 +54,17 @@ export class CommitList {
     return this.pages[lo][i - this.starts[lo]];
   }
 
+  // The row of `oid` in the loaded pages: `hint` first, then a linear scan (no OID map, to keep
+  // memory flat; ~1 ms at 51 000 rows).
+  indexOf(oid: string, hint = -1): number {
+    if (this.commitAt(hint)?.oid === oid) return hint;
+    for (let p = 0; p < this.pages.length; p++) {
+      const i = this.pages[p].findIndex((c) => c.oid === oid);
+      if (i >= 0) return this.starts[p] + i;
+    }
+    return -1;
+  }
+
   toArray(): Commit[] {
     return this.pages.flat();
   }

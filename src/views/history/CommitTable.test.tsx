@@ -2,9 +2,11 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CommitList } from "../../app/commitList";
-import { createHistoryStore, type HistoryDeps } from "../../app/history";
+import { createHistoryStore, type HistoryDeps, type HistoryStore } from "../../app/history";
 import type { Commit, HistorySession } from "../../services/types";
 import CommitTable from "./CommitTable";
+import { scrollFor } from "./rowScroll";
+import { useHistoryKeys } from "./useHistoryKeys";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(false) }));
 
@@ -239,5 +241,101 @@ describe("CommitTable", () => {
     } finally {
       Object.defineProperty(proto, "clientWidth", before);
     }
+  });
+});
+
+describe("selection and keys (M4)", () => {
+  function Keys({ store }: { store: HistoryStore }) {
+    useHistoryKeys(store);
+    return <input aria-label="Filter branches" />;
+  }
+  const many = (n: number) => Array.from({ length: n }, (_, i) => commit(i + 1));
+  function keyed(commits: Commit[], done = true) {
+    const r = setup({ commits, done });
+    cleanup();
+    render(
+      <>
+        <Keys store={r.store} />
+        <CommitTable store={r.store} />
+      </>,
+    );
+    return r;
+  }
+  const rowOf = async (text: string) => (await screen.findByText(text)).closest("[role=row]")!;
+  const key = (k: string, init: KeyboardEventInit = {}) =>
+    act(() => {
+      fireEvent.keyDown(window, { key: k, ...init });
+    });
+
+  it("a click marks the row and opens the drawer", async () => {
+    const { store } = keyed(many(3));
+    fireEvent.click(await rowOf("subject 2"));
+    expect(store.getState().selection?.index).toBe(1);
+    expect(store.getState().drawer).toBe(true);
+    expect((await rowOf("subject 2")).getAttribute("aria-selected")).toBe("true");
+    expect((await rowOf("subject 2")).className).toContain("bg-sel");
+    expect((await rowOf("subject 1")).getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("↓ marks the next row and scrolls it into view below the header; ↑ at row 0 stays", async () => {
+    const { store } = keyed(many(50));
+    await rowOf("subject 1");
+    key("ArrowUp");
+    expect(store.getState().selection?.index).toBe(0);
+    key("ArrowUp");
+    expect(store.getState().selection?.index).toBe(0);
+    act(() => store.getState().selectAt(19));
+    const scroller = screen.getByTestId("commit-scroller");
+    expect(scroller.scrollTop).toBe(0);
+    key("ArrowDown");
+    expect(store.getState().selection?.index).toBe(20);
+    // Row 20 ends at 28 (header) + 21 × 28 = 616 px; the 600 px view scrolls by 16.
+    expect(scroller.scrollTop).toBe(16);
+    expect((await rowOf("subject 21")).getAttribute("aria-selected")).toBe("true");
+    key("Escape");
+    expect(store.getState().drawer).toBe(false);
+    expect(store.getState().selection?.index).toBe(20);
+  });
+
+  it("keys with Meta, Alt or Ctrl and keys from a text field do nothing; Esc leaves the field", async () => {
+    const { store } = keyed(many(3));
+    await rowOf("subject 1");
+    act(() => store.getState().selectAt(1));
+    key("ArrowDown", { metaKey: true });
+    key("ArrowDown", { altKey: true });
+    key("ArrowDown", { ctrlKey: true });
+    expect(store.getState().selection?.index).toBe(1);
+    const input = screen.getByLabelText("Filter branches");
+    input.focus();
+    act(() => {
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+    });
+    expect(store.getState().selection?.index).toBe(1);
+    act(() => {
+      fireEvent.keyDown(input, { key: "Escape" });
+    });
+    expect(document.activeElement).not.toBe(input);
+    expect(store.getState().drawer).toBe(true);
+  });
+
+  it("the selected row keeps its mark after the next page loads", async () => {
+    const { store } = keyed(many(3), false);
+    act(() => store.getState().selectAt(2));
+    const { list } = store.getState();
+    act(() => {
+      list.append([commit(4), commit(5)]);
+      store.setState({ count: list.count });
+    });
+    expect((await rowOf("subject 3")).getAttribute("aria-selected")).toBe("true");
+    expect((await rowOf("subject 4")).getAttribute("aria-selected")).toBe("false");
+  });
+});
+
+describe("scrollFor", () => {
+  it("scrolls up to a row above the view, down to a row below it, and not for a visible row", () => {
+    expect(scrollFor(3, 200, 600)).toBe(84);
+    expect(scrollFor(10, 0, 600)).toBeNull();
+    expect(scrollFor(20, 0, 600)).toBe(16);
+    expect(scrollFor(7, 196, 600)).toBeNull();
   });
 });

@@ -10,11 +10,11 @@ import type { Commit } from "../../services/types";
 import { AUTHOR, columnsFor, DATE, HASH, REFS, type Columns } from "./columns";
 import { useDevAutoScroll } from "./devAutoScroll";
 import { GraphCell } from "./GraphCell";
+import { ROW, scrollFor } from "./rowScroll";
 import { RefBadges } from "./RefBadges";
 
 type Props = { store: HistoryStore };
 
-const ROW = 28;
 const FOOTER = 48;
 const LOAD_AHEAD = 100;
 
@@ -177,7 +177,10 @@ export default function CommitTable({ store }: Props) {
   const notice = useStore(store, (s) => s.notice);
   const shallow = useStore(store, (s) => s.shallow);
   const expanded = useStore(store, (s) => s.allLanes);
-  const { retry, loadMore, dismissNotice, toggleAllLanes } = store.getState();
+  const selection = useStore(store, (s) => s.selection);
+  const { retry, loadMore, dismissNotice, toggleAllLanes, selectAt, reportFirstVisible } =
+    store.getState();
+  const selectedOid = selection?.commit.oid;
 
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollBox, measureScroller] = useMeasured();
@@ -220,6 +223,23 @@ export default function CommitTable({ store }: Props) {
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [commitsSession]);
+
+  const scrollTop = virtualizer.scrollOffset ?? 0;
+  useEffect(() => {
+    reportFirstVisible(Math.min(Math.ceil(scrollTop / ROW), Math.max(0, rows - 1)));
+  }, [scrollTop, rows, reportFirstVisible]);
+
+  // A new selection scrolls its row into view (a click on a visible row does not scroll).
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !selection) return;
+    const index = list.indexOf(selection.commit.oid, selection.index);
+    if (index < 0) return;
+    const to = scrollFor(index, el.scrollTop, el.clientHeight);
+    if (to !== null) el.scrollTop = to;
+    // Only a new selection scrolls; a page load or a scroll does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection]);
 
   useDevAutoScroll(scroller, rows, done);
 
@@ -270,11 +290,15 @@ export default function CommitTable({ store }: Props) {
             const c = list.commitAt(item.index);
             const style = { transform: `translateY(${item.start}px)` };
             if (c) {
+              const on = c.oid === selectedOid;
               return (
                 <div
                   key={c.oid}
                   style={style}
-                  className="absolute top-0 left-0 flex h-7 w-full items-center border-b border-[#f3f3f5] hover:bg-[#f6f8fc]"
+                  role="row"
+                  aria-selected={on}
+                  onClick={() => selectAt(item.index)}
+                  className={`absolute top-0 left-0 flex h-7 w-full cursor-default items-center border-b border-[#f3f3f5] ${on ? "bg-sel" : "hover:bg-[#f6f8fc]"}`}
                 >
                   <CommitRow
                     c={c}
