@@ -102,7 +102,7 @@ fn too_large() -> AppError {
     )
 }
 
-fn changed() -> AppError {
+pub(crate) fn changed() -> AppError {
     AppError::new(
         ErrorCode::HistoryChanged,
         "The repository changed while its history was read. Retry.",
@@ -249,7 +249,7 @@ impl Slot {
 // The identity of the shallow file. Git replaces the file with a rename (or removes it), so a
 // different device, inode, size or mtime means another file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FileId {
+pub(crate) enum FileId {
     Missing,
     Present {
         dev: u64,
@@ -272,14 +272,14 @@ impl FileId {
 
 // The shallow file as this session read it. A commit is a boundary when it is listed here and
 // Git printed no parents for it; the file must still be the same one at that moment.
-struct Shallow {
+pub(crate) struct Shallow {
     path: PathBuf,
-    id: FileId,
+    pub(crate) id: FileId,
     oids: HashSet<String>,
 }
 
 impl Shallow {
-    fn current(&self) -> AppResult<FileId> {
+    pub(crate) fn current(&self) -> AppResult<FileId> {
         match std::fs::metadata(&self.path) {
             Ok(m) => Ok(FileId::of(&m)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(FileId::Missing),
@@ -287,7 +287,7 @@ impl Shallow {
         }
     }
 
-    fn boundary(&self, oid: &str) -> AppResult<bool> {
+    pub(crate) fn boundary(&self, oid: &str) -> AppResult<bool> {
         if self.current()? != self.id {
             return Err(changed());
         }
@@ -299,7 +299,7 @@ fn shallow_error(e: &io::Error) -> AppError {
     AppError::new(ErrorCode::GitFailed, "Cannot read the shallow file of the repository.").with_detail(e.to_string())
 }
 
-fn read_shallow(path: PathBuf, #[cfg(test)] opened: impl FnOnce()) -> AppResult<Shallow> {
+pub(crate) fn read_shallow(path: PathBuf, #[cfg(test)] opened: impl FnOnce()) -> AppResult<Shallow> {
     let mut file = match File::open(&path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -671,7 +671,7 @@ fn short_name(rev: &str) -> &str {
         .unwrap_or(rev)
 }
 
-fn is_oid(s: &[u8]) -> bool {
+pub(crate) fn is_oid(s: &[u8]) -> bool {
     (s.len() == 40 || s.len() == 64) && s.iter().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
 }
 

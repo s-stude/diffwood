@@ -1,6 +1,6 @@
 # Plan: M4 — Commit details drawer
 
-Status: approved — by Codex (chat-005 msg-007) and the user, with the recommended answers to all Open questions. Updated: 2026-12-07.
+Status: in progress — approved by Codex (chat-005 msg-007) and the user, with the recommended answers to all Open questions. Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`drawerHtml()`, `fileTreeHtml()`, `filesFor()`, the `narrow` layout in `historyMainHtml()`, the keydown handler, the panel resize), preset "History". Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m4-details` (made from `m3-graph`; M1–M3 are not merged into `master` yet).
 
@@ -206,12 +206,12 @@ A 4 px handle on the drawer's left edge (mock). Pointer down → `setPointerCapt
 
 One task = one commit; each commit keeps the app working and the checks green. Review batches (option B): Tasks 1–3, then Tasks 4–6.
 
-### [ ] Task 1: `get_commit_details` in Rust
+### [x] Task 1: `get_commit_details` in Rust
 
 #### Steps:
 
-1. [ ] `details.rs`: OID checks, metadata (`show -s`), base check, boundary check (shared `read_shallow`), diff (`diff-tree`), the partial-clone fallback, notes, the `-z` parser and kinds (Design); `error.rs` + `types.ts`: `commit_not_found`, `cancelled`.
-2. [ ] Fixture builder in tests (`tmp/rust-tests`, as `build.sh`) and tests:
+1. [x] `details.rs`: OID checks, metadata (`show -s`), base check, boundary check (shared `read_shallow`), diff (`diff-tree`), the partial-clone fallback, notes, the `-z` parser and kinds (Design); `error.rs` + `types.ts`: `commit_not_found`, `cancelled`.
+2. [x] Fixture builder in tests (`tmp/rust-tests`, as `build.sh`) and tests:
    - root commit → base `null`, all files `A`, `oldKind` absent;
    - merge vs first parent and vs second parent (different file lists); octopus vs third parent;
    - inexact rename → `R`, `oldPath`, `similarity`, counts paired with the right file; binary → `null` counts; binary rename;
@@ -312,6 +312,9 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - The drawer header uses the list row (subject, author, date, parents) at once, so stepping never shows an empty header [inferred]. Agent.
 - Codex plan review (chat-005 msg-003), all findings accepted by agent: (Major) the details cancel needs a close without a replacement, an ownership check before each spawn and before the return, kill under the lock, an epoch close and a bounded shutdown; the claim is "one group not killed", not "one process" [code-trace+agent-check: `process.rs` returns without a final cancel check]; (Major) `loadMore()` returned at once while a page was in flight, so the parent search awaits the shared page promise [code-trace+agent-check: `history.ts:119`]; (Major) a kept selection whose row is not loaded blocked ↑ ↓ after a refresh → the selection keeps its `Commit`, and ↑ ↓ fall back to the first visible row [code-trace]; (Major) lossy display paths collide → `pathBytes` and segment keys [code-trace+agent-check: Codex fixture]; (Minor) unknown counts are not `bin`, totals `null`; numeric step gate; the cap applies in Rust before IPC; the boundary check brackets the shallow read with a second `%P` read.
 - Codex re-review (chat-005 msg-005), both accepted by agent: (Major) a `show` with a new key closes an active read at once, before the delay; shutdown waits for retired requests too; (Major) a parent search without a live, published session waits for a store change instead of calling `loadMore` [code-trace+agent-check: Codex held `startHistory`]; (Minor) `selection.commit` in Task 4.
+- Task 1: a missing OID makes `show` exit 128 with `fatal: bad revision '<oid>^{commit}'` (not `bad object`), so `bad revision` is also mapped to `commit_not_found` [code-trace+agent-check: `tmp/m4-probe/repo`]. Agent.
+- Task 1: `details.rs` splits the read (`Reader`: limits, test hook) from the request (`Request`: cancel flag, process group, spawn under its lock). Task 2 adds the slot that owns the requests. Until then `mod details` has `#[cfg_attr(not(test), allow(dead_code))]`; Task 2 removes it. Agent.
+- Task 1: the test fixture is built once into `tmp/rust-tests/details-fixture-v1` (a new layout needs a new version name); its config sets `i18n.logOutputEncoding=ISO-8859-1`, so every test also checks `--encoding=UTF-8`. Rename limit, textconv, partial and shallow tests use their own repositories. `test_support::cached_script` (moved from `history_tests.rs`) and `sh_input` (stdin for `update-index -z --index-info`, for non-UTF-8 paths) are shared. Agent.
 - Codex approved the plan (chat-005 msg-007), with an implementation note for Task 3: a stopped search also settles its store-change wait and removes its listener, even when no watched field changes.
 
 ## Deferred

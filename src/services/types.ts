@@ -22,6 +22,8 @@ export const APP_ERROR_CODES = [
   "history_session_expired",
   "history_busy",
   "history_changed",
+  "commit_not_found",
+  "cancelled",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

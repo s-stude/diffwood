@@ -19,6 +19,8 @@ pub enum ErrorCode {
     HistorySessionExpired,
     HistoryBusy,
     HistoryChanged,
+    CommitNotFound,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

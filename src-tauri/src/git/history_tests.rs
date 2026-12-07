@@ -3,7 +3,6 @@ use crate::git::runner::Version;
 use crate::test_support::{git, sh, tempdir};
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::thread;
 
@@ -52,31 +51,13 @@ fn root(dir: &Path) -> PathBuf {
     std::fs::canonicalize(dir).unwrap()
 }
 
-// A fake Git: `$1 $2` are `-C <dir>` (kept in `$dir`), `$3` is the subcommand. Scripts are kept by content in
-// `tmp/rust-tests/fakes`: macOS checks each new executable on its first start (about 170 ms,
-// one at a time), so new scripts in every run slow down the timing tests of other modules.
+// A fake Git: `$1 $2` are `-C <dir>` (kept in `$dir`), `$3` is the subcommand. Scripts are kept
+// by content (see `cached_script`), so the script text must not change between runs.
 fn fake_git(_dir: &Path, rev_parse: &str, log: &str) -> Git {
-    use std::hash::{Hash, Hasher};
     let body = format!(
         "#!/bin/sh\ndir=\"$2\"\nshift 2\ncase \"$1\" in\n  rev-parse) {rev_parse} ;;\n  log) {log} ;;\n  *) exit 2 ;;\nesac\n"
     );
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    body.hash(&mut hasher);
-    let dir = crate::test_support::test_root().join("fakes");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join(format!("git-{:016x}", hasher.finish()));
-    if std::fs::read_to_string(&exe).ok().as_deref() != Some(body.as_str()) {
-        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let tmp = dir.join(format!(
-            ".new-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::SeqCst)
-        ));
-        std::fs::write(&tmp, &body).unwrap();
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::fs::rename(&tmp, &exe).unwrap();
-    }
-    Git::new(exe, Version(2, 50, 0))
+    Git::new(crate::test_support::cached_script(&body), Version(2, 50, 0))
 }
 
 fn fake_log(dir: &Path, log: &str) -> Git {

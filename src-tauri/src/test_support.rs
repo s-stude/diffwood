@@ -24,6 +24,12 @@ pub fn git() -> crate::git::Git {
 
 // Fixture commands: isolated from the caller's GIT_* variables and with test-local identity.
 pub fn sh(dir: &Path, args: &[&str]) -> String {
+    sh_input(dir, args, None)
+}
+
+// The same, with bytes on stdin (for paths that are not UTF-8: `update-index -z --index-info`).
+pub fn sh_input(dir: &Path, args: &[&str], input: Option<&[u8]>) -> String {
+    use std::io::Write;
     let mut cmd = Command::new("git");
     for (k, _) in std::env::vars_os() {
         if k.to_string_lossy().starts_with("GIT_") {
@@ -49,12 +55,18 @@ pub fn sh(dir: &Path, args: &[&str]) -> String {
             "protocol.file.allow=always",
         ])
         .args(args)
-        .stdin(std::process::Stdio::null())
+        .stdin(if input.is_some() {
+            std::process::Stdio::piped()
+        } else {
+            std::process::Stdio::null()
+        })
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    let out = crate::git::process::spawn(&mut cmd)
-        .and_then(|c| c.wait_with_output())
-        .unwrap();
+    let mut child = crate::git::process::spawn(&mut cmd).unwrap();
+    if let (Some(bytes), Some(mut stdin)) = (input, child.stdin.take()) {
+        stdin.write_all(bytes).unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
     assert!(
         out.status.success(),
         "git {args:?}: {}",
@@ -69,4 +81,30 @@ pub fn repo_with_commit(dir: &Path) {
     std::fs::write(dir.join("a.txt"), "a\n").unwrap();
     sh(dir, &["add", "."]);
     sh(dir, &["commit", "-q", "-m", "first"]);
+}
+
+// Fake executables are kept by content in `tmp/rust-tests/fakes`: macOS checks each new
+// executable on its first start (about 170 ms, one at a time), so new scripts in every run slow
+// down the timing tests of other modules.
+pub fn cached_script(body: &str) -> PathBuf {
+    use std::hash::{Hash, Hasher};
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    body.hash(&mut hasher);
+    let dir = test_root().join("fakes");
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join(format!("git-{:016x}", hasher.finish()));
+    if std::fs::read_to_string(&exe).ok().as_deref() != Some(body) {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let tmp = dir.join(format!(
+            ".new-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        std::fs::write(&tmp, body).unwrap();
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::rename(&tmp, &exe).unwrap();
+    }
+    exe
 }
