@@ -100,11 +100,11 @@ impl Git {
 
     pub fn command(&self, dir: &Path, args: &[&str]) -> Command {
         let mut cmd = Command::new(&self.exe);
-        cmd.env_clear()
-            .envs(isolated_env(self.env.vars()))
-            .arg("-C")
-            .arg(dir)
-            .args(args);
+        cmd.env_clear().envs(isolated_env(self.env.vars()));
+        // Test builds only: fixtures live inside this repository (see test_support).
+        #[cfg(test)]
+        cmd.env("GIT_CEILING_DIRECTORIES", crate::test_support::test_root());
+        cmd.arg("-C").arg(dir).args(args);
         cmd
     }
 

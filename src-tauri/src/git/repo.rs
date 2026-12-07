@@ -221,6 +221,7 @@ mod tests {
             }
         }
         let out = cmd
+            .env("GIT_CEILING_DIRECTORIES", crate::test_support::test_root())
             .current_dir(dir)
             .args([
                 "-c",
@@ -256,7 +257,7 @@ mod tests {
 
     #[test]
     fn opens_repository_root() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         let info = open_repository(&git(), t.path()).unwrap();
         assert_eq!(info.root, canon(t.path()));
@@ -271,7 +272,7 @@ mod tests {
 
     #[test]
     fn subfolder_opens_root() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         let sub = t.path().join("src/deep");
         std::fs::create_dir_all(&sub).unwrap();
@@ -280,7 +281,7 @@ mod tests {
 
     #[test]
     fn path_with_spaces_and_unicode() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let dir = t.path().join("my repo é 日本");
         repo_with_commit(&dir);
         let info = open_repository(&git(), &dir).unwrap();
@@ -290,14 +291,14 @@ mod tests {
 
     #[test]
     fn plain_folder_is_not_a_repository() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let err = open_repository(&git(), t.path()).unwrap_err();
         assert_eq!(err.code, ErrorCode::NotARepository);
     }
 
     #[test]
     fn regular_file_is_not_a_directory() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let f = t.path().join("file.txt");
         std::fs::write(&f, "x").unwrap();
         assert_eq!(open_repository(&git(), &f).unwrap_err().code, ErrorCode::NotADirectory);
@@ -305,14 +306,14 @@ mod tests {
 
     #[test]
     fn missing_path_is_path_not_found() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let err = open_repository(&git(), &t.path().join("gone")).unwrap_err();
         assert_eq!(err.code, ErrorCode::PathNotFound);
     }
 
     #[test]
     fn unreadable_folder_is_permission_denied() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let dir = t.path().join("locked");
         std::fs::create_dir(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -323,7 +324,7 @@ mod tests {
 
     #[test]
     fn bare_repository_is_rejected() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         sh(t.path(), &["init", "-q", "--bare"]);
         assert_eq!(
             open_repository(&git(), t.path()).unwrap_err().code,
@@ -333,7 +334,7 @@ mod tests {
 
     #[test]
     fn inside_dot_git_is_not_a_repository() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         let err = open_repository(&git(), &t.path().join(".git")).unwrap_err();
         assert_eq!(err.code, ErrorCode::NotARepository);
@@ -341,7 +342,7 @@ mod tests {
 
     #[test]
     fn unborn_head() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         sh(t.path(), &["init", "-q"]);
         let info = open_repository(&git(), t.path()).unwrap();
         assert_eq!(
@@ -355,7 +356,7 @@ mod tests {
 
     #[test]
     fn detached_head() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         let oid = sh(t.path(), &["rev-parse", "HEAD"]);
         sh(t.path(), &["checkout", "-q", "--detach"]);
@@ -364,7 +365,7 @@ mod tests {
 
     #[test]
     fn linked_worktree_has_its_own_root() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let main = t.path().join("main");
         repo_with_commit(&main);
         let wt = t.path().join("wt");
@@ -382,7 +383,7 @@ mod tests {
 
     #[test]
     fn submodule_opens_submodule_root() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let lib = t.path().join("lib");
         repo_with_commit(&lib);
         let app = t.path().join("app");
@@ -395,7 +396,7 @@ mod tests {
 
     #[test]
     fn symlink_resolves_to_canonical_root() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let real = t.path().join("real");
         repo_with_commit(&real);
         let link = t.path().join("link");
@@ -405,7 +406,7 @@ mod tests {
 
     #[test]
     fn inherited_git_dir_does_not_select_another_repository() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         let other = t.path().join("other");
         repo_with_commit(&other);
         let plain = t.path().join("plain");
@@ -422,11 +423,11 @@ mod tests {
 
     #[test]
     fn symbolic_ref_exit_1_is_kept_apart_from_128() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         sh(t.path(), &["checkout", "-q", "--detach"]);
         assert_eq!(git().run(t.path(), &["symbolic-ref", "-q", "HEAD"]).unwrap().status, 1);
-        let plain = tempfile::tempdir().unwrap();
+        let plain = crate::test_support::tempdir();
         assert_eq!(
             git().run(plain.path(), &["symbolic-ref", "-q", "HEAD"]).unwrap().status,
             128
@@ -435,7 +436,7 @@ mod tests {
 
     #[test]
     fn partial_clone_refused_on_old_git() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         sh(t.path(), &["config", "extensions.partialClone", "origin"]);
         let real = git();
@@ -457,7 +458,7 @@ mod tests {
             ("remote.origin.partialCloneFilter", "blob:none", true),
             ("remote.origin.promisor", "false", false),
         ] {
-            let t = tempfile::tempdir().unwrap();
+            let t = crate::test_support::tempdir();
             repo_with_commit(t.path());
             sh(t.path(), &["config", key, value]);
             let r = open_repository(&old, t.path());
@@ -471,7 +472,7 @@ mod tests {
 
     #[test]
     fn unreadable_promisor_value_is_git_failed() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         sh(t.path(), &["config", "remote.origin.promisor", "maybe"]);
         let real = git();
@@ -481,7 +482,7 @@ mod tests {
 
     #[test]
     fn head_on_a_missing_commit_is_git_failed_not_unborn() {
-        let t = tempfile::tempdir().unwrap();
+        let t = crate::test_support::tempdir();
         repo_with_commit(t.path());
         std::fs::write(
             t.path().join(".git/refs/heads/main"),

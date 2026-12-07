@@ -224,14 +224,14 @@ mod tests {
 
     #[test]
     fn no_git_on_path_is_git_not_found() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::tempdir();
         let err = locate(&env_with(vec![dir.path().into()], VERSION_TIMEOUT)).unwrap_err();
         assert_eq!(err.code, ErrorCode::GitNotFound);
     }
 
     #[test]
     fn git_that_hangs_is_git_unusable() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::tempdir();
         fake_git(dir.path(), "sleep 5");
         let start = Instant::now();
         let err = locate(&env_with(vec![dir.path().into()], Duration::from_millis(300))).unwrap_err();
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn old_git_is_git_unusable() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_support::tempdir();
         fake_git(dir.path(), "echo 'git version 2.30.1'");
         let err = locate(&env_with(vec![dir.path().into()], VERSION_TIMEOUT)).unwrap_err();
         assert_eq!(err.code, ErrorCode::GitUnusable);
@@ -250,8 +250,8 @@ mod tests {
 
     #[test]
     fn first_candidate_on_path_wins() {
-        let a = tempfile::tempdir().unwrap();
-        let b = tempfile::tempdir().unwrap();
+        let a = crate::test_support::tempdir();
+        let b = crate::test_support::tempdir();
         fake_git(a.path(), "echo 'git version 2.44.0'");
         fake_git(b.path(), "echo 'git version 2.50.0'");
         let git = locate(&env_with(vec![a.path().into(), b.path().into()], VERSION_TIMEOUT)).unwrap();
@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn override_is_the_only_candidate() {
-        let a = tempfile::tempdir().unwrap();
+        let a = crate::test_support::tempdir();
         fake_git(a.path(), "echo 'git version 2.50.0'");
         let mut env = env_with(vec![a.path().into()], VERSION_TIMEOUT);
         env.override_path = Some("/nonexistent/git".into());
@@ -270,8 +270,8 @@ mod tests {
 
     #[test]
     fn a_failing_candidate_falls_back_to_the_next() {
-        let bad = tempfile::tempdir().unwrap();
-        let good = tempfile::tempdir().unwrap();
+        let bad = crate::test_support::tempdir();
+        let good = crate::test_support::tempdir();
         fake_git(bad.path(), "echo 'git version 2.30.0'");
         fake_git(good.path(), "echo 'git version 2.50.0'");
         let git = locate(&env_with(vec![bad.path().into(), good.path().into()], VERSION_TIMEOUT)).unwrap();
@@ -280,8 +280,8 @@ mod tests {
 
     #[test]
     fn non_executable_file_is_skipped() {
-        let a = tempfile::tempdir().unwrap();
-        let b = tempfile::tempdir().unwrap();
+        let a = crate::test_support::tempdir();
+        let b = crate::test_support::tempdir();
         std::fs::write(a.path().join("git"), "not a program").unwrap();
         fake_git(b.path(), "echo 'git version 2.50.0'");
         let git = locate(&env_with(vec![a.path().into(), b.path().into()], VERSION_TIMEOUT)).unwrap();
@@ -290,8 +290,8 @@ mod tests {
 
     #[test]
     fn override_does_not_fall_back() {
-        let a = tempfile::tempdir().unwrap();
-        let good = tempfile::tempdir().unwrap();
+        let a = crate::test_support::tempdir();
+        let good = crate::test_support::tempdir();
         let old = fake_git(a.path(), "echo 'git version 2.30.0'");
         fake_git(good.path(), "echo 'git version 2.50.0'");
         let mut env = env_with(vec![good.path().into()], VERSION_TIMEOUT);
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn git_with_a_background_child_holding_stdout_is_found_in_time() {
-        let a = tempfile::tempdir().unwrap();
+        let a = crate::test_support::tempdir();
         fake_git(a.path(), "sleep 5 & echo 'git version 2.50.0'");
         let start = Instant::now();
         let git = locate(&env_with(vec![a.path().into()], Duration::from_secs(3))).unwrap();

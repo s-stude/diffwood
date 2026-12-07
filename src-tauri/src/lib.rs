@@ -1,6 +1,8 @@
 mod commands;
 mod error;
 mod git;
+#[cfg(test)]
+mod test_support;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
