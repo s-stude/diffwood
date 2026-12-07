@@ -1,4 +1,4 @@
-// Mirrors the serde types in src-tauri/src/git/repo.rs and src-tauri/src/error.rs.
+// Mirrors the serde types in src-tauri/src/git/{repo,refs,history}.rs and src-tauri/src/error.rs.
 
 export type Head =
   { kind: "branch"; name: string; unborn: boolean } | { kind: "detached"; oid: string };
@@ -16,8 +16,31 @@ export const APP_ERROR_CODES = [
   "bare_repository",
   "partial_clone_unsupported",
   "git_failed",
+  "git_timeout",
+  "output_too_large",
+  "ref_not_found",
+  "history_session_expired",
+  "history_busy",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
 
 export type AppError = { code: AppErrorCode; message: string; detail?: string };
+
+export type RefKind = "local" | "remote" | "tag";
+
+export type Ref = { full: string; name: string; kind: RefKind; target: string | null };
+
+export type Commit = {
+  oid: string;
+  parents: string[];
+  author: string;
+  time: number;
+  subject: string;
+};
+
+export type CommitPage = { commits: Commit[]; done: boolean };
+
+export type SessionId = { epoch: number; seq: number };
+
+export type HistorySession = { session: SessionId; oid: string };

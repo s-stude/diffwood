@@ -11,6 +11,7 @@ type Props = { repository: RepositoryInfo };
 
 export default function AppShell({ repository }: Props) {
   const home = useApp((s) => s.home);
+  const openedId = useApp((s) => s.openedId);
   const switchError = useApp((s) => s.switchError);
   const busy = useApp((s) => s.busy);
   const chooseAndOpen = useApp((s) => s.chooseAndOpen);
@@ -59,8 +60,8 @@ export default function AppShell({ repository }: Props) {
         </div>
       ) : null}
       <TabBar />
-      {/* key: a repository switch resets the view state of the tabs */}
-      <HistoryView key={repository.root} repository={repository} />
+      {/* key: a successful open (also of the same root) makes a new view and history store */}
+      <HistoryView key={`${repository.root}#${openedId}`} repository={repository} />
     </div>
   );
 }

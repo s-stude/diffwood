@@ -28,6 +28,7 @@ export type AppState = {
   notice: string | null;
   busy: boolean;
   requestId: number;
+  openedId: number;
   setHome: (home: string | null) => void;
   startup: () => Promise<void>;
   openPath: (path: string) => Promise<boolean>;
@@ -36,6 +37,7 @@ export type AppState = {
   clearRecentRepositories: () => Promise<void>;
   dismissSwitchError: () => void;
   dismissNotice: () => void;
+  setRepositoryInfo: (info: RepositoryInfo, openedId: number) => void;
 };
 
 // A change to the recent list or the last repository. Changes made before the stored
@@ -111,6 +113,9 @@ export function createAppStore(deps: Deps) {
       notice: null,
       busy: false,
       requestId: 0,
+      // Grows only on a successful open (also a reopen of the same root): the lifetime of
+      // the open repository. `requestId` also grows on failed and cancelled opens.
+      openedId: 0,
 
       setHome: (home) => set({ home }),
 
@@ -146,7 +151,14 @@ export function createAppStore(deps: Deps) {
         try {
           const repository = await deps.openRepository(path);
           if (get().requestId !== id) return false;
-          set({ repository, welcomeError: null, switchError: null, busy: false, opening: null });
+          set((s) => ({
+            repository,
+            openedId: s.openedId + 1,
+            welcomeError: null,
+            switchError: null,
+            busy: false,
+            opening: null,
+          }));
           change({ kind: "opened", root: repository.root });
           await persist();
           return true;
@@ -189,6 +201,13 @@ export function createAppStore(deps: Deps) {
 
       dismissSwitchError: () => set({ switchError: null }),
       dismissNotice: () => set({ notice: null }),
+
+      // A late refresh of a repository that is no longer open (or was opened again) writes nothing.
+      setRepositoryInfo: (info, openedId) => {
+        const { repository } = get();
+        if (openedId !== get().openedId || !repository || info.root !== repository.root) return;
+        set({ repository: info });
+      },
     };
   });
 }

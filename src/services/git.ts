@@ -1,7 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
-import { APP_ERROR_CODES, type AppError, type RepositoryInfo } from "./types";
+import {
+  APP_ERROR_CODES,
+  type AppError,
+  type CommitPage,
+  type HistorySession,
+  type Ref,
+  type RepositoryInfo,
+  type SessionId,
+} from "./types";
 
-export function toAppError(err: unknown): AppError {
+export function toAppError(
+  err: unknown,
+  fallback = "GitView could not open the repository.",
+): AppError {
   if (typeof err === "object" && err !== null) {
     const e = err as Record<string, unknown>;
     if (
@@ -18,7 +29,7 @@ export function toAppError(err: unknown): AppError {
   }
   return {
     code: "git_failed",
-    message: "GitView could not open the repository.",
+    message: fallback,
     detail: String(err),
   };
 }
@@ -29,4 +40,48 @@ export async function openRepository(path: string): Promise<RepositoryInfo> {
   } catch (err) {
     throw toAppError(err);
   }
+}
+
+async function call<T>(cmd: string, args: Record<string, unknown>, fallback: string): Promise<T> {
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (err) {
+    throw toAppError(err, fallback);
+  }
+}
+
+export function getRepositoryInfo(root: string): Promise<RepositoryInfo> {
+  return call("get_repository_info", { root }, "GitView could not read the repository.");
+}
+
+export function getBranches(root: string): Promise<Ref[]> {
+  return call("get_branches", { root }, "GitView could not list the branches.");
+}
+
+export function historyEpoch(): Promise<number> {
+  return call("history_epoch", {}, "GitView could not start the history.");
+}
+
+export function startHistory(
+  intent: SessionId,
+  root: string,
+  rev: string,
+): Promise<HistorySession> {
+  return call(
+    "start_history",
+    { epoch: intent.epoch, seq: intent.seq, root, rev },
+    "GitView could not load the history.",
+  );
+}
+
+export function getCommits(session: SessionId, cursor: number, limit: number): Promise<CommitPage> {
+  return call("get_commits", { session, cursor, limit }, "GitView could not load the history.");
+}
+
+export function closeHistory(intent: SessionId): Promise<void> {
+  return call(
+    "close_history",
+    { epoch: intent.epoch, seq: intent.seq },
+    "GitView could not stop the history.",
+  );
 }
