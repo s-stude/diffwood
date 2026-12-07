@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0–M3 done; M4 next). Updated: 2026-12-07.
+Status: in progress (M0–M3 done; M4 planned). Updated: 2026-12-07.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -141,7 +141,11 @@ See [completed/m2-history.md](completed/m2-history.md). Done 2026-12-07; user ch
 
 See [completed/m3-graph.md](completed/m3-graph.md). Done 2026-12-07 on branch `m3-graph`; Codex approved both review batches; user checks passed.
 
-### [ ] M4–M6
+### [ ] M4: Commit details drawer
+
+See [m4-details.md](m4-details.md). Plan approved by Codex 2026-12-07 on branch `m4-details`; waits for the user's approval.
+
+### [ ] M5a–M6
 
 Each gets its plan file when it starts.
 
