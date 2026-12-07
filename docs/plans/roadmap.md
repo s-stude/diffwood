@@ -137,9 +137,13 @@ See [completed/m1-app-shell.md](completed/m1-app-shell.md). Done 2026-12-07; use
 
 See [completed/m2-history.md](completed/m2-history.md). Done 2026-12-07; user checks passed. Refresh is the history store's `refresh()` (`get_repository_info` + `get_branches` + a new session), not a `refresh_repository` command.
 
-### [ ] M3–M6
+### [ ] M3: Commit graph and refs
 
-Write `docs/plans/m3-*.md` first.
+Plan: [m3-graph.md](m3-graph.md) (draft, approved by Codex, waits for the user).
+
+### [ ] M4–M6
+
+Each gets its plan file when it starts.
 
 ## Decisions
 
