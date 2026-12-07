@@ -132,8 +132,12 @@ export function createAppStore(deps: Deps) {
         }));
         if (changedDuringLoad) await persist();
         const last = settings.lastRepository;
-        if (last && get().requestId === 0) await get().openPath(last);
+        // openPath sets `opening` before its first await, so the Opening screen replaces the
+        // startup screen at once. `starting` must not wait for the reopen: it can wait for a
+        // macOS access question, and Cancel or another open must lead back to Welcome.
+        const reopen = last && get().requestId === 0 ? get().openPath(last) : null;
         set({ starting: false });
+        if (reopen) await reopen;
       },
 
       openPath: async (path) => {

@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0 done, M1 done — waiting for user checks). Updated: 2026-12-07.
+Status: in progress (M0 done; M1 code done and reviewed, user checks open). Updated: 2026-12-07.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -129,7 +129,7 @@ The task lists go into each milestone file when we start that milestone.
 
 - Open `docs/mocks/index.html` and click through every preset.
 
-### [x] M1: App shell and repository opening
+### [ ] M1: App shell and repository opening
 
 See [m1-app-shell.md](m1-app-shell.md). User checks still open: window drag, native folder dialog, macOS folder access (Allow / Don't Allow).
 

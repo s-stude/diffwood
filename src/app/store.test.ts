@@ -456,4 +456,41 @@ describe("cancel opening", () => {
     expect(s.getState().switchError).toBeNull();
     expect(s.getState().welcomeError).toBeNull();
   });
+
+  it("cancel during the startup reopen returns to Welcome", async () => {
+    const slow = deferred<RepositoryInfo>();
+    const s = store({
+      settings: memory({ recentRepositories: ["/slow"], lastRepository: "/slow" }),
+      openRepository: () => slow.promise,
+    });
+    const boot = s.getState().startup();
+    await vi.waitFor(() => expect(s.getState().opening).toBe("/slow"));
+    s.getState().cancelOpening();
+    expect(s.getState().starting).toBe(false);
+    expect(s.getState().opening).toBeNull();
+    slow.resolve(repo("/slow"));
+    await boot;
+    expect(s.getState().repository).toBeNull();
+    expect(s.getState().welcomeError).toBeNull();
+  });
+
+  it("a failed replacement during the startup reopen shows Welcome with its error", async () => {
+    const slow = deferred<RepositoryInfo>();
+    const s = store({
+      settings: memory({ recentRepositories: ["/slow"], lastRepository: "/slow" }),
+      openRepository: (p) =>
+        p === "/slow" ? slow.promise : Promise.reject(err("not_a_repository")),
+      chooseFolder: async () => "/bad",
+    });
+    const boot = s.getState().startup();
+    await vi.waitFor(() => expect(s.getState().opening).toBe("/slow"));
+    await s.getState().chooseAndOpen();
+    expect(s.getState().starting).toBe(false);
+    expect(s.getState().opening).toBeNull();
+    expect(s.getState().welcomeError?.code).toBe("not_a_repository");
+    slow.reject(err("permission_denied"));
+    await boot;
+    expect(s.getState().repository).toBeNull();
+    expect(s.getState().welcomeError?.code).toBe("not_a_repository");
+  });
 });
