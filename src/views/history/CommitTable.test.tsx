@@ -5,7 +5,7 @@ import { createHistoryStore, type HistoryDeps } from "../../app/history";
 import type { Commit, HistorySession } from "../../services/types";
 import CommitTable from "./CommitTable";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(false) }));
 
 afterEach(cleanup);
 

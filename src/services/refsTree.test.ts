@@ -72,9 +72,9 @@ describe("buildRows", () => {
     ]);
   });
 
-  it("search: case-insensitive substring, matching sections only, all folders open", () => {
+  it("search: case-insensitive substring, matching sections only, flat full names", () => {
     const rows = buildRows(refs, "MAI", new Set(["local", "remote/origin", "tags"]));
-    expect(picture(rows)).toEqual(["§Local 1", "main", "§Remote 1", "▾origin", "  main"]);
+    expect(picture(rows)).toEqual(["§Local 1", "main", "§Remote 1", "origin/main"]);
     const main = rows.find((r) => r.type === "ref" && r.ref.full === "refs/heads/main");
     expect(main && main.type === "ref" && main.match).toEqual([0, 3]);
   });
@@ -91,8 +91,7 @@ describe("buildRows", () => {
       "▾dir",
       "  x",
       "  y",
-      "b0",
-      "+6 more",
+      "+7 more",
       "§Remote 0",
       "§Tags 0",
     ]);
@@ -104,5 +103,39 @@ describe("matchRange", () => {
     expect(matchRange("Feature/Login", "login")).toEqual([8, 13]);
     expect(matchRange("main", "")).toBeNull();
     expect(matchRange("main", "x")).toBeNull();
+  });
+});
+
+describe("batch 2 review (Codex chat-002 msg-007)", () => {
+  it("folder rows count against the limit, also when collapsed", () => {
+    const many = Array.from({ length: 1600 }, (_, i) => ref(`folder${i}/branch`));
+    const closed = new Set(many.map((_, i) => `local/folder${i}`));
+    const rows = buildRows(many, "", closed, 1000);
+    expect(rows.filter((r) => r.type === "folder")).toHaveLength(1000);
+    expect(rows.at(-3)).toEqual({ type: "more", key: "local/more", hidden: 600 });
+  });
+
+  it("deep paths count every folder row", () => {
+    const deep = [ref("a/b/c/d/e"), ref("a/b/c/d/f"), ref("z")];
+    const rows = buildRows(deep, "", new Set(), 4);
+    expect(picture(rows)).toEqual([
+      "§Local 3",
+      "▾a",
+      "  ▾b",
+      "    ▾c",
+      "      ▾d",
+      "+3 more",
+      "§Remote 0",
+      "§Tags 0",
+    ]);
+  });
+
+  it("search results show the full name and mark a match across a slash", () => {
+    const rows = buildRows([ref("feat/login"), ref("origin/feat/x", "remote")], "t/lo", new Set());
+    expect(picture(rows)).toEqual(["§Local 1", "feat/login"]);
+    const hit = rows[1];
+    expect(hit.type === "ref" && hit.match).toEqual([3, 7]);
+    const prefix = buildRows([ref("feat/login"), ref("feat/x")], "feat/", new Set());
+    expect(picture(prefix)).toEqual(["§Local 2", "feat/login", "feat/x"]);
   });
 });

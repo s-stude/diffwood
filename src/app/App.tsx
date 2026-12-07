@@ -8,6 +8,7 @@ import OpeningView from "../views/welcome/OpeningView";
 import WelcomeView from "../views/welcome/WelcomeView";
 import AppShell from "./AppShell";
 import { currentHistory } from "./currentHistory";
+import { claimHistoryEpoch } from "./historyMount";
 import { onAppKey } from "./shortcuts";
 import { appStore, useApp } from "./store";
 
@@ -28,6 +29,7 @@ export default function App() {
     homeDir()
       .then((h) => appStore.getState().setHome(h))
       .catch(() => appStore.getState().setHome(null));
+    void claimHistoryEpoch();
     void appStore.getState().startup();
   }, []);
 

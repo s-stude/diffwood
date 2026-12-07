@@ -16,6 +16,14 @@ import { appStore } from "./store";
 
 const intents = createIntents({ historyEpoch, closeHistory });
 
+// Called once at app start: the page claims its epoch even if it never shows history.
+export function claimHistoryEpoch(): Promise<void> {
+  return intents.claim().then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
 export const historyDeps: HistoryDeps = {
   getBranches,
   getRepositoryInfo,

@@ -59,3 +59,21 @@ describe("intents", () => {
     expect(await intents.next()).toEqual({ epoch: 4, seq: 1 });
   });
 });
+
+describe("claim", () => {
+  it("claims the epoch once, also when next() follows", async () => {
+    const log: string[] = [];
+    const intents = createIntents({
+      historyEpoch: async () => {
+        log.push("epoch");
+        return 2;
+      },
+      closeHistory: async (i: SessionId) => {
+        log.push(`close ${i.epoch}/${i.seq}`);
+      },
+    });
+    await Promise.all([intents.claim(), intents.claim()]);
+    expect(await intents.next()).toEqual({ epoch: 2, seq: 1 });
+    expect(log).toEqual(["epoch", "close 2/0"]);
+  });
+});

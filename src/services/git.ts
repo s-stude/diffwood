@@ -86,18 +86,26 @@ export function closeHistory(intent: SessionId): Promise<void> {
   );
 }
 
-export async function devOpenPath(): Promise<string | null> {
-  return (await invoke<string | null>("dev_open_path")) ?? null;
+async function devCall<T>(cmd: string, args: Record<string, unknown>, fallback: T): Promise<T> {
+  try {
+    return (await invoke<T>(cmd, args)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function devOpenPath(): Promise<string | null> {
+  return devCall<string | null>("dev_open_path", {}, null);
 }
 
 export async function devAutoScroll(): Promise<boolean> {
-  return (await invoke<boolean>("dev_autoscroll").catch(() => false)) === true;
+  return (await devCall("dev_autoscroll", {}, false)) === true;
 }
 
 export function devLog(line: string): void {
-  void invoke("dev_log", { line }).catch(() => undefined);
+  void devCall("dev_log", { line }, null);
 }
 
-export async function devRefreshSeconds(): Promise<number> {
-  return (await invoke<number>("dev_refresh_seconds").catch(() => 0)) ?? 0;
+export function devRefreshSeconds(): Promise<number> {
+  return devCall("dev_refresh_seconds", {}, 0);
 }

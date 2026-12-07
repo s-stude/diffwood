@@ -77,16 +77,37 @@ export function createHistoryStore(
     let alive = true;
     let generation = 0;
     let inFlight: HistorySession | null = null;
+    // Sessions that a newer intent cancels in the backend: their pages are dropped silently
+    // and no new page is asked for, also while their list stays visible during a refresh.
+    const retired = new WeakSet<HistorySession>();
     const current = (g: number) => alive && g === generation;
+    const live = (session: HistorySession) =>
+      alive && get().session === session && !retired.has(session);
+    const retireCurrent = () => {
+      const session = get().session;
+      if (session) retired.add(session);
+    };
+    // A new action ends the refs load of the action it replaces.
+    const begin = () => {
+      const g = ++generation;
+      set({ loadingRefs: false });
+      return g;
+    };
 
     const closeOlder = async (g: number) => {
-      const intent = await deps.nextIntent();
+      retireCurrent();
+      let intent: SessionId;
+      try {
+        intent = await deps.nextIntent();
+      } catch {
+        return;
+      }
       if (!current(g)) return;
       await deps.closeHistory(intent).catch(() => undefined);
     };
 
     const fetchPage = async (session: HistorySession, cursor: number) => {
-      if (inFlight === session) return;
+      if (inFlight === session || !live(session)) return;
       inFlight = session;
       if (cursor > 0) set({ loadingMore: true });
       let page: CommitPage;
@@ -94,13 +115,13 @@ export function createHistoryStore(
         page = await deps.getCommits(session.session, cursor, pageSize);
       } catch (err) {
         if (inFlight === session) inFlight = null;
-        // A stale request (old session, disposed store) stays silent, also when it expired.
-        if (!alive || get().session !== session) return;
+        // A stale request (old or retired session, disposed store) stays silent, also when it expired.
+        if (!live(session)) return;
         set({ error: toAppError(err), loadingCommits: false, loadingMore: false });
         return;
       }
       if (inFlight === session) inFlight = null;
-      if (!alive || get().session !== session) return;
+      if (!live(session)) return;
       set((s) => ({
         commits: s.commitsSession === session ? [...s.commits, ...page.commits] : page.commits,
         commitsSession: session,
@@ -120,10 +141,11 @@ export function createHistoryStore(
         loadingMore: false,
         ...(keep ? {} : { commits: [], commitsSession: null, session: null, done: false }),
       });
-      const intent = await deps.nextIntent();
-      if (!current(g)) return;
+      retireCurrent();
       let session: HistorySession;
       try {
+        const intent = await deps.nextIntent();
+        if (!current(g)) return;
         session = await deps.startHistory(intent, root, rev);
       } catch (err) {
         if (!current(g)) return;
@@ -194,7 +216,7 @@ export function createHistoryStore(
       collapsed: new Set(["tags"]),
 
       load: async () => {
-        const g = ++generation;
+        const g = begin();
         const refs = await loadRefs(g);
         if (!refs) return;
         await openDefault(g, get().head, false);
@@ -202,19 +224,19 @@ export function createHistoryStore(
 
       select: async (rev) => {
         if (rev === get().selected && !get().error && get().session) return;
-        const g = ++generation;
+        const g = begin();
         set({ notice: null });
         await open(g, rev, false);
       },
 
       loadMore: async () => {
         const { session, commitsSession, done, error } = get();
-        if (!alive || !session || session !== commitsSession || done || error) return;
+        if (!session || session !== commitsSession || done || error || !live(session)) return;
         await fetchPage(session, get().commits.length);
       },
 
       retry: async () => {
-        const g = ++generation;
+        const g = begin();
         if (get().refsError || get().selected === null) {
           const refs = await loadRefs(g);
           if (!refs) return;
@@ -225,7 +247,7 @@ export function createHistoryStore(
       },
 
       refresh: async () => {
-        const g = ++generation;
+        const g = begin();
         let info: RepositoryInfo;
         set({ loadingRefs: true, notice: null });
         try {

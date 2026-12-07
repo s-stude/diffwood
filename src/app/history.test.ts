@@ -465,3 +465,103 @@ describe("dispose", () => {
     expect(b.s.getState().session).toBe(before.session);
   });
 });
+
+describe("batch 2 review (Codex chat-002 msg-007)", () => {
+  it("drops an old page error while refresh waits for its new start", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [commit(1), commit(2)], false);
+    const oldPage = b.s.getState().loadMore();
+    const fresh = b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    b.calls.commits[1].d.reject(err("history_session_expired"));
+    await oldPage;
+    await b.started(1);
+    await b.page(2, [commit(9), commit(8)], false);
+    await fresh;
+    expect(b.s.getState().error).toBeNull();
+    const before = b.calls.commits.length;
+    void b.s.getState().loadMore();
+    await tick();
+    expect(b.calls.commits).toHaveLength(before + 1);
+  });
+
+  it("sends no page for a session that a newer intent replaces", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [commit(1), commit(2)], false);
+    void b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main")]);
+    await tick();
+    void b.s.getState().loadMore();
+    await tick();
+    expect(b.calls.commits).toHaveLength(1);
+  });
+
+  it("clears the cancelled refresh loading flag after selection (held info)", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [commit(1)], true);
+    const fresh = b.s.getState().refresh();
+    await tick();
+    const selected = b.s.getState().select("refs/heads/dev");
+    await tick();
+    await b.started(1);
+    await b.page(1, [commit(9)], true);
+    await selected;
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await fresh;
+    expect(b.s.getState().selected).toBe("refs/heads/dev");
+    expect(b.s.getState().loadingRefs).toBe(false);
+    expect(b.s.getState().loadingCommits).toBe(false);
+  });
+
+  it("clears the cancelled refresh loading flag after selection (held refs)", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [commit(1)], true);
+    const fresh = b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    const selected = b.s.getState().select("refs/heads/dev");
+    await tick();
+    await b.started(1);
+    await b.page(1, [commit(9)], true);
+    await selected;
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await fresh;
+    expect(b.s.getState().selected).toBe("refs/heads/dev");
+    expect(b.s.getState().loadingRefs).toBe(false);
+    expect(b.s.getState().loadingCommits).toBe(false);
+  });
+
+  it("an epoch failure shows an error and Retry recovers", async () => {
+    const b = backend();
+    let fail = true;
+    const s = createHistoryStore("/r/a", 1, branch("main"), {
+      ...b.deps,
+      nextIntent: async () => {
+        if (fail) throw err("git_failed");
+        return { epoch: 1, seq: 5 };
+      },
+    });
+    const done = s.getState().load();
+    await tick();
+    b.calls.branches[0].d.resolve([ref("main")]);
+    await done;
+    expect(s.getState().error?.code).toBe("git_failed");
+    expect(s.getState().loadingCommits).toBe(false);
+    fail = false;
+    void s.getState().retry();
+    await tick();
+    expect(b.calls.start).toHaveLength(1);
+  });
+});

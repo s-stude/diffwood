@@ -52,8 +52,9 @@ export function matchRange(name: string, query: string): [number, number] | null
 }
 
 // Rows of the branch explorer: sections, folders (first, by name), then refs (by name).
-// While a query is set, only matching refs show and every folder is open. A section shows
-// at most `limit` refs and then one "more" row.
+// While a query is set, a section shows its matching refs as a flat list of full names (a
+// match can span a "/"). A section shows at most `limit` rows (folders and refs) and then one
+// "more" row with the number of refs that are not shown.
 export function buildRows(
   refs: Ref[],
   query: string,
@@ -78,33 +79,39 @@ export function buildRows(
     if (sectionCollapsed) continue;
     let left = limit;
     let hidden = 0;
-    const walk = (node: Folder, depth: number) => {
-      for (const f of [...node.folders.values()].sort(byName)) {
-        if (left <= 0) {
-          hidden += count(f);
-          continue;
-        }
-        const key = `${section.key}/${f.path}`;
-        const closed = !q && collapsed.has(key);
-        rows.push({ type: "folder", key, name: f.name, depth, collapsed: closed });
-        if (!closed) walk(f, depth + 1);
-      }
-      for (const leaf of [...node.leaves].sort(byName)) {
+    if (q) {
+      for (const ref of [...shown].sort(byName)) {
         if (left <= 0) {
           hidden += 1;
           continue;
         }
         left -= 1;
-        rows.push({
-          type: "ref",
-          ref: leaf.ref,
-          label: leaf.name,
-          depth,
-          match: matchRange(leaf.name, q),
-        });
+        rows.push({ type: "ref", ref, label: ref.name, depth: 0, match: matchRange(ref.name, q) });
       }
-    };
-    walk(buildTree(shown), 0);
+    } else {
+      const walk = (node: Folder, depth: number) => {
+        for (const f of [...node.folders.values()].sort(byName)) {
+          if (left <= 0) {
+            hidden += count(f);
+            continue;
+          }
+          left -= 1;
+          const key = `${section.key}/${f.path}`;
+          const closed = collapsed.has(key);
+          rows.push({ type: "folder", key, name: f.name, depth, collapsed: closed });
+          if (!closed) walk(f, depth + 1);
+        }
+        for (const leaf of [...node.leaves].sort(byName)) {
+          if (left <= 0) {
+            hidden += 1;
+            continue;
+          }
+          left -= 1;
+          rows.push({ type: "ref", ref: leaf.ref, label: leaf.name, depth, match: null });
+        }
+      };
+      walk(buildTree(shown), 0);
+    }
     if (hidden > 0) rows.push({ type: "more", key: `${section.key}/more`, hidden });
   }
   return rows;
