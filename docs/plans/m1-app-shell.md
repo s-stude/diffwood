@@ -161,13 +161,13 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - `npm run tauri dev` opens an empty window. All validation commands pass.
 
-### [ ] Task 2: Window chrome and Welcome screen
+### [x] Task 2: Window chrome and Welcome screen
 
 #### Steps:
 
-1. [ ] Overlay title bar config, drag regions, capability for dragging.
-2. [ ] `TitleBar.tsx` (38px, space for the traffic lights).
-3. [ ] `WelcomeView.tsx` as in the mock: icon, "Open a repository", text, "Choose folder…" button shown disabled (no action yet), "⌘ O" hint, slot for an error message.
+1. [x] Overlay title bar config, drag regions, capability for dragging.
+2. [x] `TitleBar.tsx` (38px, space for the traffic lights).
+3. [x] `WelcomeView.tsx` as in the mock: icon, "Open a repository", text, "Choose folder…" button shown disabled (no action yet), "⌘ O" hint, slot for an error message.
 
 #### Verification & Tests
 
@@ -261,6 +261,8 @@ One task = one commit; each commit keeps the app working and the checks green.
 - Remove all inherited `GIT_*` variables instead of a list of known ones: a list can miss a variable, and the user's config files still apply. Agent.
 - Git version policy: support 2.39+; refuse partial clones on Git < 2.45 (no `GIT_NO_LAZY_FETCH`). User confirmed 2026-12-07 ("ok on all").
 - Open questions 1–5 answered by the user 2026-12-07 ("ok on all"): bare repositories rejected; npm; `dev.gitview.app` for private builds; Tailwind v4 with `minimumSystemVersion: "13.3"`; Git 2.39+.
+- `trafficLightPosition: { x: 14, y: 17 }`: with y 18 the light centers were 1 px under the bar center in a window screenshot; y 17 centers them (checked with `screencapture -l` of the dev window). Agent.
+- Window drag by the title bar is not checked by the agent (no tool to drag a native window); the user checks it by hand. Agent.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.

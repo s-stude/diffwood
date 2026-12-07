@@ -1,3 +1,5 @@
+import WelcomeView from "../views/welcome/WelcomeView";
+
 export default function App() {
-  return <div className="h-full bg-win" />;
+  return <WelcomeView />;
 }
