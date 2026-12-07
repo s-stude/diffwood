@@ -18,6 +18,7 @@ export type Deps = {
 
 export type AppState = {
   starting: boolean;
+  opening: string | null;
   repository: RepositoryInfo | null;
   home: string | null;
   recent: string[];
@@ -28,9 +29,7 @@ export type AppState = {
   busy: boolean;
   requestId: number;
   setHome: (home: string | null) => void;
-  /** Reads settings and reopens the last repository. A user open that starts meanwhile wins. */
   startup: () => Promise<void>;
-  /** Opens a path. Only the latest request may change the state. Returns true when this request opened it. */
   openPath: (path: string) => Promise<boolean>;
   chooseAndOpen: () => Promise<void>;
   clearRecentRepositories: () => Promise<void>;
@@ -38,18 +37,60 @@ export type AppState = {
   dismissNotice: () => void;
 };
 
+// A change to the recent list or the last repository. Changes made before the stored
+// settings are loaded are replayed on the loaded values, in order.
+type Change =
+  | { kind: "opened"; root: string }
+  | { kind: "removed"; root: string }
+  | { kind: "cleared"; keep: string | null };
+
+type Saved = { recent: string[]; last: string | null };
+
+function apply(s: Saved, c: Change): Saved {
+  switch (c.kind) {
+    case "opened":
+      return { recent: addRecent(s.recent, c.root), last: c.root };
+    case "removed":
+      return { recent: removeRecent(s.recent, c.root), last: s.last === c.root ? null : s.last };
+    case "cleared":
+      return { recent: clearRecent(c.keep), last: s.last };
+  }
+}
+
 export function createAppStore(deps: Deps) {
   return createStore<AppState>()((set, get) => {
-    // Nothing is saved before the stored settings are loaded, or a list with only the new entry would replace them.
     let loaded = false;
     let startupStarted = false;
-    const persist = async () => {
-      if (!loaded) return;
-      const error = await saveSettings(deps.settings, {
-        recentRepositories: get().recent,
-        lastRepository: get().lastRepository,
+    const pending: Change[] = [];
+
+    // Writes run one after another. Each write saves the state at the time it runs,
+    // so the last write always saves the newest state.
+    let queue: Promise<void> = Promise.resolve();
+    let writeRev = 0;
+    const SAVE_ERROR = "Could not save recent repositories.";
+
+    const persist = (): Promise<void> => {
+      if (!loaded) return Promise.resolve();
+      const rev = ++writeRev;
+      queue = queue.then(async () => {
+        if (rev !== writeRev) return;
+        const error = await saveSettings(deps.settings, {
+          recentRepositories: get().recent,
+          lastRepository: get().lastRepository,
+        });
+        if (rev !== writeRev) return;
+        if (error) set({ notice: error });
+        else if (get().notice === SAVE_ERROR) set({ notice: null });
       });
-      if (error) set({ notice: error });
+      return queue;
+    };
+
+    const change = (c: Change) => {
+      if (!loaded) pending.push(c);
+      set((s) => {
+        const next = apply({ recent: s.recent, last: s.lastRepository }, c);
+        return { recent: next.recent, lastRepository: next.last };
+      });
     };
 
     const showError = (error: AppError) => {
@@ -59,6 +100,7 @@ export function createAppStore(deps: Deps) {
 
     return {
       starting: true,
+      opening: null,
       repository: null,
       home: null,
       recent: [],
@@ -75,17 +117,19 @@ export function createAppStore(deps: Deps) {
         if (startupStarted) return;
         startupStarted = true;
         const { settings, error } = await loadSettings(deps.settings);
+        const merged = pending.reduce(apply, {
+          recent: settings.recentRepositories,
+          last: settings.lastRepository,
+        });
+        const changedDuringLoad = pending.length > 0;
+        pending.length = 0;
         loaded = true;
-        const opened = get().repository;
         set((s) => ({
-          recent: opened
-            ? addRecent(settings.recentRepositories, opened.root)
-            : settings.recentRepositories,
-          lastRepository: opened ? opened.root : settings.lastRepository,
+          recent: merged.recent,
+          lastRepository: merged.last,
           notice: error ?? s.notice,
         }));
-        // A user open finished while settings were loading: keep it and save the merged list.
-        if (opened) await persist();
+        if (changedDuringLoad) await persist();
         const last = settings.lastRepository;
         if (last && get().requestId === 0) await get().openPath(last);
         set({ starting: false });
@@ -93,31 +137,23 @@ export function createAppStore(deps: Deps) {
 
       openPath: async (path) => {
         const id = get().requestId + 1;
-        set({ requestId: id, busy: true });
+        set({ requestId: id, busy: true, opening: path });
         try {
           const repository = await deps.openRepository(path);
           if (get().requestId !== id) return false;
-          set((s) => ({
-            repository,
-            recent: addRecent(s.recent, repository.root),
-            lastRepository: repository.root,
-            welcomeError: null,
-            switchError: null,
-            busy: false,
-          }));
+          set({ repository, welcomeError: null, switchError: null, busy: false, opening: null });
+          change({ kind: "opened", root: repository.root });
           await persist();
           return true;
         } catch (err) {
           if (get().requestId !== id) return false;
           const error = toAppError(err);
-          set({ busy: false });
+          set({ busy: false, opening: null });
           // Only a confirmed missing folder leaves the list; other causes can be temporary.
           if (error.code === "path_not_found") {
-            set((s) => ({
-              recent: removeRecent(s.recent, path),
-              lastRepository: s.lastRepository === path ? null : s.lastRepository,
-            }));
+            change({ kind: "removed", root: path });
             await persist();
+            if (get().requestId !== id) return false;
           }
           showError(error);
           return false;
@@ -136,7 +172,7 @@ export function createAppStore(deps: Deps) {
       },
 
       clearRecentRepositories: async () => {
-        set((s) => ({ recent: clearRecent(s.repository?.root ?? null) }));
+        change({ kind: "cleared", keep: get().repository?.root ?? null });
         await persist();
       },
 

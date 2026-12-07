@@ -284,6 +284,8 @@ One task = one commit; each commit keeps the app working and the checks green.
 - Component tests use `@testing-library/react` + `happy-dom`, enabled per file (`// @vitest-environment happy-dom`); store and service tests stay in Node. Agent.
 - Clicking the current repository in the menu only closes the menu (no reopen). Agent.
 - Task 6 manual check: the agent cannot click in the native window; the menu behavior is covered by 6 component tests. The user compares the open menu with the mock preset "Repository menu". Agent.
+- Batch 2 review (Codex, chat-000 msg-011), fixed in a `fix:` commit: settings writes run in a queue and each write saves the state at the time it runs (overlapping saves stored the older `lastRepository`); recent-list changes made while settings load are recorded and replayed on the loaded values (only the last open was kept, a clear was undone); the request is checked again after the cleanup save (a stale missing-folder error could show); an older failed save does not show a notice after a newer save. Each case has a test with a slow (gated) backend; 6 tests, all fail on the old store. Agent, from review.
+- No doc-style comments (`/** */`, Rust `///` / `//!`): user rule "Do not write JDoc style comments"; replaced with plain comments where the reason is not obvious. Agent, from review.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.

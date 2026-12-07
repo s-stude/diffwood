@@ -47,7 +47,7 @@ export async function loadSettings(
   }
 }
 
-/** Returns an error text, or null on success. Never throws. */
+// Returns an error text instead of throwing.
 export async function saveSettings(backend: SettingsBackend, s: Settings): Promise<string | null> {
   try {
     await backend.set(KEY_RECENT, s.recentRepositories);

@@ -17,7 +17,7 @@ const PATH_START: &str = "__GITVIEW_PATH_START__";
 const PATH_END: &str = "__GITVIEW_PATH_END__";
 
 pub struct LocateEnv {
-    /// `GITVIEW_GIT`: when set, the only candidate, with no fallback (tests and users with a custom Git).
+    // `GITVIEW_GIT`: when set, the only candidate, with no fallback (tests and users with a custom Git).
     pub override_path: Option<PathBuf>,
     pub search_path: Vec<PathBuf>,
     pub extra_candidates: Vec<PathBuf>,
@@ -80,8 +80,8 @@ fn is_executable_file(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Tries the candidates in order and returns the first usable Git. When none is usable,
-/// returns the error of the first candidate that exists, or `git_not_found`.
+// Tries the candidates in order and returns the first usable Git. When none is usable,
+// returns the error of the first candidate that exists, or `git_not_found`.
 pub fn locate(env: &LocateEnv) -> AppResult<Git> {
     if let Some(p) = &env.override_path {
         if !is_executable_file(p) {
@@ -152,7 +152,7 @@ fn version_text(exe: &Path, timeout: Duration) -> AppResult<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// "git version 2.50.1 (Apple Git-155)" -> 2.50.1
+// "git version 2.50.1 (Apple Git-155)" -> 2.50.1
 pub fn parse_version(text: &str) -> Option<Version> {
     let rest = text.trim().strip_prefix("git version ")?;
     let mut nums = rest
@@ -171,8 +171,8 @@ fn command_line_tools_installed() -> bool {
     matches!(run_with_deadline(cmd, VERSION_TIMEOUT, 4096), Ok(Some(c)) if c.status.success())
 }
 
-/// A Finder launch gets a short PATH. Read the PATH of the user's login shell instead.
-/// `-l` (not `-i`): interactive startup files can start terminal programs.
+// A Finder launch gets a short PATH. Read the PATH of the user's login shell instead.
+// `-l` (not `-i`): interactive startup files can start terminal programs.
 fn login_shell_path() -> Option<OsString> {
     let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
     let script = format!("printf '%s%s%s' '{PATH_START}' \"$PATH\" '{PATH_END}'");

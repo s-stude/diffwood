@@ -12,11 +12,11 @@ pub struct Captured {
 
 const AFTER_EXIT_GRACE: Duration = Duration::from_millis(200);
 
-/// Runs a short probe with one deadline for the exit and the output.
-/// The child gets its own process group; the group is killed at the end, so a background
-/// descendant that holds stdout open cannot block the read. Output is read while the child
-/// runs (no full-pipe stall) and only the first `cap` bytes of each stream are kept.
-/// Returns `Ok(None)` on timeout.
+// Runs a short probe with one deadline for the exit and the output.
+// The child gets its own process group; the group is killed at the end, so a background
+// descendant that holds stdout open cannot block the read. Output is read while the child
+// runs (no full-pipe stall) and only the first `cap` bytes of each stream are kept.
+// Returns `Ok(None)` on timeout.
 pub fn run_with_deadline(mut cmd: Command, timeout: Duration, cap: usize) -> io::Result<Option<Captured>> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())

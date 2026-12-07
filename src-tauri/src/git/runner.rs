@@ -56,8 +56,8 @@ pub struct Git {
     env: EnvSource,
 }
 
-/// Builds the child environment: every inherited `GIT_*` variable is dropped, because
-/// `GIT_DIR` / `GIT_WORK_TREE` and friends override `-C` and can select another repository.
+// Builds the child environment: every inherited `GIT_*` variable is dropped, because
+// `GIT_DIR` / `GIT_WORK_TREE` and friends override `-C` and can select another repository.
 pub fn isolated_env(parent: Vec<(OsString, OsString)>) -> Vec<(OsString, OsString)> {
     let mut env: Vec<(OsString, OsString)> = parent
         .into_iter()
@@ -108,8 +108,8 @@ impl Git {
         cmd
     }
 
-    /// Runs git and returns its status and output. A non-zero status is not an error here:
-    /// the caller decides what it means (for example `symbolic-ref` exit 1 = detached HEAD).
+    // Runs git and returns its status and output. A non-zero status is not an error here:
+    // the caller decides what it means (for example `symbolic-ref` exit 1 = detached HEAD).
     pub fn run(&self, dir: &Path, args: &[&str]) -> AppResult<GitOutput> {
         let out = self
             .command(dir, args)

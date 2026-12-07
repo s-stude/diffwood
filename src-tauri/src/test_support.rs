@@ -1,6 +1,6 @@
-//! Test fixtures live in `<project>/tmp/rust-tests` (project rule: no system /tmp).
-//! That folder is inside this repository, so test builds of the Git runner add
-//! `GIT_CEILING_DIRECTORIES` for it: discovery stops there and does not find the project's `.git`.
+// Test fixtures live in `<project>/tmp/rust-tests` (project rule: no system /tmp).
+// That folder is inside this repository, so test builds of the Git runner add
+// `GIT_CEILING_DIRECTORIES` for it: discovery stops there and does not find the project's `.git`.
 
 use std::path::PathBuf;
 

@@ -102,14 +102,14 @@ fn io_error(path: &Path, err: &io::Error) -> AppError {
     }
 }
 
-/// True when a line of stderr starts with `prefix`. Matching whole lines, not substrings,
-/// keeps a path that contains the same words from changing the result.
+// True when a line of stderr starts with `prefix`. Matching whole lines, not substrings,
+// keeps a path that contains the same words from changing the result.
 fn has_fatal(stderr: &str, prefix: &str) -> bool {
     stderr.lines().any(|l| l.starts_with(prefix))
 }
 
-/// Any of the three promisor forms Git accepts: `extensions.partialClone`,
-/// `remote.<name>.partialCloneFilter`, or `remote.<name>.promisor` = true.
+// Any of the three promisor forms Git accepts: `extensions.partialClone`,
+// `remote.<name>.partialCloneFilter`, or `remote.<name>.promisor` = true.
 fn is_partial_clone(git: &Git, root: &Path) -> AppResult<bool> {
     let keys = git.run(
         root,
@@ -212,7 +212,7 @@ mod tests {
         crate::git::locate::locate(&crate::git::locate::LocateEnv::from_system()).expect("git for tests")
     }
 
-    /// Fixture commands: isolated from the caller's GIT_* variables and with test-local identity.
+    // Fixture commands: isolated from the caller's GIT_* variables and with test-local identity.
     fn sh(dir: &Path, args: &[&str]) -> String {
         let mut cmd = Command::new("git");
         for (k, _) in std::env::vars_os() {

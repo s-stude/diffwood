@@ -279,3 +279,150 @@ describe("settings and startup", () => {
     expect(settings.data).toEqual({ recentRepositories: ["/r/a"], lastRepository: "/r/a" });
   });
 });
+
+// A backend whose get/set/save calls wait until the test releases them, one by one.
+function gated(data: Record<string, unknown> = {}) {
+  const waiting: { op: string; release: () => void }[] = [];
+  const gate = (op: string) =>
+    new Promise<void>((resolve) => waiting.push({ op, release: resolve }));
+  const b: SettingsBackend & { data: Record<string, unknown>; waiting: typeof waiting } = {
+    data,
+    waiting,
+    get: async (k) => {
+      await gate("get");
+      return data[k];
+    },
+    set: async (k, v) => {
+      await gate("set");
+      data[k] = v;
+    },
+    save: async () => {
+      await gate("save");
+    },
+  };
+  return b;
+}
+
+async function drain(b: ReturnType<typeof gated>) {
+  for (let i = 0; i < 200; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+    const next = b.waiting.shift();
+    if (next) next.release();
+    else if (i > 5) {
+      await new Promise((r) => setTimeout(r, 0));
+      if (b.waiting.length === 0) return;
+    }
+  }
+}
+
+describe("ordering with a slow settings backend", () => {
+  async function loadedStore(b: ReturnType<typeof gated>, over: Partial<Deps> = {}) {
+    const s = store({ settings: b, ...over });
+    const boot = s.getState().startup();
+    await drain(b);
+    await boot;
+    return s;
+  }
+
+  it("the last save holds the newest repository when saves overlap", async () => {
+    const b = gated();
+    const s = await loadedStore(b);
+    const first = s.getState().openPath("/a");
+    await vi.waitFor(() => expect(b.waiting.length).toBe(1));
+    b.waiting.shift()!.release(); // /a: recentRepositories written
+    await vi.waitFor(() => expect(b.waiting.length).toBe(1));
+    const heldLastOfA = b.waiting.shift()!; // /a: lastRepository write is held
+    const second = s.getState().openPath("/b");
+    await drain(b); // everything /b may do while /a is held
+    heldLastOfA.release();
+    await drain(b);
+    await Promise.all([first, second]);
+    expect(s.getState().repository?.root).toBe("/b");
+    expect(b.data).toEqual({ recentRepositories: ["/b", "/a"], lastRepository: "/b" });
+  });
+
+  it("keeps every open made while settings load", async () => {
+    const b = gated({ recentRepositories: ["/old"], lastRepository: "/old" });
+    const openRepository = vi.fn(async (p: string) => repo(p));
+    const s = store({ settings: b, openRepository });
+    const boot = s.getState().startup();
+    await s.getState().openPath("/a");
+    await s.getState().openPath("/b");
+    await drain(b);
+    await boot;
+    expect(s.getState().recent).toEqual(["/b", "/a", "/old"]);
+    expect(b.data).toEqual({ recentRepositories: ["/b", "/a", "/old"], lastRepository: "/b" });
+    expect(openRepository).toHaveBeenCalledTimes(2);
+  });
+
+  it("a clear made while settings load is not undone", async () => {
+    const b = gated({ recentRepositories: ["/old1", "/old2"], lastRepository: "/old1" });
+    const s = store({ settings: b });
+    const boot = s.getState().startup();
+    await s.getState().openPath("/a");
+    await s.getState().clearRecentRepositories();
+    await drain(b);
+    await boot;
+    expect(s.getState().recent).toEqual(["/a"]);
+    expect(b.data.recentRepositories).toEqual(["/a"]);
+  });
+
+  it("a missing folder removed while settings load stays removed", async () => {
+    const b = gated({ recentRepositories: ["/gone", "/old"], lastRepository: "/old" });
+    const s = store({
+      settings: b,
+      openRepository: async (p) =>
+        p === "/gone" ? Promise.reject(err("path_not_found")) : repo(p),
+    });
+    const boot = s.getState().startup();
+    await s.getState().openPath("/gone");
+    await drain(b);
+    await boot;
+    expect(s.getState().recent).not.toContain("/gone");
+    expect(b.data.recentRepositories).toEqual(["/old"]);
+  });
+
+  it("a missing-folder error does not show after a newer open succeeds", async () => {
+    const b = gated({ recentRepositories: ["/gone"], lastRepository: null });
+    const s = await loadedStore(b, {
+      openRepository: async (p) =>
+        p === "/gone" ? Promise.reject(err("path_not_found", "Missing /gone")) : repo(p),
+    });
+    const gone = s.getState().openPath("/gone");
+    await new Promise((r) => setTimeout(r, 0));
+    const ok = s.getState().openPath("/b");
+    await drain(b);
+    await Promise.all([gone, ok]);
+    expect(s.getState().repository?.root).toBe("/b");
+    expect(s.getState().welcomeError).toBeNull();
+    expect(s.getState().switchError).toBeNull();
+  });
+
+  it("an older failed save does not show a notice after a newer save succeeds", async () => {
+    let failNext = true;
+    const data: Record<string, unknown> = {};
+    const waiting: (() => void)[] = [];
+    const settings: SettingsBackend = {
+      get: async () => undefined,
+      set: async (k, v) => {
+        data[k] = v;
+      },
+      save: async () => {
+        const fail = failNext;
+        failNext = false;
+        await new Promise<void>((r) => waiting.push(r));
+        if (fail) throw new Error("disk full");
+      },
+    };
+    const s = await started({ settings });
+    const first = s.getState().openPath("/a");
+    await vi.waitFor(() => expect(waiting.length).toBe(1));
+    const second = s.getState().openPath("/b");
+    waiting.shift()!();
+    await vi.waitFor(() => expect(waiting.length).toBe(1));
+    waiting.shift()!();
+    await Promise.all([first, second]);
+    expect(s.getState().notice).toBeNull();
+    expect(data).toEqual({ recentRepositories: ["/b", "/a"], lastRepository: "/b" });
+  });
+});

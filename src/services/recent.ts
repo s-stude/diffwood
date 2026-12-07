@@ -8,7 +8,7 @@ export function removeRecent(list: readonly string[], root: string): string[] {
   return list.filter((r) => r !== root);
 }
 
-/** Keeps only the open repository, so the list still shows where you are. */
+// Keeps the open repository, so the list still shows where you are.
 export function clearRecent(current: string | null): string[] {
   return current ? [current] : [];
 }

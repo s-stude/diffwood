@@ -8,7 +8,7 @@ use crate::git::Git;
 use crate::git::locate::{LocateEnv, locate};
 use crate::git::repo::{self, RepositoryInfo};
 
-/// The located Git. Only a success is cached, so installing Git while the app runs works on the next open.
+// The located Git. Only a success is cached, so installing Git while the app runs works on the next open.
 #[derive(Default, Clone)]
 pub struct GitState(Arc<Mutex<Option<Git>>>);
 
