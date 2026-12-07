@@ -1,6 +1,6 @@
 # Plan: M4 — Commit details drawer
 
-Status: done except user checks — approved by Codex (chat-005 msg-007) and the user; all tasks implemented; batch 2 review pending. Updated: 2026-12-07.
+Status: done except user checks — plan approved by Codex (chat-005 msg-007) and the user; all six tasks implemented; Codex approved both review batches (chat-006 msg-006, msg-010). Waits for the two user checks of Task 6 and the user's answer on the recorded step-gate exception. Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`drawerHtml()`, `fileTreeHtml()`, `filesFor()`, the `narrow` layout in `historyMainHtml()`, the keydown handler, the panel resize), preset "History". Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m4-details` (made from `m3-graph`; M1–M3 are not merged into `master` yet).
 
