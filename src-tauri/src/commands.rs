@@ -1,0 +1,41 @@
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use tauri::State;
+
+use crate::error::{AppError, AppResult, ErrorCode};
+use crate::git::Git;
+use crate::git::locate::{LocateEnv, locate};
+use crate::git::repo::{self, RepositoryInfo};
+
+/// The located Git. Only a success is cached, so installing Git while the app runs works on the next open.
+#[derive(Default, Clone)]
+pub struct GitState(Arc<Mutex<Option<Git>>>);
+
+impl GitState {
+    fn get(&self) -> AppResult<Git> {
+        let mut slot = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(git) = slot.as_ref() {
+            return Ok(git.clone());
+        }
+        let git = locate(&LocateEnv::from_system())?;
+        *slot = Some(git.clone());
+        Ok(git)
+    }
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> AppResult<T> + Send + 'static) -> AppResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| {
+        AppError::new(ErrorCode::GitFailed, "Internal error while running Git.").with_detail(e.to_string())
+    })?
+}
+
+#[tauri::command]
+pub async fn open_repository(state: State<'_, GitState>, path: String) -> AppResult<RepositoryInfo> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let git = state.get()?;
+        repo::open_repository(&git, &PathBuf::from(path))
+    })
+    .await
+}

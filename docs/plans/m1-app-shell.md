@@ -31,7 +31,7 @@ The user can open a local Git repository with the native folder dialog, see it i
 - Add `src/` (React + TypeScript, ADR-001), `src-tauri/` (Rust), `index.html`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `.prettierrc`.
 - Add Tauri plugins: `dialog`, `store`.
 - Add npm packages: `react`, `react-dom`, `zustand`, `lucide-react`, `@fontsource/jetbrains-mono`, `tailwindcss` + `@tailwindcss/vite`, `vitest`, `eslint`, `prettier`.
-- Add Rust crates: `serde`, `thiserror`, `fix-path-env` (login-shell `PATH` for a GUI launch); dev: `tempfile`.
+- Add Rust crates: `serde`, `thiserror`; dev: `tempfile`. The login-shell `PATH` is read by our own small function (see Decisions).
 
 ## Design
 
@@ -65,7 +65,8 @@ src-tauri/src/
 
 At startup, before the first command:
 
-1. `fix_path_env::fix()` — a Finder launch gets the login-shell `PATH`, not the short GUI `PATH`.
+1. Read the login-shell `PATH` (`$SHELL -ilc`, 3 s timeout, value between markers) — a Finder launch has only the short GUI `PATH`. The process `PATH` follows it in the search.
+   `GITVIEW_GIT=<path>` (if set) is the only candidate: for tests (Task 7) and users with a custom Git.
 2. Candidates in order: `git` on that `PATH`, `/opt/homebrew/bin/git`, `/usr/local/bin/git`, `/usr/bin/git`.
 3. Check the first candidate that exists with `git --version` and a 5 s timeout. Keep the path and the version in Tauri state.
 4. Results: not found → `git_not_found`; times out, fails, or `/usr/bin/git` without Command Line Tools (`xcode-select -p` fails) → `git_unusable` with the reason. `/usr/bin/git` without Command Line Tools opens Apple's install dialog, so we check `xcode-select -p` first and show our own message with the install command.
@@ -174,16 +175,16 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Visual checkpoint: the window drags by the title bar (also by the path text later), not by buttons; the traffic lights are centered in the bar; the screen matches the mock preset "Welcome".
 
-### [ ] Task 3: Git executable, runner and `open_repository`
+### [x] Task 3: Git executable, runner and `open_repository`
 
 #### Steps:
 
-1. [ ] `error.rs`: `AppError` with `thiserror`, `Serialize` as `{ code, message, detail }`.
-2. [ ] `git/locate.rs`: executable search and check (see "Git executable"); keep the result in Tauri state.
-3. [ ] `git/runner.rs`: `run_git` / `run_git_ok` with the isolated environment and `GitOutput`.
-4. [ ] `git/repo.rs`: `open_repository` with the rules above.
-5. [ ] `commands.rs`: async command with `spawn_blocking`; register in `lib.rs`.
-6. [ ] Tests. Fixtures are made with `tempfile` + `git init`, and commits use test-local `user.name` / `user.email` (`-c`), never the machine config:
+1. [x] `error.rs`: `AppError` with `thiserror`, `Serialize` as `{ code, message, detail }`.
+2. [x] `git/locate.rs`: executable search and check (see "Git executable"); keep the result in Tauri state.
+3. [x] `git/runner.rs`: `run_git` / `run_git_ok` with the isolated environment and `GitOutput`.
+4. [x] `git/repo.rs`: `open_repository` with the rules above.
+5. [x] `commands.rs`: async command with `spawn_blocking`; register in `lib.rs`.
+6. [x] Tests. Fixtures are made with `tempfile` + `git init`, and commits use test-local `user.name` / `user.email` (`-c`), never the machine config:
    - repository root; subfolder → root; path with spaces and Unicode;
    - plain folder → `not_a_repository`; regular file → `not_a_directory`; missing path → `path_not_found`; folder without read permission → `permission_denied`;
    - bare repository → `bare_repository`;
@@ -263,6 +264,12 @@ One task = one commit; each commit keeps the app working and the checks green.
 - Open questions 1–5 answered by the user 2026-12-07 ("ok on all"): bare repositories rejected; npm; `dev.gitview.app` for private builds; Tailwind v4 with `minimumSystemVersion: "13.3"`; Git 2.39+.
 - `trafficLightPosition: { x: 14, y: 17 }`: with y 18 the light centers were 1 px under the bar center in a window screenshot; y 17 centers them (checked with `screencapture -l` of the dev window). Agent.
 - Window drag by the title bar is not checked by the agent (no tool to drag a native window); the user checks it by hand. Agent.
+- Login-shell `PATH` is read by our own function (`git/locate.rs`), not `fix-path-env`: that crate is not on crates.io, only a Git dependency, and we need only `PATH`. Agent.
+- `GITVIEW_GIT` environment variable selects the Git executable (only candidate). Needed for Task 7 (`open --env`), harmless because the user controls it. Agent.
+- The located Git is cached only after a success; a failure is tried again on the next open, so installing Git while the app runs works. Agent.
+- A folder inside `.git` gives `not_a_repository` with the text "inside a .git folder"; `rev-parse --show-toplevel` fails there. Agent.
+- `rustfmt.toml` `max_width = 120`. Agent.
+- Dubious ownership is tested only through the stderr classifier: a real fixture needs a folder owned by another user. Agent.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.
