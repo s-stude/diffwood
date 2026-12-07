@@ -1,8 +1,8 @@
 # Plan: M2 — Branches, commit list, refresh
 
-Status: in progress — all tasks done and reviewed (Codex chat-002 msg-005, msg-009); waits for the user checks in Task 7 (approved: Codex, chat-001 msg-011; user 2026-12-07: "commit the doc. and handoff implementation of m2 to a new session in autopilot mode"). Updated: 2026-12-07.
+Status: done — all tasks done and reviewed (Codex chat-002 msg-005, msg-009); user checks passed (user 2026-12-07: "all goood."). Updated: 2026-12-07.
 
-Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html`, presets "History", "History: other branch", "Branch search: no match", "Loading". Branch: `m2-history` (made from `m1-app-shell`, because M1 is not merged into `master` yet).
+Part of [roadmap](../roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html`, presets "History", "History: other branch", "Branch search: no match", "Loading". Branch: `m2-history` (made from `m1-app-shell`, because M1 is not merged into `master` yet).
 
 ## Validation Commands
 
@@ -280,14 +280,15 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - All validation commands pass, manual checks above.
 - Packaged `.app` (`npm run tauri build -- --bundles app`): open `tmp/fixtures/history-50k`, scroll the commit table and the branch list; no CSP errors (the virtual rows set inline styles from script).
 - User checks:
-  - [ ] Select several branches, remote branches and a tag; scroll a long history to the end; the working tree does not change (`git status` the same before and after).
-  - [ ] Make a commit in a terminal, press ⌘R (and the button) → it shows.
-  - [ ] Packaged `.app` (`src-tauri/target/release/bundle/macos/GitView.app`): open `tmp/fixtures/history-50k` with the repository menu, scroll the commit table to "Start of history" and the branch list; nothing freezes, rows stay in place.
+  - [x] Select several branches, remote branches and a tag; scroll a long history to the end; the working tree does not change (`git status` the same before and after).
+  - [x] Make a commit in a terminal, press ⌘R (and the button) → it shows.
+  - [x] Packaged `.app` (`src-tauri/target/release/bundle/macos/GitView.app`): open `tmp/fixtures/history-50k` with the repository menu, scroll the commit table to "Start of history" and the branch list; nothing freezes, rows stay in place.
 
 — Review batch 3 (Codex): Task 7. —
 
 ## Decisions
 
+- User checks of Task 7 passed (branches, remote branch and tag selection with an unchanged working tree; ⌘R and the refresh button after a terminal commit; packaged 50k scroll). User, 2026-12-07: "all goood."
 - Codex batch 2 review (chat-002 msg-007), accepted by agent; each finding has a test that failed first: (Major) an old page that expired during a refresh wrote its error into the live store and blocked paging → sessions are retired when a newer intent is asked for; (Major) a select during a refresh left `loadingRefs` true → every new action ends the refs load it replaces; (Major) the epoch was claimed only at the first history action → `App` claims it at start (`claimHistoryEpoch`); (Major) folder rows did not count against the 1 000-row limit → they do; (Major) `npm test` exited 1 with 8 unhandled rejections (the `invoke` mock returned no Promise for the debug calls) → the mock returns a Promise and the debug wrappers `await` inside `try`; (Minor) an epoch failure left a loading state without error → error with Retry; (Minor) a match across `/` was not marked → search results are a flat list of full names. My earlier "tests green" claims since Task 6 counted assertions, not the exit code; the checks now read exit codes.
 - Task 7 measurements (dev build, `tmp/fixtures/history-50k`, autoscroll to the end) [code-trace+agent-check]: first page 643–701 ms after page load; 101 page gaps, average 33–34 ms, max 37–53 ms; longest frame gap 30–33 ms (no freeze). RSS with 51 000 commits loaded: app (Rust) 107 MB, WebContent 319 MB; baseline with a 3-commit repository: 96 MB and 105 MB, so about +11 MB in Rust and +214 MB in WebContent (dev build). Git's own peak for the full walk (`/usr/bin/time -l git log … main`): 42 MB, 0.24 s. Final page size: **500** (the gaps are short, a larger page saves little). Agent.
 - Task 7 refresh check in `tauri dev` (`tmp/fixtures/refresh-check`, debug-only `GITVIEW_DEV_REFRESH=3` instead of key input): a commit made in a terminal showed first after the next refresh; after `git switch main && git branch -D feature` the app fell back to `main`, moved the HEAD dot and showed "The branch feature no longer exists." [code-trace+agent-check: screenshots `tmp/t7-r*.png`]. ⌘R and the button are covered by unit tests (`shortcuts.test.ts`, `RefreshButton.test.tsx`) and the user checks.
