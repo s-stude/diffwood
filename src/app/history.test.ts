@@ -959,6 +959,60 @@ describe("parent search (selectOid, M4)", () => {
     expect(b.calls.commits).toHaveLength(3);
   });
 
+  it("closing the drawer while the search waits for a page stops it (batch 1 review)", async () => {
+    const b = await firstPage();
+    b.s.getState().selectAt(0);
+    let settled = false;
+    const search = b.s
+      .getState()
+      .selectOid(oid(3))
+      .then(() => (settled = true));
+    await tick();
+    expect(b.calls.commits).toHaveLength(2);
+    b.s.getState().closeDrawer();
+    await tick();
+    expect(settled).toBe(true);
+    expect(b.s.getState().finding).toBe(false);
+    await b.page(1, [commit(3)], false);
+    await search;
+    expect(b.s.getState().drawer).toBe(false);
+    expect(sel(b.s)).toBe("c1");
+    expect(b.calls.commits).toHaveLength(2);
+  });
+
+  it("closing the drawer while the search waits during a held refresh stops it and removes its listener", async () => {
+    const b = await firstPage();
+    b.s.getState().selectAt(0);
+    const listeners = new Set<unknown>();
+    const subscribe = b.s.subscribe;
+    b.s.subscribe = (fn) => {
+      const un = subscribe(fn);
+      listeners.add(un);
+      return () => {
+        listeners.delete(un);
+        un();
+      };
+    };
+    void b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    const search = b.s.getState().selectOid(oid(9));
+    await tick();
+    expect(listeners.size).toBe(1);
+    b.s.getState().closeDrawer();
+    await search;
+    expect(listeners.size).toBe(0);
+    expect(sel(b.s)).toBe("c1");
+    expect(b.s.getState().drawer).toBe(false);
+    await b.started(1);
+    await b.page(1, [commit(9)], false);
+    expect(sel(b.s)).toBe("c1");
+    expect(b.s.getState().drawer).toBe(false);
+  });
+
   it("dispose stops a search", async () => {
     const b = await firstPage();
     const search = b.s.getState().selectOid(oid(9));

@@ -325,6 +325,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 4: the details store is made and disposed in the same effect as the history store (`historyMount.ts`, a `WeakMap` from history store to details store), so the table never remounts when it appears. Agent.
 - Task 4: the Refs column hides only when the narrow Refs step does not fit even at the 4-lane cap (`MESSAGE_MIN + Date + 120 + 72 = 544` px), so tables of 544–709 px keep Refs 120 with fewer lanes, as in M3 [code-trace+agent-check: `columns.test.ts`]. Agent.
 - Task 4: until Task 5, the drawer lists no files (only the count, totals, "No changed files" and the notices). The real-app check on `tmp/m4-probe/repo` needs a click; it moves to Task 6 together with the Task 3 key check (dev step mode plus screenshots). Agent.
+- Codex review of batch 1 (chat-006 msg-004), accepted by agent: (Major) `closeDrawer()` did not stop a parent search, so a later page could select the parent and open the drawer again, and a far parent kept loading pages [code-trace+agent-check: both new regression tests fail without the fix]. Fix: `closeDrawer()` stops the search and clears `finding` / `findFailed`. The native key check stays a User check (step mode does not test key delivery).
 - Codex approved the plan (chat-005 msg-007), with an implementation note for Task 3: a stopped search also settles its store-change wait and removes its listener, even when no watched field changes.
 
 ## Deferred

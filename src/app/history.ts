@@ -461,7 +461,12 @@ export function createHistoryStore(
         }
       },
 
-      closeDrawer: () => set({ drawer: false }),
+      // A closed drawer also ends a parent search, so the search can neither load more pages
+      // nor open the drawer again.
+      closeDrawer: () => {
+        stopSearch();
+        set({ drawer: false, finding: false, findFailed: null });
+      },
 
       reportFirstVisible: (index) => {
         firstVisible = index;
