@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0, M1 and M2 done; M3 implemented, waits for review and user checks). Updated: 2026-12-07.
+Status: in progress (M0–M3 done; M4 next). Updated: 2026-12-07.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -137,9 +137,9 @@ See [completed/m1-app-shell.md](completed/m1-app-shell.md). Done 2026-12-07; use
 
 See [completed/m2-history.md](completed/m2-history.md). Done 2026-12-07; user checks passed. Refresh is the history store's `refresh()` (`get_repository_info` + `get_branches` + a new session), not a `refresh_repository` command.
 
-### [ ] M3: Commit graph and refs
+### [x] M3: Commit graph and refs
 
-Plan: [m3-graph.md](m3-graph.md) (approved by Codex and the user; Tasks 1–6 done on branch `m3-graph`; Codex approved both review batches; waits for the two user checks of Task 6).
+See [completed/m3-graph.md](completed/m3-graph.md). Done 2026-12-07 on branch `m3-graph`; Codex approved both review batches; user checks passed.
 
 ### [ ] M4–M6
 

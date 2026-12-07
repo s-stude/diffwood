@@ -325,13 +325,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Deferred
 
-- Shallow boundary for M3: Git treats a shallow commit as a root [docs-trace: git-scm.com/docs/shallow], so the M2 `Commit` payload cannot tell a real root from a shallow boundary. ADR-003's "more history not available" mark needs a payload extension in M3 (for example `boundary: true` from the shallow file, read with `git rev-parse --git-path shallow`). Codex msg-005. → Done in M3 Task 1 ([m3-graph.md](../m3-graph.md)).
+- Shallow boundary for M3: Git treats a shallow commit as a root [docs-trace: git-scm.com/docs/shallow], so the M2 `Commit` payload cannot tell a real root from a shallow boundary. ADR-003's "more history not available" mark needs a payload extension in M3 (for example `boundary: true` from the shallow file, read with `git rev-parse --git-path shallow`). Codex msg-005. → Done in M3 Task 1 ([m3-graph.md](m3-graph.md)).
 - Dev runs and the packaged `.app` share `~/Library/Application Support/dev.gitview.app/settings.json`. `app.appDirectoriesOverride` or a separate dev identifier keeps them apart [docs-trace: tauri-skills docs/reference/config.md]. Waits for M6, where the final identifier is chosen.
 - Virtualized branch sidebar for repositories with tens of thousands of refs: the 1 000-row limit covers M2.
 - Refs column and graph: M3. Commit selection, drawer and ↑ ↓: M4.
 - Keep scroll position over a refresh: M5b (view state).
 - Automatic refresh on file system changes: not in the roadmap.
-- WebContent memory with 51 000 commits is about +214 MB (dev build, measured in Task 7). The page list is copied on every page (`[...commits, ...page]`) and each commit keeps five strings. M3 stores compact graph rows anyway (roadmap M3); a chunked list and a release-build measurement belong there. → Done in M3 Tasks 3 and 6 ([m3-graph.md](../m3-graph.md), Decisions).
+- WebContent memory with 51 000 commits is about +214 MB (dev build, measured in Task 7). The page list is copied on every page (`[...commits, ...page]`) and each commit keeps five strings. M3 stores compact graph rows anyway (roadmap M3); a chunked list and a release-build measurement belong there. → Done in M3 Tasks 3 and 6 ([m3-graph.md](m3-graph.md), Decisions).
 
 ## Open questions
 
