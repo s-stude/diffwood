@@ -52,13 +52,13 @@ fn root(dir: &Path) -> PathBuf {
     std::fs::canonicalize(dir).unwrap()
 }
 
-// A fake Git: `$1 $2` are `-C <dir>`, `$3` is the subcommand. Scripts are kept by content in
+// A fake Git: `$1 $2` are `-C <dir>` (kept in `$dir`), `$3` is the subcommand. Scripts are kept by content in
 // `tmp/rust-tests/fakes`: macOS checks each new executable on its first start (about 170 ms,
 // one at a time), so new scripts in every run slow down the timing tests of other modules.
 fn fake_git(_dir: &Path, rev_parse: &str, log: &str) -> Git {
     use std::hash::{Hash, Hasher};
     let body = format!(
-        "#!/bin/sh\nshift 2\ncase \"$1\" in\n  rev-parse) {rev_parse} ;;\n  log) {log} ;;\n  *) exit 2 ;;\nesac\n"
+        "#!/bin/sh\ndir=\"$2\"\nshift 2\ncase \"$1\" in\n  rev-parse) {rev_parse} ;;\n  log) {log} ;;\n  *) exit 2 ;;\nesac\n"
     );
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     body.hash(&mut hasher);
@@ -83,10 +83,11 @@ fn fake_log(dir: &Path, log: &str) -> Git {
     fake_git(dir, &format!("echo {A}"), log)
 }
 
+// Returns the path as the fake script sees it: the file lies in the `-C` folder (`$dir`),
+// so the script text, and with it the cached script, is the same in every run.
 fn data_file(dir: &Path, name: &str, bytes: &[u8]) -> String {
-    let p = dir.join(name);
-    std::fs::write(&p, bytes).unwrap();
-    p.to_str().unwrap().to_string()
+    std::fs::write(dir.join(name), bytes).unwrap();
+    format!("\"$dir/{name}\"")
 }
 
 fn drain(h: &History, id: SessionId, limit: usize) -> Vec<(usize, bool)> {
@@ -439,7 +440,7 @@ fn large_valid_records_return_short_pages_at_the_byte_budget() {
         bytes.extend(record(&hex_oid(i), "", &subject));
     }
     let file = data_file(t.path(), "big.log", &bytes);
-    let fake = fake_log(t.path(), &format!("cat '{file}'"));
+    let fake = fake_log(t.path(), &format!("cat {file}"));
     let h = History::default();
     let s = h.start(&fake, sid(1, 1), t.path(), "HEAD").unwrap();
     let shape = drain(&h, s.session, 500);
@@ -598,7 +599,7 @@ fn a_parse_error_fails_at_once_while_git_still_runs() {
     let h = History::default();
     let s = h
         .start(
-            &fake_log(t.path(), &format!("cat '{file}'; sleep 5")),
+            &fake_log(t.path(), &format!("cat {file}; sleep 5")),
             sid(1, 1),
             t.path(),
             "HEAD",
@@ -614,7 +615,7 @@ fn a_parse_error_fails_at_once_while_git_still_runs() {
 fn two_concurrent_pages_with_one_cursor_move_the_position_once() {
     let t = tempdir();
     let file = data_file(t.path(), "one.log", &record(A, "", b"one"));
-    let fake = fake_log(t.path(), &format!("sleep 1; cat '{file}'"));
+    let fake = fake_log(t.path(), &format!("sleep 1; cat {file}"));
     let h = Arc::new(History::default());
     let s = h.start(&fake, sid(1, 1), t.path(), "HEAD").unwrap();
     let h2 = h.clone();
@@ -638,14 +639,14 @@ fn fake_git_failures_are_errors_never_short_pages() {
     let big = data_file(t.path(), "big.log", &record(A, "", &vec![b'x'; 100 << 10]));
     let one = data_file(t.path(), "one.log", &record(A, "", b"one"));
     let cases: Vec<(String, ErrorCode)> = vec![
-        (format!("cat '{cut}'"), ErrorCode::GitFailed),
+        (format!("cat {cut}"), ErrorCode::GitFailed),
         (
-            format!("cat '{one}'; echo 'fatal: bad object' >&2; exit 1"),
+            format!("cat {one}; echo 'fatal: bad object' >&2; exit 1"),
             ErrorCode::GitFailed,
         ),
         ("sleep 5".into(), ErrorCode::GitTimeout),
-        (format!("cat '{one}'; exec 1>&-; sleep 5"), ErrorCode::GitTimeout),
-        (format!("cat '{big}'"), ErrorCode::OutputTooLarge),
+        (format!("cat {one}; exec 1>&-; sleep 5"), ErrorCode::GitTimeout),
+        (format!("cat {big}"), ErrorCode::OutputTooLarge),
         ("head -c 70000 /dev/zero | tr '\\0' a".into(), ErrorCode::OutputTooLarge),
         ("printf abc".into(), ErrorCode::GitFailed),
     ];
@@ -672,7 +673,7 @@ fn a_timeout_after_a_partial_page_makes_the_session_terminal() {
     two.extend(record(B, "", b"two"));
     let file = data_file(t.path(), "two.log", &two);
     let h = History::new(short(500));
-    let fake = fake_log(t.path(), &format!("cat '{file}'; sleep 5"));
+    let fake = fake_log(t.path(), &format!("cat {file}; sleep 5"));
     let s = h.start(&fake, sid(1, 1), t.path(), "HEAD").unwrap();
     assert_eq!(h.page(s.session, 0, 1).unwrap().commits.len(), 1);
     let err = h.page(s.session, 1, 10).unwrap_err();
@@ -687,7 +688,7 @@ fn a_descendant_holding_stderr_does_not_hold_the_page() {
     let t = tempdir();
     let file = data_file(t.path(), "one.log", &record(A, "", b"one"));
     let h = History::default();
-    let fake = fake_log(t.path(), &format!("sleep 5 >/dev/null & cat '{file}'"));
+    let fake = fake_log(t.path(), &format!("sleep 5 >/dev/null & cat {file}"));
     let s = h.start(&fake, sid(1, 1), t.path(), "HEAD").unwrap();
     let start = Instant::now();
     let page = h.page(s.session, 0, 10).unwrap();
@@ -703,7 +704,7 @@ fn cancel_with_a_full_queue_and_no_consumer_ends_everything() {
     let many: Vec<u8> = (0..3000).flat_map(|i| record(&hex_oid(i), "", b"one")).collect();
     let file = data_file(t.path(), "many.log", &many);
     let h = History::default();
-    let fake = fake_log(t.path(), &format!("cat '{file}'; sleep 5"));
+    let fake = fake_log(t.path(), &format!("cat {file}; sleep 5"));
     let s = h.start(&fake, sid(1, 1), t.path(), "HEAD").unwrap();
     let session = session_of(&h, s.session);
     wait_for("full queue", || session.lock().queue.len() >= 2000);
@@ -729,12 +730,7 @@ fn non_utf8_subject_from_git_is_lossy() {
     let file = data_file(t.path(), "l.log", &record(A, "", b"caf\xe9"));
     let h = History::default();
     let s = h
-        .start(
-            &fake_log(t.path(), &format!("cat '{file}'")),
-            sid(1, 1),
-            t.path(),
-            "HEAD",
-        )
+        .start(&fake_log(t.path(), &format!("cat {file}")), sid(1, 1), t.path(), "HEAD")
         .unwrap();
     let page = h.page(s.session, 0, 10).unwrap();
     assert_eq!(page.commits[0].subject, "caf\u{fffd}");
@@ -812,4 +808,182 @@ fn history_50k() {
     println!("whole walk: {cursor} commits in {:?}, {page_no} pages", start.elapsed());
     assert_eq!(cursor, 51_000);
     assert_all_reaped(&h);
+}
+
+// Batch 1 review (Codex chat-002 msg-003).
+
+#[test]
+fn shutdown_kills_and_reaps_a_running_resolve_before_it_returns() {
+    let t = tempdir();
+    let pid_file = t.path().join("resolve.pid");
+    let fake = fake_git(
+        t.path(),
+        &format!("echo $$ > \"$dir/resolve.pid\"; sleep 30; echo {A}"),
+        "true",
+    );
+    let h = Arc::new(History::default());
+    let h2 = h.clone();
+    let r = t.path().to_path_buf();
+    let pending = thread::spawn(move || h2.start(&fake, sid(1, 1), &r, "HEAD"));
+    wait_for("resolve pid", || {
+        std::fs::read_to_string(&pid_file).is_ok_and(|s| !s.trim().is_empty())
+    });
+    let pid: i32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    h.shutdown();
+    let alive_on_return = unsafe { libc::kill(pid, 0) } == 0;
+    let result = pending.join().unwrap();
+    assert_eq!(result.unwrap_err().code, ErrorCode::HistorySessionExpired);
+    assert!(
+        !alive_on_return,
+        "shutdown returned before resolve was killed and reaped"
+    );
+}
+
+#[test]
+fn shutdown_reaps_the_resolve_of_a_replaced_session() {
+    let t = tempdir();
+    let pid_file = t.path().join("old.pid");
+    let slow = fake_git(
+        t.path(),
+        &format!("echo $$ > \"$dir/old.pid\"; sleep 30; echo {A}"),
+        "true",
+    );
+    let quick = fake_log(t.path(), "sleep 30");
+    let g = gates(&[sid(1, 2)]);
+    let h = Arc::new(History::default().with_hooks(Hooks {
+        before_resolve: gate_hook(&g),
+        before_publish: None,
+    }));
+    let h2 = h.clone();
+    let r = t.path().to_path_buf();
+    let old = thread::spawn(move || h2.start(&slow, sid(1, 1), &r, "HEAD"));
+    wait_for("old resolve pid", || {
+        std::fs::read_to_string(&pid_file).is_ok_and(|s| !s.trim().is_empty())
+    });
+    let pid: i32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let h3 = h.clone();
+    let r = t.path().to_path_buf();
+    let newer = thread::spawn(move || h3.start(&quick, sid(1, 2), &r, "HEAD"));
+    g[&sid(1, 2)].wait_entered();
+    h.shutdown();
+    let alive_on_return = unsafe { libc::kill(pid, 0) } == 0;
+    g[&sid(1, 2)].open();
+    let _ = old.join().unwrap();
+    let _ = newer.join().unwrap();
+    assert!(!alive_on_return, "the replaced session's resolve outlived shutdown");
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn a_start_cancelled_before_its_resolve_spawns_no_process() {
+    let t = tempdir();
+    let pid_file = t.path().join("never.pid");
+    let fake = fake_git(t.path(), &format!("echo $$ > \"$dir/never.pid\"; echo {A}"), "true");
+    let g = gates(&[sid(1, 1)]);
+    let h = Arc::new(History::default().with_hooks(Hooks {
+        before_resolve: gate_hook(&g),
+        before_publish: None,
+    }));
+    let h2 = h.clone();
+    let r = t.path().to_path_buf();
+    let a = thread::spawn(move || h2.start(&fake, sid(1, 1), &r, "HEAD"));
+    g[&sid(1, 1)].wait_entered();
+    h.shutdown();
+    g[&sid(1, 1)].open();
+    assert_eq!(a.join().unwrap().unwrap_err().code, ErrorCode::HistorySessionExpired);
+    thread::sleep(Duration::from_millis(100));
+    assert!(!pid_file.exists(), "rev-parse was spawned after the cancel");
+}
+
+#[test]
+fn a_stderr_read_error_is_not_success() {
+    let s = Session::new(sid(1, 1));
+    {
+        let mut g = s.lock();
+        g.stdout_eof = true;
+        g.exit = Some(true);
+    }
+    let dir = std::fs::File::open(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let fd: std::os::fd::OwnedFd = dir.into();
+    read_stderr(&s, Some(ChildStderr::from(fd)));
+    let g = s.lock();
+    assert!(
+        matches!(&g.end, Some(Err(e)) if e.code == ErrorCode::GitFailed),
+        "stderr I/O error was accepted as EOF"
+    );
+}
+
+#[test]
+fn a_cut_record_fails_before_the_child_exits() {
+    let t = tempdir();
+    let h = History::new(short(3000));
+    let fake = fake_log(t.path(), "printf abc; exec 1>&-; sleep 5");
+    let s = h.start(&fake, sid(1, 1), t.path(), "HEAD").unwrap();
+    let start = Instant::now();
+    let err = h.page(s.session, 0, 10).unwrap_err();
+    assert_eq!(err.code, ErrorCode::GitFailed, "{err:?}");
+    assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn the_queue_stays_within_its_byte_limit() {
+    let t = tempdir();
+    let data: Vec<u8> = (0..5).flat_map(|i| record(&hex_oid(i), "", &vec![b'x'; 700])).collect();
+    let file = data_file(t.path(), "queue.log", &data);
+    let h = History::new(Limits {
+        queue_bytes: 1500,
+        ..Limits::default()
+    });
+    let s = h
+        .start(
+            &fake_log(t.path(), &format!("cat {file}; sleep 5")),
+            sid(1, 1),
+            t.path(),
+            "HEAD",
+        )
+        .unwrap();
+    let session = session_of(&h, s.session);
+    wait_for("producer waits for room", || session.lock().producer_waiting);
+    let (len, used) = {
+        let g = session.lock();
+        (g.queue.len(), g.queued_bytes)
+    };
+    assert_eq!(len, 1);
+    assert!(used <= 1500, "{used}");
+    assert_eq!(h.page(s.session, 0, 2).unwrap().commits.len(), 2);
+    h.close(sid(1, 2)).unwrap();
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn a_queue_limit_below_one_record_is_an_error_not_a_hang() {
+    let t = tempdir();
+    let file = data_file(t.path(), "one.log", &record(A, "", &vec![b'x'; 700]));
+    let h = History::new(Limits {
+        queue_bytes: 100,
+        page_timeout: Duration::from_secs(3),
+        ..Limits::default()
+    });
+    let s = h
+        .start(&fake_log(t.path(), &format!("cat {file}")), sid(1, 1), t.path(), "HEAD")
+        .unwrap();
+    let start = Instant::now();
+    assert_eq!(h.page(s.session, 0, 2).unwrap_err().code, ErrorCode::OutputTooLarge);
+    assert!(start.elapsed() < Duration::from_secs(1));
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn the_record_limit_counts_the_nul_bytes() {
+    let head = format!("{A}\0\0Ann\x001700000000\0").len();
+    let exact = record(A, "", &vec![b's'; 1000 - head - 1]);
+    assert_eq!(exact.len(), 1000);
+    let mut r = Cursor::new(exact);
+    let Next::Record(_, size) = read_record(&mut r, 1000).unwrap() else {
+        panic!()
+    };
+    assert_eq!(size, 1000);
+    let mut r = Cursor::new(record(A, "", &vec![b's'; 1000 - head]));
+    assert_eq!(read_record(&mut r, 1000).unwrap_err().code, ErrorCode::OutputTooLarge);
 }

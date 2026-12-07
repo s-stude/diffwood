@@ -77,7 +77,8 @@ static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
 // On macOS, Rust std makes a pipe with pipe() and sets FD_CLOEXEC in a second step. A child
 // that another thread spawns between the two steps inherits the pipe and holds it open, so a
-// reader can wait for EOF until that unrelated child exits. All spawns take this lock.
+// reader can wait for EOF until that unrelated child exits. Every spawn of this app goes
+// through this function; it does not protect code that spawns or opens pipes without it.
 pub fn spawn(cmd: &mut Command) -> io::Result<Child> {
     let _guard = SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     cmd.spawn()
@@ -119,17 +120,20 @@ enum Chunk {
 // Same process-group handling as `run_with_deadline`, but a stream larger than `max_bytes`
 // or a read error is an error: a cut output must never look like a complete one.
 pub fn run_limited(cmd: Command, timeout: Duration, max_bytes: usize) -> Result<Captured, Limited> {
-    run_cancellable(cmd, timeout, max_bytes, None)
+    let (child, pgid) = spawn_in_group(cmd).map_err(Limited::Spawn)?;
+    collect_limited(child, pgid, timeout, max_bytes, None)
 }
 
-// `run_limited` that a flag set by another thread stops: the group is killed and reaped.
-pub fn run_cancellable(
-    cmd: Command,
+// The output part of `run_limited`, for a child that the caller spawned with `spawn_in_group`
+// (so the caller can register its group before anything else happens). A flag set by another
+// thread stops it. The child is reaped on every path.
+pub fn collect_limited(
+    mut child: Child,
+    pgid: libc::pid_t,
     timeout: Duration,
     max_bytes: usize,
     cancel: Option<&AtomicBool>,
 ) -> Result<Captured, Limited> {
-    let (mut child, pgid) = spawn_in_group(cmd).map_err(Limited::Spawn)?;
     let deadline = Instant::now() + timeout;
 
     let (tx, rx) = mpsc::channel::<Chunk>();
@@ -319,7 +323,8 @@ mod tests {
             f2.store(true, Ordering::SeqCst);
         });
         let start = Instant::now();
-        let r = run_cancellable(sh("sleep 5"), Duration::from_secs(10), 16, Some(&flag));
+        let (child, pgid) = spawn_in_group(sh("sleep 5")).unwrap();
+        let r = collect_limited(child, pgid, Duration::from_secs(10), 16, Some(&flag));
         setter.join().unwrap();
         assert!(matches!(r, Err(Limited::Cancelled)), "{r:?}");
         assert!(start.elapsed() < Duration::from_secs(2));

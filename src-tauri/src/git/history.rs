@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::process::{Limited, kill_group, run_cancellable, spawn_in_group};
+use super::process::{Limited, collect_limited, kill_group, spawn_in_group};
 use super::runner::{Git, GitOutput, spawn_error};
 use crate::error::{AppError, AppResult, ErrorCode};
 
@@ -87,6 +87,13 @@ fn busy() -> AppError {
     AppError::new(ErrorCode::HistoryBusy, "A page of this history is loading already.")
 }
 
+fn too_large() -> AppError {
+    AppError::new(
+        ErrorCode::OutputTooLarge,
+        "A commit in this history is too large to show.",
+    )
+}
+
 fn bad_record() -> AppError {
     AppError::new(
         ErrorCode::GitFailed,
@@ -98,6 +105,7 @@ fn bad_record() -> AppError {
 struct Inner {
     published: bool,
     cancelled: bool,
+    resolving: bool,
     spawned: bool,
     pid: Option<libc::pid_t>,
     child_pid: Option<libc::pid_t>,
@@ -105,8 +113,8 @@ struct Inner {
     queued_bytes: usize,
     position: usize,
     in_flight: bool,
+    producer_waiting: bool,
     stdout_eof: bool,
-    cut: bool,
     stderr: Vec<u8>,
     stderr_closed: bool,
     exit: Option<bool>,
@@ -129,11 +137,6 @@ impl Inner {
         } else if !success {
             Err(AppError::new(ErrorCode::GitFailed, "Git cannot list the history.")
                 .with_detail(String::from_utf8_lossy(&self.stderr)))
-        } else if self.cut {
-            Err(AppError::new(
-                ErrorCode::GitFailed,
-                "Git output ended in the middle of a commit.",
-            ))
         } else {
             Ok(())
         });
@@ -170,6 +173,8 @@ impl Session {
 
     fn cancel_locked(&self, g: &mut Inner) {
         g.cancelled = true;
+        g.queue = VecDeque::new();
+        g.queued_bytes = 0;
         self.cancel_flag.store(true, Ordering::SeqCst);
         if let Some(pid) = g.pid {
             kill_group(pid);
@@ -182,6 +187,17 @@ impl Session {
         self.cancel_locked(&mut g);
         drop(g);
         self.changed.notify_all();
+    }
+
+    // No process of this session is left: the resolve is reaped and the log (if any) too.
+    fn finished(g: &Inner) -> bool {
+        !g.resolving && (!g.spawned || g.supervisor_done)
+    }
+
+    fn fail_locked(&self, g: &mut Inner, err: AppError) {
+        if g.end.is_none() {
+            g.end = Some(Err(err));
+        }
     }
 
     fn wait_until(&self, limit: Duration, done: impl Fn(&Inner) -> bool) {
@@ -201,7 +217,18 @@ impl Session {
 struct Slot {
     latest: Option<SessionId>,
     session: Option<Arc<Session>>,
+    // Cancelled sessions whose processes may still run; kept until they are reaped, so that
+    // shutdown can wait for them too.
+    retired: Vec<Arc<Session>>,
     shutting_down: bool,
+}
+
+impl Slot {
+    fn retire(&mut self, session: Arc<Session>) {
+        session.cancel();
+        self.retired.retain(|s| !Session::finished(&s.lock()));
+        self.retired.push(session);
+    }
 }
 
 #[cfg(test)]
@@ -261,7 +288,7 @@ impl History {
         }
         slot.latest = Some(id);
         if let Some(old) = slot.session.take() {
-            old.cancel();
+            slot.retire(old);
         }
         Ok(())
     }
@@ -281,11 +308,11 @@ impl History {
         }
         let result = self.start_owned(git, &session, root, rev);
         if result.is_err() {
-            session.cancel();
             let mut slot = self.slot();
             if slot.session.as_ref().is_some_and(|s| Arc::ptr_eq(s, &session)) {
                 slot.session = None;
             }
+            slot.retire(session);
         }
         result
     }
@@ -344,7 +371,26 @@ impl History {
         let spec = format!("{rev}^{{commit}}");
         let timeout = self.limits.resolve_timeout;
         let cmd = git.command(root, &["rev-parse", "-q", "--verify", "--end-of-options", &spec]);
-        let out = match run_cancellable(cmd, timeout, 4096, Some(&session.cancel_flag)) {
+        // Spawned under the state lock: a cancel before this point spawns nothing, and a cancel
+        // after it finds the group in `pid` and kills it at once.
+        let (child, pgid) = {
+            let mut g = session.lock();
+            if g.cancelled {
+                return Err(expired());
+            }
+            let (child, pgid) = spawn_in_group(cmd).map_err(|e| spawn_error(&e, &git.exe))?;
+            g.pid = Some(pgid);
+            g.resolving = true;
+            (child, pgid)
+        };
+        let collected = collect_limited(child, pgid, timeout, 4096, Some(&session.cancel_flag));
+        {
+            let mut g = session.lock();
+            g.pid = None;
+            g.resolving = false;
+        }
+        session.changed.notify_all();
+        let out = match collected {
             Ok(c) => GitOutput::from(c),
             Err(Limited::Cancelled) => return Err(expired()),
             Err(e) => return Err(git.limited_error(e, "rev-parse", timeout)),
@@ -450,15 +496,22 @@ impl History {
         }
     }
 
+    // Cancels the active, pending and retired sessions and waits, within one budget, until
+    // their processes are reaped.
     pub fn shutdown(&self) {
-        let session = {
+        let sessions: Vec<Arc<Session>> = {
             let mut slot = self.slot();
             slot.shutting_down = true;
-            slot.session.take()
+            let mut all = std::mem::take(&mut slot.retired);
+            all.extend(slot.session.take());
+            all
         };
-        if let Some(s) = session {
+        let deadline = Instant::now() + SHUTDOWN_WAIT;
+        for s in &sessions {
             s.cancel();
-            s.wait_until(SHUTDOWN_WAIT, |g| !g.spawned || g.supervisor_done);
+        }
+        for s in &sessions {
+            s.wait_until(deadline.saturating_duration_since(Instant::now()), Session::finished);
         }
     }
 }
@@ -494,15 +547,20 @@ fn read_stdout(session: &Session, stdout: Option<ChildStdout>, limits: Limits) {
         let mut g = session.lock();
         match next {
             Ok(Next::Record(commit, size)) => {
+                if size > limits.queue_bytes {
+                    session.fail_locked(&mut g, too_large());
+                }
                 while !g.cancelled
                     && g.end.is_none()
-                    && (g.queue.len() >= limits.queue_records || g.queued_bytes >= limits.queue_bytes)
+                    && (g.queue.len() >= limits.queue_records || g.queued_bytes + size > limits.queue_bytes)
                 {
+                    g.producer_waiting = true;
                     g = match session.changed.wait(g) {
                         Ok(g) => g,
                         Err(p) => p.into_inner(),
                     };
                 }
+                g.producer_waiting = false;
                 if g.cancelled || g.end.is_some() {
                     g.stdout_eof = true;
                     break;
@@ -510,10 +568,18 @@ fn read_stdout(session: &Session, stdout: Option<ChildStdout>, limits: Limits) {
                 g.queue.push_back((commit, size));
                 g.queued_bytes += size;
             }
-            Ok(Next::End) | Ok(Next::Cut) => {
-                g.cut = matches!(next, Ok(Next::Cut));
+            Ok(Next::End) => {
                 g.stdout_eof = true;
                 g.finalize();
+                break;
+            }
+            // Known to be incomplete: fail now, the supervisor stops the child.
+            Ok(Next::Cut) => {
+                session.fail_locked(
+                    &mut g,
+                    AppError::new(ErrorCode::GitFailed, "Git output ended in the middle of a commit."),
+                );
+                g.stdout_eof = true;
                 break;
             }
             Err(e) => {
@@ -542,7 +608,15 @@ fn read_stderr(session: &Session, stderr: Option<ChildStderr>) {
                     g.stderr.extend_from_slice(&chunk[..n.min(room)]);
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) => break,
+                Err(e) => {
+                    let mut g = session.lock();
+                    session.fail_locked(
+                        &mut g,
+                        AppError::new(ErrorCode::GitFailed, "Cannot read the output of git log.")
+                            .with_detail(e.to_string()),
+                    );
+                    break;
+                }
             }
         }
     }
@@ -631,11 +705,9 @@ pub fn read_record<R: BufRead>(r: &mut R, limit: usize) -> AppResult<Next> {
         }
         let nul = buf.iter().position(|b| *b == 0);
         let take = nul.unwrap_or(buf.len());
-        if total + take > limit {
-            return Err(AppError::new(
-                ErrorCode::OutputTooLarge,
-                "A commit in this history is too large to show.",
-            ));
+        // The record size counts its NUL terminators too.
+        if total + fields.len() + take + usize::from(nul.is_some()) > limit {
+            return Err(too_large());
         }
         cur.extend_from_slice(&buf[..take]);
         total += take;
