@@ -32,6 +32,7 @@ export type AppState = {
   startup: () => Promise<void>;
   openPath: (path: string) => Promise<boolean>;
   chooseAndOpen: () => Promise<void>;
+  cancelOpening: () => void;
   clearRecentRepositories: () => Promise<void>;
   dismissSwitchError: () => void;
   dismissNotice: () => void;
@@ -169,6 +170,12 @@ export function createAppStore(deps: Deps) {
           return;
         }
         if (path) await get().openPath(path);
+      },
+
+      // Stops waiting for the current open; its late result is ignored (request counter).
+      cancelOpening: () => {
+        if (!get().opening) return;
+        set((s) => ({ requestId: s.requestId + 1, busy: false, opening: null }));
       },
 
       clearRecentRepositories: async () => {

@@ -426,3 +426,34 @@ describe("ordering with a slow settings backend", () => {
     expect(data).toEqual({ recentRepositories: ["/b", "/a"], lastRepository: "/b" });
   });
 });
+
+describe("cancel opening", () => {
+  it("stops waiting and ignores the late result", async () => {
+    const slow = deferred<RepositoryInfo>();
+    const s = await started({ openRepository: () => slow.promise });
+    const p = s.getState().openPath("/r/slow");
+    expect(s.getState().opening).toBe("/r/slow");
+    s.getState().cancelOpening();
+    expect(s.getState().opening).toBeNull();
+    expect(s.getState().busy).toBe(false);
+    slow.resolve(repo("/r/slow"));
+    expect(await p).toBe(false);
+    expect(s.getState().repository).toBeNull();
+    expect(s.getState().recent).toEqual([]);
+  });
+
+  it("a new open during a slow one wins", async () => {
+    const slow = deferred<RepositoryInfo>();
+    const s = await started({
+      openRepository: (p) => (p === "/r/slow" ? slow.promise : Promise.resolve(repo(p))),
+      chooseFolder: async () => "/r/other",
+    });
+    const p = s.getState().openPath("/r/slow");
+    await s.getState().chooseAndOpen();
+    slow.reject(err("permission_denied"));
+    await p;
+    expect(s.getState().repository?.root).toBe("/r/other");
+    expect(s.getState().switchError).toBeNull();
+    expect(s.getState().welcomeError).toBeNull();
+  });
+});

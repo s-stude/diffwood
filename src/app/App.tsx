@@ -32,7 +32,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") {
         e.preventDefault();
-        if (!appStore.getState().busy) void appStore.getState().chooseAndOpen();
+        void appStore.getState().chooseAndOpen();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -41,7 +41,14 @@ export default function App() {
 
   let screen;
   if (repository) screen = <AppShell repository={repository} />;
-  else if (opening) screen = <OpeningView path={displayPath(opening, home)} />;
+  else if (opening)
+    screen = (
+      <OpeningView
+        path={displayPath(opening, home)}
+        onCancel={() => appStore.getState().cancelOpening()}
+        onChooseAnother={() => void chooseAndOpen()}
+      />
+    );
   else if (starting) screen = <TitleBar title="GitView" />;
   else
     screen = (
