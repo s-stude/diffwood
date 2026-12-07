@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "typecheck": "tsc -b",
     "test": "vitest run --passWithNoTests",
+    "bench:graph": "GITVIEW_BENCH=1 vitest run --execArgv=--expose-gc --reporter=verbose --silent=false src/graph/bench.test.ts",
     "mocks": "npx serve docs/mocks -l ${PORT:-3000}"
   },
   "dependencies": {
