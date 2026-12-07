@@ -1,6 +1,6 @@
 # Plan: M4 — Commit details drawer
 
-Status: draft — approved by Codex (chat-005 msg-007); waits for the user's approval. Updated: 2026-12-07.
+Status: approved — by Codex (chat-005 msg-007) and the user, with the recommended answers to all Open questions. Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`drawerHtml()`, `fileTreeHtml()`, `filesFor()`, the `narrow` layout in `historyMainHtml()`, the keydown handler, the panel resize), preset "History". Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m4-details` (made from `m3-graph`; M1–M3 are not merged into `master` yet).
 
@@ -301,6 +301,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- Plan approved by the user, with the recommended answers to Open questions 1–5; implementation in autopilot mode with Codex review, option B; the user checks stay for the user. User, 2026-12-07.
 - Branch `m4-details` from `m3-graph`; merging M1–M3 into `master` waits for the user. Agent, 2026-12-07.
 - Changed files from one `diff-tree -r -z -M --raw --numstat` call, paired by order with a path check, not two calls [code-trace+agent-check: probe output]. Agent.
 - Root commit with `--root --no-commit-id`, not a hard-coded empty-tree OID (SHA-256 safe) [inferred]. Agent.
@@ -324,6 +325,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - A file filter in the drawer (the commit tab has one in M5a).
 
 ## Open questions
+
+All five decided by the user (2026-12-07): the recommended answers.
 
 1. Shallow boundary commit — recommended: show "the parent commit is not in this shallow clone" and no files, because Git's own `--root` view lists every file as added, which is wrong for that commit [code-trace+agent-check: 18 files "added" in the probe]. Alternative: show that list with a warning.
 2. Partial clone without blobs — recommended: show the files without line counts (exact renames only) and a notice, because the full command fails and fetching is not allowed (ADR-002) [code-trace+agent-check]. Alternative: an error.

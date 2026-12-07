@@ -143,7 +143,7 @@ See [completed/m3-graph.md](completed/m3-graph.md). Done 2026-12-07 on branch `m
 
 ### [ ] M4: Commit details drawer
 
-See [m4-details.md](m4-details.md). Plan approved by Codex 2026-12-07 on branch `m4-details`; waits for the user's approval.
+See [m4-details.md](m4-details.md). Plan approved by Codex and the user 2026-12-07 on branch `m4-details`; implementation next.
 
 ### [ ] M5a–M6
 
