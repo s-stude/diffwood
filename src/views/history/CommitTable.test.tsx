@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { CommitList } from "../../app/commitList";
 import { createHistoryStore, type HistoryDeps } from "../../app/history";
 import type { Commit, HistorySession } from "../../services/types";
 import CommitTable from "./CommitTable";
@@ -30,7 +31,9 @@ const commit = (i: number, parents = 1): Commit => ({
   subject: `subject ${i}`,
 });
 
-function setup(state: Partial<ReturnType<ReturnType<typeof createHistoryStore>["getState"]>>) {
+type State = ReturnType<ReturnType<typeof createHistoryStore>["getState"]>;
+
+function setup({ commits, ...state }: Partial<State> & { commits?: Commit[] }) {
   const deps: HistoryDeps = {
     getBranches: never,
     getRepositoryInfo: never,
@@ -55,6 +58,7 @@ function setup(state: Partial<ReturnType<ReturnType<typeof createHistoryStore>["
     selected: "refs/heads/main",
     session,
     commitsSession: session,
+    ...(commits ? { list: CommitList.of(commits), count: commits.length } : {}),
     ...state,
   });
   render(<CommitTable store={store} />);
@@ -97,7 +101,7 @@ describe("CommitTable", () => {
     expect(await screen.findByText(/Git did not answer/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(store.getState().error).toBeNull();
-    expect(store.getState().commits).toEqual([]);
+    expect(store.getState().count).toBe(0);
     expect(store.getState().loadingCommits).toBe(true);
   });
 

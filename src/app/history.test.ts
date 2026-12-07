@@ -113,7 +113,12 @@ describe("default selection", () => {
     const id = await started(0);
     expect(calls.commits[0].args).toEqual([id, 0, 2]);
     await page(0, [commit(1), commit(2)], false);
-    expect(s.getState().commits.map((c) => c.subject)).toEqual(["c1", "c2"]);
+    expect(
+      s
+        .getState()
+        .list.toArray()
+        .map((c) => c.subject),
+    ).toEqual(["c1", "c2"]);
     expect(s.getState().loadingCommits).toBe(false);
   });
 
@@ -147,7 +152,12 @@ describe("select and pages", () => {
     await started(1);
     expect(calls.commits).toHaveLength(2);
     expect(s.getState().selected).toBe("refs/tags/v1");
-    expect(s.getState().commits.map((c) => c.subject)).toEqual(["c9"]);
+    expect(
+      s
+        .getState()
+        .list.toArray()
+        .map((c) => c.subject),
+    ).toEqual(["c9"]);
     expect(s.getState().session?.session).toEqual(calls.start[2].args[0]);
   });
 
@@ -161,7 +171,7 @@ describe("select and pages", () => {
     expect(calls.commits).toHaveLength(2);
     expect(calls.commits[1].args[1]).toBe(2);
     await page(1, [commit(3)], true);
-    expect(s.getState().commits).toHaveLength(3);
+    expect(s.getState().list.toArray()).toHaveLength(3);
     expect(s.getState().done).toBe(true);
     void s.getState().loadMore();
     await tick();
@@ -177,10 +187,15 @@ describe("select and pages", () => {
     void s.getState().select("refs/heads/dev");
     await tick();
     await page(1, [commit(3)], false);
-    expect(s.getState().commits).toEqual([]);
+    expect(s.getState().list.toArray()).toEqual([]);
     await started(1);
     await page(2, [commit(7)], true);
-    expect(s.getState().commits.map((c) => c.subject)).toEqual(["c7"]);
+    expect(
+      s
+        .getState()
+        .list.toArray()
+        .map((c) => c.subject),
+    ).toEqual(["c7"]);
   });
 
   it("history_session_expired is silent for a stale request, an error for the current one", async () => {
@@ -260,10 +275,20 @@ describe("refresh", () => {
     expect(b.s.getState().head).toEqual(branch("dev"));
     expect(b.calls.infoWrites).toEqual([[info("/r/a", branch("dev")), 1]]);
     expect(b.calls.start[2].args[2]).toBe("refs/heads/dev");
-    expect(b.s.getState().commits.map((c) => c.subject)).toEqual(["c5"]);
+    expect(
+      b.s
+        .getState()
+        .list.toArray()
+        .map((c) => c.subject),
+    ).toEqual(["c5"]);
     await b.started(2);
     await b.page(2, [commit(6), commit(5)], false);
-    expect(b.s.getState().commits.map((c) => c.subject)).toEqual(["c6", "c5"]);
+    expect(
+      b.s
+        .getState()
+        .list.toArray()
+        .map((c) => c.subject),
+    ).toEqual(["c6", "c5"]);
   });
 
   it("the old list keeps its done state until the new first page (no N+ flicker)", async () => {
@@ -273,10 +298,10 @@ describe("refresh", () => {
     await refreshed(b, branch("main"), [ref("main"), ref("dev")]);
     await b.started(1);
     expect(b.s.getState().done).toBe(true);
-    expect(b.s.getState().commits).toHaveLength(1);
+    expect(b.s.getState().list.toArray()).toHaveLength(1);
     await b.page(1, [commit(2), commit(1)], false);
     expect(b.s.getState().done).toBe(false);
-    expect(b.s.getState().commits).toHaveLength(2);
+    expect(b.s.getState().list.toArray()).toHaveLength(2);
   });
 
   it("a refresh clears an old notice", async () => {
@@ -563,5 +588,117 @@ describe("batch 2 review (Codex chat-002 msg-007)", () => {
     void s.getState().retry();
     await tick();
     expect(b.calls.start).toHaveLength(1);
+  });
+});
+
+describe("graph per session (M3)", () => {
+  const linked = (i: number, ...parents: number[]): Commit => ({
+    ...commit(i),
+    parents: parents.map((p) => commit(p).oid),
+  });
+
+  it("pages append and the graph grows in the same update; a lane stays open across pages", async () => {
+    const { s, started, page } = await loaded();
+    const seen: [number, number, number][] = [];
+    s.subscribe((st) => seen.push([st.count, st.list.count, st.list.rows.length]));
+    await started(0);
+    await page(0, [linked(1, 2, 3), linked(2, 3)], false);
+    expect(s.getState().list.state.lanes).toEqual([null, commit(3).oid]);
+    void s.getState().loadMore();
+    await tick();
+    await page(1, [linked(3)], true);
+    for (const [count, listCount, rows] of seen) {
+      expect(listCount).toBe(count);
+      expect(rows).toBe(count);
+    }
+    const { list } = s.getState();
+    expect(list.count).toBe(3);
+    expect(list.commitAt(2)?.subject).toBe("c3");
+    expect(list.rows.rowAt(0).outs).toEqual([0, 1]);
+    expect(list.rows.rowAt(1).outs).toEqual([1]);
+    expect(list.rows.rowAt(2)).toEqual({ col: 1, flags: 0, through: [1], ins: [], outs: [] });
+    expect(list.state).toEqual({ lanes: [], width: 2, rows: 3 });
+  });
+
+  it("a page of a retired session changes neither list nor graph", async () => {
+    const { s, calls, started, page } = await loaded();
+    await started(0);
+    await page(0, [linked(1, 2), linked(2, 3)], false);
+    void s.getState().loadMore();
+    await tick();
+    const before = s.getState().list;
+    void s.getState().refresh();
+    await tick();
+    calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    expect(calls.start).toHaveLength(2);
+    await page(1, [linked(3)], true);
+    expect(s.getState().list).toBe(before);
+    expect(before.count).toBe(2);
+    expect(before.rows.length).toBe(2);
+    expect(before.state.lanes).toEqual([commit(3).oid]);
+  });
+
+  it("refresh keeps the old list and graph until the new first page, then restarts the layout", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [linked(1, 2), linked(2, 3)], false);
+    const old = b.s.getState().list;
+    void b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    await b.started(1);
+    expect(b.s.getState().list).toBe(old);
+    expect(b.s.getState().count).toBe(2);
+    await b.page(1, [linked(9, 1), linked(1, 2)], false);
+    const fresh = b.s.getState().list;
+    expect(fresh).not.toBe(old);
+    expect(fresh.state.rows).toBe(2);
+    expect(fresh.rows.length).toBe(2);
+    expect(fresh.rows.rowAt(0).through).toEqual([]);
+    expect(old.rows.length).toBe(2);
+  });
+
+  it("select and retry restart the layout from an empty state", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [linked(1, 2), linked(2, 3)], false);
+    void b.s.getState().select("refs/heads/dev");
+    await tick();
+    expect(b.s.getState().count).toBe(0);
+    expect(b.s.getState().list.rows.length).toBe(0);
+    await b.started(1);
+    await b.page(1, [linked(5, 6)], false);
+    expect(b.s.getState().list.state).toEqual({ lanes: [commit(6).oid], width: 1, rows: 1 });
+    void b.s.getState().loadMore();
+    await tick();
+    b.calls.commits[2].d.reject(err("git_timeout"));
+    await tick();
+    void b.s.getState().retry();
+    await tick();
+    expect(b.s.getState().list.state.rows).toBe(0);
+    await b.started(2);
+    await b.page(3, [linked(5, 6)], false);
+    expect(b.s.getState().list.state).toEqual({ lanes: [commit(6).oid], width: 1, rows: 1 });
+  });
+
+  it("a boundary commit sets shallow; a new session clears it", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [linked(1, 2)], false);
+    expect(b.s.getState().shallow).toBe(false);
+    void b.s.getState().loadMore();
+    await tick();
+    await b.page(1, [{ ...commit(2), boundary: true }], true);
+    expect(b.s.getState().shallow).toBe(true);
+    expect(b.s.getState().list.rows.rowAt(1).outs).toEqual([]);
+    void b.s.getState().select("refs/heads/dev");
+    await tick();
+    expect(b.s.getState().shallow).toBe(false);
   });
 });

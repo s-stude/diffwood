@@ -1,8 +1,8 @@
 import { createStore, type StoreApi } from "zustand";
 import { toAppError } from "../services/git";
+import { CommitList, emptyList } from "./commitList";
 import type {
   AppError,
-  Commit,
   CommitPage,
   Head,
   HistorySession,
@@ -35,9 +35,13 @@ export type HistoryState = {
   // Full ref name or "HEAD"; null before the first load.
   selected: string | null;
   session: HistorySession | null;
-  commits: Commit[];
-  // The session the commits belong to. During a refresh the old list stays until the new
-  // session's first page replaces it.
+  // The commits and graph rows of `commitsSession`. A page of the same session appends to the
+  // list in place and `count` changes with it; another session gets a new list. During a
+  // refresh the old list stays until the new session's first page replaces it.
+  list: CommitList;
+  count: number;
+  // A shallow boundary commit is in the list.
+  shallow: boolean;
   commitsSession: HistorySession | null;
   done: boolean;
   loadingCommits: boolean;
@@ -59,6 +63,8 @@ export type HistoryState = {
 };
 
 export type HistoryStore = StoreApi<HistoryState>;
+
+const noList = () => ({ list: emptyList(), count: 0, shallow: false });
 
 const shortName = (rev: string) => rev.replace(/^refs\/(heads|remotes|tags)\//, "");
 
@@ -122,13 +128,20 @@ export function createHistoryStore(
       }
       if (inFlight === session) inFlight = null;
       if (!live(session)) return;
-      set((s) => ({
-        commits: s.commitsSession === session ? [...s.commits, ...page.commits] : page.commits,
-        commitsSession: session,
-        done: page.done,
-        loadingCommits: false,
-        loadingMore: false,
-      }));
+      set((s) => {
+        let list = s.list;
+        if (s.commitsSession === session) list.append(page.commits);
+        else list = CommitList.of(page.commits);
+        return {
+          list,
+          count: list.count,
+          shallow: list.shallow,
+          commitsSession: session,
+          done: page.done,
+          loadingCommits: false,
+          loadingMore: false,
+        };
+      });
     };
 
     // `keep`: the old list stays visible until the new session's first page arrives.
@@ -139,7 +152,7 @@ export function createHistoryStore(
         emptyText: null,
         loadingCommits: true,
         loadingMore: false,
-        ...(keep ? {} : { commits: [], commitsSession: null, session: null, done: false }),
+        ...(keep ? {} : { ...noList(), commitsSession: null, session: null, done: false }),
       });
       retireCurrent();
       let session: HistorySession;
@@ -152,7 +165,7 @@ export function createHistoryStore(
         set({
           error: toAppError(err),
           loadingCommits: false,
-          commits: [],
+          ...noList(),
           commitsSession: null,
           session: null,
         });
@@ -171,7 +184,7 @@ export function createHistoryStore(
       set({
         selected: rev,
         session: null,
-        commits: [],
+        ...noList(),
         commitsSession: null,
         done: true,
         loadingCommits: false,
@@ -204,7 +217,7 @@ export function createHistoryStore(
       refsError: null,
       selected: null,
       session: null,
-      commits: [],
+      ...noList(),
       commitsSession: null,
       done: false,
       loadingCommits: false,
@@ -232,7 +245,7 @@ export function createHistoryStore(
       loadMore: async () => {
         const { session, commitsSession, done, error } = get();
         if (!session || session !== commitsSession || done || error || !live(session)) return;
-        await fetchPage(session, get().commits.length);
+        await fetchPage(session, get().count);
       },
 
       retry: async () => {

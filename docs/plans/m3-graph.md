@@ -175,13 +175,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass; `npm run bench:graph` numbers go into Decisions.
 
-### [ ] Task 3: History store keeps pages and the graph
+### [x] Task 3: History store keeps pages and the graph
 
 #### Steps:
 
-1. [ ] `history.ts`: page list with `commitAt`, `count`, `graph`, `shallow` as in Design; `loadMore` cursor = `count`.
-2. [ ] `CommitTable.tsx`: read rows through `commitAt` (no visible change yet).
-3. [ ] Tests (gated fakes, as in M2): pages append and the graph grows in the same update; a page of a retired session changes neither list nor graph; refresh keeps the old list and graph until the new first page, then both restart from an empty layout; select and retry restart the layout; a boundary commit sets `shallow`; all M2 store tests pass with the new list (adapted, not dropped).
+1. [x] `history.ts`: page list with `commitAt`, `count`, `graph`, `shallow` as in Design; `loadMore` cursor = `count`.
+2. [x] `CommitTable.tsx`: read rows through `commitAt` (no visible change yet).
+3. [x] Tests (gated fakes, as in M2): pages append and the graph grows in the same update; a page of a retired session changes neither list nor graph; refresh keeps the old list and graph until the new first page, then both restart from an empty layout; select and retry restart the layout; a boundary commit sets `shallow`; all M2 store tests pass with the new list (adapted, not dropped).
 
 #### Verification & Tests
 
@@ -239,6 +239,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 2 `bench:graph` (Node 22, `--expose-gc`, pages of 500) [code-trace+agent-check]: `history-50k` 51 000 commits, 2 lanes, layout 38 ms whole / 16 ms paged, `GraphRows.bytes()` 1 638 400 B, `heapUsed` delta < 1 KB, `arrayBuffers` delta 1 638 400 B → retained 1.64 MB (gate 5 MB passes). Read-only extra runs (`GITVIEW_BENCH_DIRS`, `GIT_OPTIONAL_LOCKS=0`): a 35 751-commit merge-heavy clone, 110 lanes, 53 ms / 43 ms, 1.90 MB; a 21 699-commit clone, 66 lanes, 0.82 MB. Paged = whole and the validator passes on all three. Agent.
 - With the join rule at most one lane waits for a commit, so the layout never makes in-edges; `ins` stays in the row format, the validator and the drawing, because a supplied state may have them and it costs nothing when empty [code-trace: `layout.ts`]. Agent.
 - `bench:graph` runs Vitest with `--execArgv=--expose-gc --reporter=verbose --silent=false` (Vitest 5 hides the console of passing tests otherwise); `GITVIEW_BENCH_DIRS=<dir>:<dir>` adds other repositories. Agent.
+- Task 3: the pages and the graph live together in one `CommitList` object (`src/app/commitList.ts`: `commitAt`, `count`, `rows`, `state`, `shallow`); the store holds `list`, `count` and `shallow`. A page of the same session appends to the list in place and the new `count` re-renders the view; any other session gets a new list, so a kept (refresh) list never changes. Agent.
+- Task 3 check: dev app on `history-50k` with `GITVIEW_AUTOSCROLL=1`: 51 000 commits, 101 page gaps, avg 33.1 ms, max 35.0 ms, longest frame gap 35.0 ms — the same as M2 [code-trace+agent-check: dev log]. Process checks use `ps -axo pid,comm` (by executable), because `pgrep -f` matches other sessions' prompts. Agent.
 - Branch `m3-graph` from `m2-history`; merging M1 and M2 into `master` waits for the user. Agent.
 - Codex second round (chat-003 msg-006): approve, with the snapshot rule (metadata from the handle that is read) and two text corrections, applied by agent.
 - Codex plan review (chat-003 msg-004), all six findings accepted by agent: (Major) lanes past the cut were not reachable → "Show all lanes" mode with horizontal scroll, a 240 px Message minimum and a width-based `cap`; (Major) a deepen between our read and Git's read gave no mark at all, not only a missing root mark → identity check of the shallow file at each parentless commit, terminal `history_changed`; (Major) Uint16 lane numbers wrap at 65 536 → Uint32; (Major) a `heapUsed` gate misses typed-array memory → gate = allocated `bytes()` + the `GraphRows` JS heap delta (a negative delta counts as 0), `arrayBuffers` reported apart; (Minor) memo by row and session missed width changes → width in the memo; (Minor) the validator could not see a dropped edge → exact out-edge rule and negative tests. Findings 1, 3 and 4 checked by hand [code-trace+agent-check]; finding 2 traced [inferred].

@@ -66,7 +66,8 @@ export default function CommitTable({ store }: Props) {
   const selected = useStore(store, (s) => s.selected);
   const refs = useStore(store, (s) => s.refs);
   const head = useStore(store, (s) => s.head);
-  const commits = useStore(store, (s) => s.commits);
+  const list = useStore(store, (s) => s.list);
+  const rows = useStore(store, (s) => s.count);
   const commitsSession = useStore(store, (s) => s.commitsSession);
   const done = useStore(store, (s) => s.done);
   const loading = useStore(store, (s) => s.loadingCommits);
@@ -78,14 +79,14 @@ export default function CommitTable({ store }: Props) {
 
   const scroller = useRef<HTMLDivElement>(null);
   const footer = done || loadingMore || error ? 1 : 0;
-  const count = commits.length + footer;
+  const count = rows + footer;
   // TanStack Virtual returns functions that the React Compiler cannot memoize; this component
   // re-renders on every scroll event anyway.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (i < commits.length ? ROW : FOOTER),
+    estimateSize: (i) => (i < rows ? ROW : FOOTER),
     overscan: 20,
     initialRect: { width: 800, height: 600 },
   });
@@ -93,14 +94,14 @@ export default function CommitTable({ store }: Props) {
   const last = items.length ? items[items.length - 1].index : -1;
 
   useEffect(() => {
-    if (commits.length > 0 && last >= commits.length - LOAD_AHEAD) void loadMore();
-  }, [last, commits.length, commitsSession, loadMore]);
+    if (rows > 0 && last >= rows - LOAD_AHEAD) void loadMore();
+  }, [last, rows, commitsSession, loadMore]);
 
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [commitsSession]);
 
-  useDevAutoScroll(scroller, commits.length, done);
+  useDevAutoScroll(scroller, rows, done);
 
   const headBranch = head.kind === "branch" ? `refs/heads/${head.name}` : null;
   const checkedOut =
@@ -113,12 +114,12 @@ export default function CommitTable({ store }: Props) {
         ? "HEAD"
         : (refs.find((r) => r.full === selected)?.name ??
           selected.replace(/^refs\/(heads|remotes|tags)\//, ""));
-  const showCount = commits.length > 0 || (done && !emptyText);
+  const showCount = rows > 0 || (done && !emptyText);
 
   let body;
   if (emptyText) {
     body = <div className="flex flex-1 items-center justify-center text-mute">{emptyText}</div>;
-  } else if (error && commits.length === 0) {
+  } else if (error && rows === 0) {
     body = (
       <div className="flex flex-1 flex-col items-center justify-center text-center" role="alert">
         <div className="max-w-[420px] text-delfg">{error.message}</div>
@@ -127,7 +128,7 @@ export default function CommitTable({ store }: Props) {
         </button>
       </div>
     );
-  } else if (loading && commits.length === 0) {
+  } else if (loading && rows === 0) {
     body = (
       <div className="min-h-0 flex-1 overflow-hidden">
         <Columns />
@@ -140,7 +141,7 @@ export default function CommitTable({ store }: Props) {
         <Columns />
         <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
           {items.map((item) => {
-            const c = commits[item.index];
+            const c = list.commitAt(item.index);
             const style = { transform: `translateY(${item.start}px)` };
             if (c) {
               return (
@@ -198,7 +199,7 @@ export default function CommitTable({ store }: Props) {
         ) : null}
         {showCount ? (
           <span className="ml-auto text-[12px] text-mute">
-            {commits.length.toLocaleString("en-US")}
+            {rows.toLocaleString("en-US")}
             {done ? "" : "+"} commits
           </span>
         ) : null}
