@@ -65,10 +65,10 @@ src-tauri/src/
 
 At startup, before the first command:
 
-1. Read the login-shell `PATH` (`$SHELL -ilc`, 3 s timeout, value between markers) — a Finder launch has only the short GUI `PATH`. The process `PATH` follows it in the search.
+1. Read the login-shell `PATH` (`$SHELL -lc`, 3 s timeout, value between markers; skipped when `GITVIEW_GIT` is set) — a Finder launch has only the short GUI `PATH`. The process `PATH` follows it in the search.
    `GITVIEW_GIT=<path>` (if set) is the only candidate: for tests (Task 7) and users with a custom Git.
 2. Candidates in order: `git` on that `PATH`, `/opt/homebrew/bin/git`, `/usr/local/bin/git`, `/usr/bin/git`.
-3. Check the first candidate that exists with `git --version` and a 5 s timeout. Keep the path and the version in Tauri state.
+3. Check each executable candidate in order with `git --version` (5 s deadline for exit and output, own process group killed at the end). The first usable one wins; when none is usable, the error of the first one is shown. `GITVIEW_GIT` has no fallback. Keep the path and the version in Tauri state.
 4. Results: not found → `git_not_found`; times out, fails, or `/usr/bin/git` without Command Line Tools (`xcode-select -p` fails) → `git_unusable` with the reason. `/usr/bin/git` without Command Line Tools opens Apple's install dialog, so we check `xcode-select -p` first and show our own message with the install command.
 
 Supported Git: 2.39 or newer (Apple Git of macOS 13). `GIT_NO_LAZY_FETCH` exists from 2.45. On older Git, a partial clone is refused with `partial_clone_unsupported` (see Decisions).
@@ -102,7 +102,7 @@ export type AppError = { code: AppErrorCode; message: string; detail?: string };
 
 1. Path checks in Rust: missing → `path_not_found`; a file → `not_a_directory`; cannot read → `permission_denied`.
 2. `git rev-parse --is-bare-repository --show-toplevel`. Exit 0 with `true` → `bare_repository`. Non-zero: stderr contains `detected dubious ownership` → `dubious_ownership` (message shows the `safe.directory` command; the app never runs it); stderr starts with `fatal: not a git repository` → `not_a_repository`; anything else → `git_failed` with stderr.
-3. Git < 2.45 and `git config --get extensions.partialClone` is set → `partial_clone_unsupported`.
+3. Git < 2.45 and the repository is a partial clone (`extensions.partialClone`, `remote.<name>.partialCloneFilter`, or `remote.<name>.promisor` = true as a Git boolean) → `partial_clone_unsupported`. A config read error → `git_failed`.
 4. `root` = top level as Git prints it (Git resolves a `.git` file of a worktree or submodule). Subfolder → its root. `name` = last path part.
 5. Head: `git symbolic-ref -q HEAD` — exit 0 → branch; exit 1 → detached, oid from `git rev-parse HEAD`; other → `git_failed`. Unborn: `git rev-parse -q --verify HEAD` exit 1 on a branch head.
 
@@ -162,7 +162,7 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - `npm run tauri dev` opens an empty window. All validation commands pass.
 
-### [x] Task 2: Window chrome and Welcome screen
+### [x] Task 2: Window chrome and Welcome screen (drag check by the user still open)
 
 #### Steps:
 
@@ -278,6 +278,8 @@ One task = one commit; each commit keeps the app working and the checks green.
 - Settings are not saved before they are loaded at startup; a user open during the load is merged into the loaded list. Found while writing Task 5 (a save before the load would replace the stored list). Agent.
 - `startup()` runs once per store (React StrictMode runs effects twice in dev). Agent.
 - The Welcome screen shows the recent list whenever it is not empty (the mock shows it in the "missing" state only). Agent.
+- Batch 1 review (Codex, chat-000 msg-006), fixed in a `fix:` commit: partial clones by all three promisor forms; one deadline for exit and output with process-group kill (a descendant that holds stdout cannot block); exact line-prefix error matching; "unborn" only when the branch ref is missing (`show-ref` exit 1), a ref to a missing commit is `git_failed`; ownership message without a shell command; `-lc` instead of `-ilc`; override checked before the shell probe; next candidate tried after a failure, non-executable files skipped. Agent, from review.
+- Not applied from the review: test temp folders under `./tmp`. A folder inside this repository is found by Git discovery, and the runner removes `GIT_CEILING_DIRECTORIES` with all `GIT_*`, so plain-folder fixtures would break. The user's `./tmp` rule is for the agent's own scratch files. Agent.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.

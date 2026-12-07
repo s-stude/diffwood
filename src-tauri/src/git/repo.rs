@@ -39,15 +39,18 @@ pub fn open_repository(git: &Git, path: &Path) -> AppResult<RepositoryInfo> {
 
     let top = git.run(path, &["rev-parse", "--show-toplevel"])?;
     if top.status != 0 {
-        // Inside the .git folder: a repository, but no working tree here.
-        return Err(AppError::new(
-            ErrorCode::NotARepository,
-            format!(
-                "{} is inside a .git folder. Choose the repository folder.",
-                path.display()
-            ),
-        )
-        .with_detail(top.stderr));
+        if has_fatal(&top.stderr, "fatal: this operation must be run in a work tree") {
+            return Err(AppError::new(
+                ErrorCode::NotARepository,
+                format!(
+                    "{} is inside a .git folder. Choose the repository folder.",
+                    path.display()
+                ),
+            ));
+        }
+        return Err(
+            AppError::new(ErrorCode::GitFailed, format!("Git cannot read {}.", path.display())).with_detail(top.stderr),
+        );
     }
     let top = top.stdout_line()?;
     let root_path = std::fs::canonicalize(&top).map_err(|e| io_error(Path::new(&top), &e))?;
@@ -56,14 +59,11 @@ pub fn open_repository(git: &Git, path: &Path) -> AppResult<RepositoryInfo> {
         .ok_or_else(|| AppError::new(ErrorCode::GitFailed, "The repository path is not valid UTF-8."))?
         .to_string();
 
-    if git.version < Version::NO_LAZY_FETCH {
-        let partial = git.run(&root_path, &["config", "--get", "extensions.partialClone"])?;
-        if partial.status == 0 {
-            return Err(AppError::new(
-                ErrorCode::PartialCloneUnsupported,
-                "This repository is a partial clone. With Git older than 2.45, reading it can download objects, so GitView does not open it. Update Git to 2.45 or newer.",
-            ));
-        }
+    if git.version < Version::NO_LAZY_FETCH && is_partial_clone(git, &root_path)? {
+        return Err(AppError::new(
+            ErrorCode::PartialCloneUnsupported,
+            "This repository is a partial clone. With Git older than 2.45, reading it can download objects, so GitView does not open it. Update Git to 2.45 or newer.",
+        ));
     }
 
     let name = root_path
@@ -102,18 +102,56 @@ fn io_error(path: &Path, err: &io::Error) -> AppError {
     }
 }
 
+/// True when a line of stderr starts with `prefix`. Matching whole lines, not substrings,
+/// keeps a path that contains the same words from changing the result.
+fn has_fatal(stderr: &str, prefix: &str) -> bool {
+    stderr.lines().any(|l| l.starts_with(prefix))
+}
+
+/// Any of the three promisor forms Git accepts: `extensions.partialClone`,
+/// `remote.<name>.partialCloneFilter`, or `remote.<name>.promisor` = true.
+fn is_partial_clone(git: &Git, root: &Path) -> AppResult<bool> {
+    let keys = git.run(
+        root,
+        &[
+            "config",
+            "--get-regexp",
+            r"^(extensions\.partialclone|remote\..+\.partialclonefilter)$",
+        ],
+    )?;
+    match keys.status {
+        0 => return Ok(true),
+        1 => {}
+        _ => return Err(config_error(keys.stderr)),
+    }
+    let promisor = git.run(
+        root,
+        &["config", "--type=bool", "--get-regexp", r"^remote\..+\.promisor$"],
+    )?;
+    match promisor.status {
+        0 => Ok(String::from_utf8_lossy(&promisor.stdout)
+            .lines()
+            .any(|l| l.ends_with(" true"))),
+        1 => Ok(false),
+        _ => Err(config_error(promisor.stderr)),
+    }
+}
+
+fn config_error(stderr: String) -> AppError {
+    AppError::new(ErrorCode::GitFailed, "Git cannot read the repository configuration.").with_detail(stderr)
+}
+
 pub fn classify_discovery_error(path: &Path, stderr: &str) -> AppError {
-    if stderr.contains("detected dubious ownership") {
+    if has_fatal(stderr, "fatal: detected dubious ownership") {
         AppError::new(
             ErrorCode::DubiousOwnership,
             format!(
-                "Git does not trust {} because another user owns it. If you trust it, run in Terminal: git config --global --add safe.directory '{}'",
-                path.display(),
+                "Git does not trust the repository at {} because another user owns the folder. If you trust it, add it to Git's safe.directory setting (see git help config).",
                 path.display()
             ),
         )
         .with_detail(stderr)
-    } else if stderr.contains("not a git repository") {
+    } else if has_fatal(stderr, "fatal: not a git repository") {
         AppError::new(
             ErrorCode::NotARepository,
             format!(
@@ -132,11 +170,27 @@ fn read_head(git: &Git, root: &Path) -> AppResult<Head> {
         0 => {
             let full = sym.stdout_line()?;
             let name = full.strip_prefix("refs/heads/").unwrap_or(&full).to_string();
-            let verify = git.run(root, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
-            Ok(Head::Branch {
-                name,
-                unborn: verify.status != 0,
-            })
+            // Unborn only when the branch ref does not exist (exit 1). A ref to a missing object is an error (128).
+            let exists = git.run(root, &["show-ref", "--verify", "-q", &full])?;
+            match exists.status {
+                1 => return Ok(Head::Branch { name, unborn: true }),
+                0 => {}
+                _ => {
+                    return Err(
+                        AppError::new(ErrorCode::GitFailed, format!("Git cannot read the branch {name}."))
+                            .with_detail(exists.stderr),
+                    );
+                }
+            }
+            git.run_ok(root, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])
+                .map_err(|e| {
+                    AppError::new(
+                        ErrorCode::GitFailed,
+                        format!("HEAD points to {name}, but its commit cannot be read."),
+                    )
+                    .with_detail(e.detail.unwrap_or_default())
+                })?;
+            Ok(Head::Branch { name, unborn: false })
         }
         1 => {
             let oid = git.run_ok(root, &["rev-parse", "HEAD"])?.stdout_line()?;
@@ -394,6 +448,68 @@ mod tests {
     }
 
     #[test]
+    fn partial_clone_forms_are_refused_on_old_git() {
+        let real = git();
+        let old = Git::new(real.exe.clone(), Version(2, 40, 0));
+        for (key, value, refused) in [
+            ("remote.origin.promisor", "true", true),
+            ("remote.origin.promisor", "yes", true),
+            ("remote.origin.partialCloneFilter", "blob:none", true),
+            ("remote.origin.promisor", "false", false),
+        ] {
+            let t = tempfile::tempdir().unwrap();
+            repo_with_commit(t.path());
+            sh(t.path(), &["config", key, value]);
+            let r = open_repository(&old, t.path());
+            if refused {
+                assert_eq!(r.unwrap_err().code, ErrorCode::PartialCloneUnsupported, "{key}={value}");
+            } else {
+                assert!(r.is_ok(), "{key}={value}: {r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn unreadable_promisor_value_is_git_failed() {
+        let t = tempfile::tempdir().unwrap();
+        repo_with_commit(t.path());
+        sh(t.path(), &["config", "remote.origin.promisor", "maybe"]);
+        let real = git();
+        let old = Git::new(real.exe.clone(), Version(2, 40, 0));
+        assert_eq!(open_repository(&old, t.path()).unwrap_err().code, ErrorCode::GitFailed);
+    }
+
+    #[test]
+    fn head_on_a_missing_commit_is_git_failed_not_unborn() {
+        let t = tempfile::tempdir().unwrap();
+        repo_with_commit(t.path());
+        std::fs::write(
+            t.path().join(".git/refs/heads/main"),
+            "1111111111111111111111111111111111111111\n",
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(t.path().join(".git/packed-refs"));
+        assert_eq!(
+            open_repository(&git(), t.path()).unwrap_err().code,
+            ErrorCode::GitFailed
+        );
+    }
+
+    #[test]
+    fn classifies_by_whole_lines_only() {
+        let in_path = "fatal: bad config line 1 in file /x/not a git repository/config";
+        assert_eq!(
+            classify_discovery_error(Path::new("/x"), in_path).code,
+            ErrorCode::GitFailed
+        );
+        let with_warning = "warning: something\nfatal: not a git repository (or any of the parent directories): .git";
+        assert_eq!(
+            classify_discovery_error(Path::new("/x"), with_warning).code,
+            ErrorCode::NotARepository
+        );
+    }
+
+    #[test]
     fn classifies_dubious_ownership() {
         let err = classify_discovery_error(
             &PathBuf::from("/srv/repo"),
@@ -401,6 +517,7 @@ mod tests {
         );
         assert_eq!(err.code, ErrorCode::DubiousOwnership);
         assert!(err.message.contains("safe.directory"));
+        assert!(!err.message.contains("git config --global"));
         assert_eq!(
             classify_discovery_error(Path::new("/x"), "fatal: bad config line 1").code,
             ErrorCode::GitFailed
