@@ -1,9 +1,10 @@
 use std::io;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::runner::{Git, Version};
+use super::runner::{Git, GitOutput, Version};
 use crate::error::{AppError, AppResult, ErrorCode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -70,8 +71,41 @@ pub fn open_repository(git: &Git, path: &Path) -> AppResult<RepositoryInfo> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| root.clone());
-    let head = read_head(git, &root_path)?;
+    let head = read_head(&|args| git.run(&root_path, args))?;
     Ok(RepositoryInfo { root, name, head })
+}
+
+const INFO_TIMEOUT: Duration = Duration::from_secs(15);
+const INFO_MAX_BYTES: usize = 1 << 20;
+
+// HEAD and name of a repository that is open already: no access-question wait any more,
+// so the reads share one deadline.
+pub fn get_repository_info(git: &Git, root: &Path) -> AppResult<RepositoryInfo> {
+    check_folder(root)?;
+    let deadline = Instant::now() + INFO_TIMEOUT;
+    let head = read_head(&|args| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(AppError::new(
+                ErrorCode::GitTimeout,
+                format!("Git did not answer in {} seconds.", INFO_TIMEOUT.as_secs()),
+            ));
+        }
+        git.run_limited(root, args, left, INFO_MAX_BYTES)
+    })?;
+    let root_str = root
+        .to_str()
+        .ok_or_else(|| AppError::new(ErrorCode::GitFailed, "The repository path is not valid UTF-8."))?
+        .to_string();
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| root_str.clone());
+    Ok(RepositoryInfo {
+        root: root_str,
+        name,
+        head,
+    })
 }
 
 fn check_folder(path: &Path) -> AppResult<()> {
@@ -164,14 +198,16 @@ pub fn classify_discovery_error(path: &Path, stderr: &str) -> AppError {
     }
 }
 
-fn read_head(git: &Git, root: &Path) -> AppResult<Head> {
-    let sym = git.run(root, &["symbolic-ref", "-q", "HEAD"])?;
+type RunGit<'a> = dyn Fn(&[&str]) -> AppResult<GitOutput> + 'a;
+
+fn read_head(run: &RunGit) -> AppResult<Head> {
+    let sym = run(&["symbolic-ref", "-q", "HEAD"])?;
     match sym.status {
         0 => {
             let full = sym.stdout_line()?;
             let name = full.strip_prefix("refs/heads/").unwrap_or(&full).to_string();
             // Unborn only when the branch ref does not exist (exit 1). A ref to a missing object is an error (128).
-            let exists = git.run(root, &["show-ref", "--verify", "-q", &full])?;
+            let exists = run(&["show-ref", "--verify", "-q", &full])?;
             match exists.status {
                 1 => return Ok(Head::Branch { name, unborn: true }),
                 0 => {}
@@ -182,18 +218,22 @@ fn read_head(git: &Git, root: &Path) -> AppResult<Head> {
                     );
                 }
             }
-            git.run_ok(root, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])
-                .map_err(|e| {
-                    AppError::new(
-                        ErrorCode::GitFailed,
-                        format!("HEAD points to {name}, but its commit cannot be read."),
-                    )
-                    .with_detail(e.detail.unwrap_or_default())
-                })?;
+            let commit = run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
+            if commit.status != 0 {
+                return Err(AppError::new(
+                    ErrorCode::GitFailed,
+                    format!("HEAD points to {name}, but its commit cannot be read."),
+                )
+                .with_detail(commit.stderr));
+            }
             Ok(Head::Branch { name, unborn: false })
         }
         1 => {
-            let oid = git.run_ok(root, &["rev-parse", "HEAD"])?.stdout_line()?;
+            let out = run(&["rev-parse", "HEAD"])?;
+            if out.status != 0 {
+                return Err(AppError::new(ErrorCode::GitFailed, "Git cannot read HEAD.").with_detail(out.stderr));
+            }
+            let oid = out.stdout_line()?;
             Ok(Head::Detached { oid })
         }
         _ => Err(AppError::new(ErrorCode::GitFailed, "Git cannot read HEAD.").with_detail(sym.stderr)),
@@ -204,52 +244,9 @@ fn read_head(git: &Git, root: &Path) -> AppResult<Head> {
 mod tests {
     use super::*;
     use crate::git::runner::EnvSource;
+    use crate::test_support::{git, repo_with_commit, sh};
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
-    use std::process::Command;
-
-    fn git() -> Git {
-        crate::git::locate::locate(&crate::git::locate::LocateEnv::from_system()).expect("git for tests")
-    }
-
-    // Fixture commands: isolated from the caller's GIT_* variables and with test-local identity.
-    fn sh(dir: &Path, args: &[&str]) -> String {
-        let mut cmd = Command::new("git");
-        for (k, _) in std::env::vars_os() {
-            if k.to_string_lossy().starts_with("GIT_") {
-                cmd.env_remove(k);
-            }
-        }
-        let out = cmd
-            .env("GIT_CEILING_DIRECTORIES", crate::test_support::test_root())
-            .current_dir(dir)
-            .args([
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.com",
-                "-c",
-                "init.defaultBranch=main",
-            ])
-            .args(["-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
-
-    fn repo_with_commit(dir: &Path) {
-        std::fs::create_dir_all(dir).unwrap();
-        sh(dir, &["init", "-q"]);
-        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
-        sh(dir, &["add", "."]);
-        sh(dir, &["commit", "-q", "-m", "first"]);
-    }
 
     fn canon(p: &Path) -> String {
         std::fs::canonicalize(p).unwrap().to_str().unwrap().to_string()
@@ -522,6 +519,36 @@ mod tests {
         assert_eq!(
             classify_discovery_error(Path::new("/x"), "fatal: bad config line 1").code,
             ErrorCode::GitFailed
+        );
+    }
+
+    #[test]
+    fn repository_info_reads_head_again() {
+        let t = crate::test_support::tempdir();
+        repo_with_commit(t.path());
+        let root = std::fs::canonicalize(t.path()).unwrap();
+        let info = get_repository_info(&git(), &root).unwrap();
+        assert_eq!(info.root, canon(t.path()));
+        assert_eq!(info.name, root.file_name().unwrap().to_string_lossy());
+        assert_eq!(
+            info.head,
+            Head::Branch {
+                name: "main".into(),
+                unborn: false
+            }
+        );
+        sh(t.path(), &["checkout", "-q", "--detach"]);
+        let oid = sh(t.path(), &["rev-parse", "HEAD"]);
+        assert_eq!(get_repository_info(&git(), &root).unwrap().head, Head::Detached { oid });
+    }
+
+    #[test]
+    fn repository_info_of_a_removed_folder_is_path_not_found() {
+        let t = crate::test_support::tempdir();
+        let gone = t.path().join("gone");
+        assert_eq!(
+            get_repository_info(&git(), &gone).unwrap_err().code,
+            ErrorCode::PathNotFound
         );
     }
 }

@@ -179,15 +179,15 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass; `npm run tauri build -- --bundles app` and a start of the `.app`.
 
-### [ ] Task 2: Bounded Git runs, refs and repository info (Rust)
+### [x] Task 2: Bounded Git runs, refs and repository info (Rust)
 
 #### Steps:
 
-1. [ ] `process.rs`: `run_limited` with size and read errors as errors; `run_with_deadline` keeps its probe behaviour.
-2. [ ] `runner.rs`: `Git::run_limited`; error codes `git_timeout`, `output_too_large` in `error.rs`.
-3. [ ] `refs.rs`: `get_branches` (parse, peel, skip symrefs, nested-tag fallback); `repo.rs`: `get_repository_info`.
-4. [ ] `commands.rs` + `lib.rs`: register both commands.
-5. [ ] Tests: local / remote / tags with full names; annotated tag peeled; tag of a tag; tag of a tree → `target: null`; `origin/HEAD` left out; branch with `/` and Unicode name; empty repository → no refs; `run_limited` timeout, overflow error (not a cut output), read of output larger than the pipe buffer.
+1. [x] `process.rs`: `run_limited` with size and read errors as errors; `run_with_deadline` keeps its probe behaviour.
+2. [x] `runner.rs`: `Git::run_limited`; error codes `git_timeout`, `output_too_large` in `error.rs`.
+3. [x] `refs.rs`: `get_branches` (parse, peel, skip symrefs, nested-tag fallback); `repo.rs`: `get_repository_info`.
+4. [x] `commands.rs` + `lib.rs`: register both commands.
+5. [x] Tests: local / remote / tags with full names; annotated tag peeled; tag of a tag; tag of a tree → `target: null`; `origin/HEAD` left out; branch with `/` and Unicode name; empty repository → no refs; `run_limited` timeout, overflow error (not a cut output), read of output larger than the pipe buffer.
 
 #### Verification & Tests
 
@@ -287,6 +287,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- Task 2 details (agent): `run_limited` applies `max_bytes` to stdout and to stderr (both are errors on overflow, as the Design says "a stream"); a ref name that is not valid UTF-8 is left out of `get_branches`, because it cannot go to the UI and back without change [inferred]; `read_head` takes a run function, so `open_repository` keeps `run` without a deadline and `get_repository_info` uses `run_limited` with one 15 s deadline for all its reads; `Git::run_ok` had no caller left and was removed; Git fixture helpers moved from `repo.rs` tests to `test_support.rs` (shared by refs and history tests).
 - No `devCsp`. Tauri does not apply the CSP to the Vite dev server page: an inline-script probe in `index.html` ran in `tauri dev` [code-trace+agent-check]. In the packaged `.app` the CSP applies: a probe script from `index.html` (hashed by Tauri at build) ran, and an inline script that it injected at run time was blocked; styles set from script (`style.cssText`), the icon font and IPC worked [code-trace+agent-check: screenshots `tmp/t1-*.png`]. So every CSP check (Task 7) runs on the packaged `.app`, not in dev. Agent.
 - Plan approved by the user for implementation in autopilot, review option B, in a new session (2026-12-07). The three open questions take the recommended answers; the user did not change them. User.
 - Codex third review (chat-001 msg-009), one Major accepted by agent: a single counter with `history_base()` could not reject a late call of the old page with a higher number; replaced by `(epoch, seq)` intents, `history_epoch()` without side effects and an explicit claim. Stale `key={root}` text fixed.

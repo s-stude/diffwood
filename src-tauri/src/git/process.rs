@@ -1,9 +1,10 @@
 use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+#[derive(Debug)]
 pub struct Captured {
     pub status: ExitStatus,
     pub stdout: Vec<u8>,
@@ -17,13 +18,8 @@ const AFTER_EXIT_GRACE: Duration = Duration::from_millis(200);
 // descendant that holds stdout open cannot block the read. Output is read while the child
 // runs (no full-pipe stall) and only the first `cap` bytes of each stream are kept.
 // Returns `Ok(None)` on timeout.
-pub fn run_with_deadline(mut cmd: Command, timeout: Duration, cap: usize) -> io::Result<Option<Captured>> {
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0);
-    let mut child = cmd.spawn()?;
-    let pgid = child.id() as libc::pid_t;
+pub fn run_with_deadline(cmd: Command, timeout: Duration, cap: usize) -> io::Result<Option<Captured>> {
+    let (mut child, pgid) = spawn_in_group(cmd)?;
     let deadline = Instant::now() + timeout;
 
     let (tx, rx) = mpsc::channel::<(u8, Vec<u8>)>();
@@ -58,10 +54,7 @@ pub fn run_with_deadline(mut cmd: Command, timeout: Duration, cap: usize) -> io:
             None => std::thread::sleep(Duration::from_millis(10)),
         }
     };
-    // SAFETY: killpg only sends a signal; ESRCH (group already gone) is fine.
-    unsafe {
-        libc::killpg(pgid, libc::SIGKILL);
-    }
+    kill_group(pgid);
     let Some(status) = status else {
         let _ = child.wait();
         return Ok(None);
@@ -77,6 +70,111 @@ pub fn run_with_deadline(mut cmd: Command, timeout: Duration, cap: usize) -> io:
     }
     let [stdout, stderr] = out;
     Ok(Some(Captured { status, stdout, stderr }))
+}
+
+pub fn spawn_in_group(mut cmd: Command) -> io::Result<(Child, libc::pid_t)> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let child = cmd.spawn()?;
+    let pgid = child.id() as libc::pid_t;
+    Ok((child, pgid))
+}
+
+pub fn kill_group(pgid: libc::pid_t) {
+    // SAFETY: killpg only sends a signal; ESRCH (group already gone) is fine.
+    unsafe {
+        libc::killpg(pgid, libc::SIGKILL);
+    }
+}
+
+#[derive(Debug)]
+pub enum Limited {
+    Spawn(io::Error),
+    Timeout,
+    TooLarge,
+    Io(io::Error),
+}
+
+enum Chunk {
+    Done(u8, Vec<u8>),
+    TooLarge,
+    Failed(io::Error),
+}
+
+// Runs a command whose whole output is the result (structured data, not a probe).
+// Same process-group handling as `run_with_deadline`, but a stream larger than `max_bytes`
+// or a read error is an error: a cut output must never look like a complete one.
+pub fn run_limited(cmd: Command, timeout: Duration, max_bytes: usize) -> Result<Captured, Limited> {
+    let (mut child, pgid) = spawn_in_group(cmd).map_err(Limited::Spawn)?;
+    let deadline = Instant::now() + timeout;
+
+    let (tx, rx) = mpsc::channel::<Chunk>();
+    for (idx, stream) in [
+        (0u8, child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>)),
+        (1u8, child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>)),
+    ] {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            if let Some(mut r) = stream {
+                let mut chunk = [0u8; 8192];
+                loop {
+                    match r.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) if kept.len() + n > max_bytes => {
+                            let _ = tx.send(Chunk::TooLarge);
+                            return;
+                        }
+                        Ok(n) => kept.extend_from_slice(&chunk[..n]),
+                        Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                        Err(e) => {
+                            let _ = tx.send(Chunk::Failed(e));
+                            return;
+                        }
+                    }
+                }
+            }
+            let _ = tx.send(Chunk::Done(idx, kept));
+        });
+    }
+    drop(tx);
+
+    let fail = |child: &mut Child, err: Limited| {
+        kill_group(pgid);
+        let _ = child.wait();
+        Err(err)
+    };
+
+    let mut out = [None, None];
+    let status = loop {
+        match rx.try_recv() {
+            Ok(Chunk::Done(idx, buf)) => out[idx as usize] = Some(buf),
+            Ok(Chunk::TooLarge) => return fail(&mut child, Limited::TooLarge),
+            Ok(Chunk::Failed(e)) => return fail(&mut child, Limited::Io(e)),
+            Err(_) => {}
+        }
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if Instant::now() >= deadline => return fail(&mut child, Limited::Timeout),
+            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+            Err(e) => return fail(&mut child, Limited::Io(e)),
+        }
+    };
+    kill_group(pgid);
+
+    while out.iter().any(Option::is_none) {
+        let wait = deadline.saturating_duration_since(Instant::now()).max(AFTER_EXIT_GRACE);
+        match rx.recv_timeout(wait) {
+            Ok(Chunk::Done(idx, buf)) => out[idx as usize] = Some(buf),
+            Ok(Chunk::TooLarge) => return Err(Limited::TooLarge),
+            Ok(Chunk::Failed(e)) => return Err(Limited::Io(e)),
+            Err(_) => return Err(Limited::Timeout),
+        }
+    }
+    let [stdout, stderr] = out.map(Option::unwrap_or_default);
+    Ok(Captured { status, stdout, stderr })
 }
 
 #[cfg(test)]
@@ -132,5 +230,58 @@ mod tests {
         assert!(c.status.success());
         assert_eq!(c.stdout.len(), 64);
         assert!(c.stdout.starts_with(b"first\n"));
+    }
+
+    #[test]
+    fn limited_returns_full_output_larger_than_the_pipe_buffer() {
+        let c = run_limited(
+            sh("echo first; head -c 400000 /dev/zero | tr '\\0' x; echo; echo err >&2"),
+            Duration::from_secs(5),
+            1 << 20,
+        )
+        .unwrap();
+        assert!(c.status.success());
+        assert_eq!(c.stdout.len(), 6 + 400000 + 1);
+        assert_eq!(c.stderr, b"err\n");
+    }
+
+    #[test]
+    fn limited_overflow_is_an_error_not_a_cut_output() {
+        let start = Instant::now();
+        let r = run_limited(
+            sh("head -c 400000 /dev/zero | tr '\\0' x; sleep 5"),
+            Duration::from_secs(10),
+            100_000,
+        );
+        assert!(matches!(r, Err(Limited::TooLarge)), "{r:?}");
+        assert!(start.elapsed() < Duration::from_secs(2), "took {:?}", start.elapsed());
+    }
+
+    #[test]
+    fn limited_exact_size_is_not_an_overflow() {
+        let c = run_limited(sh("printf abcd"), Duration::from_secs(5), 4).unwrap();
+        assert_eq!(c.stdout, b"abcd");
+    }
+
+    #[test]
+    fn limited_times_out_when_the_child_hangs() {
+        let start = Instant::now();
+        let r = run_limited(sh("echo partial; sleep 5"), Duration::from_millis(300), 1024);
+        assert!(matches!(r, Err(Limited::Timeout)), "{r:?}");
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn limited_a_descendant_holding_stdout_does_not_block() {
+        let start = Instant::now();
+        let c = run_limited(sh("sleep 5 & echo done"), Duration::from_secs(3), 1024).unwrap();
+        assert_eq!(c.stdout, b"done\n");
+        assert!(start.elapsed() < Duration::from_secs(2), "took {:?}", start.elapsed());
+    }
+
+    #[test]
+    fn limited_missing_program_is_a_spawn_error() {
+        let r = run_limited(Command::new("/nonexistent/x"), Duration::from_secs(1), 16);
+        assert!(matches!(r, Err(Limited::Spawn(_))), "{r:?}");
     }
 }

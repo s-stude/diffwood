@@ -6,6 +6,7 @@ use tauri::State;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::Git;
 use crate::git::locate::{LocateEnv, locate};
+use crate::git::refs::{self, Ref};
 use crate::git::repo::{self, RepositoryInfo};
 
 // The located Git. Only a success is cached, so installing Git while the app runs works on the next open.
@@ -38,4 +39,16 @@ pub async fn open_repository(state: State<'_, GitState>, path: String) -> AppRes
         repo::open_repository(&git, &PathBuf::from(path))
     })
     .await
+}
+
+#[tauri::command]
+pub async fn get_repository_info(state: State<'_, GitState>, root: String) -> AppResult<RepositoryInfo> {
+    let state = state.inner().clone();
+    blocking(move || repo::get_repository_info(&state.get()?, &PathBuf::from(root))).await
+}
+
+#[tauri::command]
+pub async fn get_branches(state: State<'_, GitState>, root: String) -> AppResult<Vec<Ref>> {
+    let state = state.inner().clone();
+    blocking(move || refs::get_branches(&state.get()?, &PathBuf::from(root))).await
 }

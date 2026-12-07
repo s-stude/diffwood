@@ -13,6 +13,8 @@ pub enum ErrorCode {
     BareRepository,
     PartialCloneUnsupported,
     GitFailed,
+    GitTimeout,
+    OutputTooLarge,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

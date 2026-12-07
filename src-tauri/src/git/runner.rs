@@ -2,7 +2,9 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
+use super::process::{Limited, run_limited};
 use crate::error::{AppError, AppResult, ErrorCode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -122,16 +124,34 @@ impl Git {
         })
     }
 
-    pub fn run_ok(&self, dir: &Path, args: &[&str]) -> AppResult<GitOutput> {
-        let out = self.run(dir, args)?;
-        if out.status != 0 {
-            return Err(AppError::new(
+    // Like `run`, with a deadline and a size limit for each stream. Overflow, timeout and
+    // read errors are errors, so a cut output never looks complete.
+    pub fn run_limited(&self, dir: &Path, args: &[&str], timeout: Duration, max_bytes: usize) -> AppResult<GitOutput> {
+        let what = args.first().copied().unwrap_or("");
+        match run_limited(self.command(dir, args), timeout, max_bytes) {
+            Ok(c) => Ok(GitOutput {
+                status: c.status.code().unwrap_or(-1),
+                stdout: c.stdout,
+                stderr: String::from_utf8_lossy(&c.stderr).into_owned(),
+            }),
+            Err(Limited::Spawn(e)) => Err(spawn_error(&e, &self.exe)),
+            Err(Limited::Timeout) => Err(AppError::new(
+                ErrorCode::GitTimeout,
+                format!(
+                    "Git did not answer in {} seconds (git {what}).",
+                    timeout.as_secs().max(1)
+                ),
+            )),
+            Err(Limited::TooLarge) => Err(AppError::new(
+                ErrorCode::OutputTooLarge,
+                format!("The output of git {what} is too large to show."),
+            )),
+            Err(Limited::Io(e)) => Err(AppError::new(
                 ErrorCode::GitFailed,
-                format!("git {} failed.", args.first().copied().unwrap_or("")),
+                format!("Cannot read the output of git {what}."),
             )
-            .with_detail(out.stderr));
+            .with_detail(e.to_string())),
         }
-        Ok(out)
     }
 }
 
@@ -175,5 +195,34 @@ mod tests {
         let git = Git::new("/nonexistent/bin/git".into(), Version(2, 50, 0));
         let err = git.run(Path::new("/"), &["--version"]).unwrap_err();
         assert_eq!(err.code, ErrorCode::GitNotFound);
+    }
+
+    fn fake_git(dir: &Path, body: &str) -> Git {
+        use std::os::unix::fs::PermissionsExt;
+        let exe = dir.join("fake-git");
+        std::fs::write(&exe, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Git::new(exe, Version(2, 50, 0))
+    }
+
+    #[test]
+    fn run_limited_maps_timeout_and_overflow_to_error_codes() {
+        let t = crate::test_support::tempdir();
+        let slow = fake_git(t.path(), "sleep 5");
+        let err = slow
+            .run_limited(t.path(), &["log"], Duration::from_millis(200), 1024)
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::GitTimeout);
+        let big = fake_git(t.path(), "head -c 5000 /dev/zero");
+        let err = big
+            .run_limited(t.path(), &["for-each-ref"], Duration::from_secs(5), 1024)
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::OutputTooLarge);
+        let ok = fake_git(t.path(), "echo out; echo warn >&2; exit 1");
+        let out = ok.run_limited(t.path(), &["x"], Duration::from_secs(5), 1024).unwrap();
+        assert_eq!(
+            (out.status, out.stdout.as_slice(), out.stderr.as_str()),
+            (1, &b"out\n"[..], "warn\n")
+        );
     }
 }
