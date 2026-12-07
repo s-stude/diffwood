@@ -215,15 +215,15 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Run the app: choose a repository → shell with its path; choose a controlled non-repository fixture folder (`./tmp/not-a-repo`) → error; choose a subfolder → shell with the root path.
 
-### [ ] Task 5: Settings and reopen the last repository
+### [x] Task 5: Settings and reopen the last repository
 
 #### Steps:
 
-1. [ ] Add the store plugin (`npm run tauri add store`); capability `store:default`.
-2. [ ] `services/recent.ts` + tests: add moves to top, no duplicates, max 10, remove, clear keeps the open repository.
-3. [ ] `services/settings.ts`: one `LazyStore`, runtime type checks, `save()` after each write, error results instead of exceptions.
-4. [ ] Save on each successful open (only the latest request). Startup flow above, with the "last repository missing" Welcome state and the recent list on it.
-5. [ ] Tests with a mocked store: startup success; startup `path_not_found` (entry removed, `lastRepository` null); startup `git_unusable` (entry kept); stored value with a wrong type; load failure; save failure (notice, app still opens the repository); a user open during the startup reopen wins.
+1. [x] Add the store plugin (`npm run tauri add store`); capability `store:default`.
+2. [x] `services/recent.ts` + tests: add moves to top, no duplicates, max 10, remove, clear keeps the open repository.
+3. [x] `services/settings.ts`: one `LazyStore`, runtime type checks, `save()` after each write, error results instead of exceptions.
+4. [x] Save on each successful open (only the latest request). Startup flow above, with the "last repository missing" Welcome state and the recent list on it.
+5. [x] Tests with a mocked store: startup success; startup `path_not_found` (entry removed, `lastRepository` null); startup `git_unusable` (entry kept); stored value with a wrong type; load failure; save failure (notice, app still opens the repository); a user open during the startup reopen wins.
 
 #### Verification & Tests
 
@@ -274,6 +274,10 @@ One task = one commit; each commit keeps the app working and the checks green.
 - Capability `dialog:allow-open` only; `tauri add dialog` added `dialog:default` (message + save too), replaced for least privilege. Agent.
 - Until Task 6, the repository selector button opens the folder dialog directly. Agent.
 - The History tab shows the repository name and HEAD (branch, "no commits yet", or detached oid) as a placeholder until M2. Agent.
+- Task 5 real-app check (agent): wrote `settings.json` in `~/Library/Application Support/dev.gitview.app`, started `tauri dev`: the last repository reopened; with a missing last path the Welcome screen showed "Cannot open … moved or deleted", the recent list kept the other entry, and the saved file had `lastRepository: null`. The test file was removed afterwards. [code+check]
+- Settings are not saved before they are loaded at startup; a user open during the load is merged into the loaded list. Found while writing Task 5 (a save before the load would replace the stored list). Agent.
+- `startup()` runs once per store (React StrictMode runs effects twice in dev). Agent.
+- The Welcome screen shows the recent list whenever it is not empty (the mock shows it in the "missing" state only). Agent.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.
@@ -284,6 +288,7 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - Process timeout and cancellation for Git commands other than the version check: M1 commands are short. Needed in M2 for `git log` on large repositories.
 - Clean Mac without Command Line Tools, signed build: M6.
+- Error messages from Rust show the full path (`/Users/…`); the mock shows `~/…`. Small text change, later.
 
 ## Open questions
 

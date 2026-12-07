@@ -1,19 +1,29 @@
 import { useEffect } from "react";
 import { homeDir } from "@tauri-apps/api/path";
+import Notice from "../components/Notice";
+import TitleBar from "../components/TitleBar";
+import { displayPath } from "../services/paths";
 import WelcomeView from "../views/welcome/WelcomeView";
 import AppShell from "./AppShell";
 import { appStore, useApp } from "./store";
 
 export default function App() {
+  const starting = useApp((s) => s.starting);
   const repository = useApp((s) => s.repository);
   const welcomeError = useApp((s) => s.welcomeError);
   const busy = useApp((s) => s.busy);
+  const recent = useApp((s) => s.recent);
+  const home = useApp((s) => s.home);
+  const notice = useApp((s) => s.notice);
   const chooseAndOpen = useApp((s) => s.chooseAndOpen);
+  const openPath = useApp((s) => s.openPath);
+  const dismissNotice = useApp((s) => s.dismissNotice);
 
   useEffect(() => {
     homeDir()
-      .then((home) => appStore.getState().setHome(home))
+      .then((h) => appStore.getState().setHome(h))
       .catch(() => appStore.getState().setHome(null));
+    void appStore.getState().startup();
   }, []);
 
   useEffect(() => {
@@ -27,8 +37,24 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  if (repository) return <AppShell repository={repository} />;
+  let screen;
+  if (repository) screen = <AppShell repository={repository} />;
+  else if (starting) screen = <TitleBar title="GitView" />;
+  else
+    screen = (
+      <WelcomeView
+        error={welcomeError?.message}
+        busy={busy}
+        recent={recent.map((root) => ({ root, label: displayPath(root, home) }))}
+        onChoose={() => void chooseAndOpen()}
+        onOpenRecent={(root) => void openPath(root)}
+      />
+    );
+
   return (
-    <WelcomeView error={welcomeError?.message} busy={busy} onChoose={() => void chooseAndOpen()} />
+    <>
+      {screen}
+      {notice ? <Notice text={notice} onDismiss={dismissNotice} /> : null}
+    </>
   );
 }
