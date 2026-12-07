@@ -18,6 +18,7 @@ pub enum ErrorCode {
     RefNotFound,
     HistorySessionExpired,
     HistoryBusy,
+    HistoryChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

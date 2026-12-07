@@ -1,6 +1,6 @@
 # Plan: M3 — Commit graph and refs
 
-Status: draft — approved by Codex (chat-003 msg-006), waits for the user. Updated: 2026-12-07.
+Status: in progress — approved by Codex (chat-003 msg-006) and the user (2026-12-07). Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`layout()`, `graphSvg()`, `refBadge()`, `historyMainHtml()`), presets "History" and "History: other branch". Layout contract: [ADR-003](../adr/003-graph-layout-in-frontend.md). Branch: `m3-graph` (made from `m2-history`; M1 and M2 are not merged into `master` yet).
 
@@ -150,13 +150,13 @@ Done and `shallow` → "End of available history (shallow clone)"; else "Start o
 
 One task = one commit; each commit keeps the app working and the checks green. Review batches (option B): Tasks 1–3, then Tasks 4–6.
 
-### [ ] Task 1: Shallow boundary in the payload (Rust)
+### [x] Task 1: Shallow boundary in the payload (Rust)
 
 #### Steps:
 
-1. [ ] `history.rs`: resolve with `--git-path shallow`; parse path + OID; read the shallow file and its identity (limits, missing file, bad line); pass both to the reader; `Commit.boundary`; identity check at each parentless commit → terminal `history_changed` (Design).
-2. [ ] `error.rs` + `types.ts`: error code `history_changed`; `types.ts`: `boundary?: true`.
-3. [ ] Tests (fixtures in `tmp/rust-tests`): a `--depth 2` clone of a history with a merge → the two boundary commits have `boundary: true` and no parents, the others none; a full repository → no `boundary` field in the JSON; a linked worktree of a shallow clone (absolute path) → same marks; a deepened clone (`fetch --deepen=1`) in a new session → new marks; **gated**: a test hook between opening the shallow file and reading it replaces the file (rename) → the snapshot is the file that was read, so a later check sees the change and gives `history_changed`; a test hook between the snapshot read and the spawn deepens the clone → the page that reaches the first parentless commit gets `history_changed`, never a page with a missing or wrong mark, and a new session then marks the new boundary; a missing shallow file that appears during the session → `history_changed`; a shallow file with a bad line → `git_failed`; a missing ref still gives `ref_not_found`; every existing history test stays green.
+1. [x] `history.rs`: resolve with `--git-path shallow`; parse path + OID; read the shallow file and its identity (limits, missing file, bad line); pass both to the reader; `Commit.boundary`; identity check at each parentless commit → terminal `history_changed` (Design).
+2. [x] `error.rs` + `types.ts`: error code `history_changed`; `types.ts`: `boundary?: true`.
+3. [x] Tests (fixtures in `tmp/rust-tests`): a `--depth 2` clone of a history with a merge → the two boundary commits have `boundary: true` and no parents, the others none; a full repository → no `boundary` field in the JSON; a linked worktree of a shallow clone (absolute path) → same marks; a deepened clone (`fetch --deepen=1`) in a new session → new marks; **gated**: a test hook between opening the shallow file and reading it replaces the file (rename) → the snapshot is the file that was read, so a later check sees the change and gives `history_changed`; a test hook between the snapshot read and the spawn deepens the clone → the page that reaches the first parentless commit gets `history_changed`, never a page with a missing or wrong mark, and a new session then marks the new boundary; a missing shallow file that appears during the session → `history_changed`; a shallow file with a bad line → `git_failed`; a missing ref still gives `ref_not_found`; every existing history test stays green.
 
 #### Verification & Tests
 
@@ -233,6 +233,9 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- Plan approved by the user, with the recommended answers to both Open questions (fit mode with at most 16 lanes, fewer in a narrow window, plus "Show all lanes"; lane colors by lane index). User, 2026-12-07.
+- Task 1: the reader checks the shallow-file identity with a path `stat` at each parentless commit; an I/O error other than `NotFound` there is `git_failed`, not `history_changed`. The handle metadata before and after the read differ → `history_changed` at the start. Tests that need a bad or huge shallow file use a fake resolve, because real Git refuses a bad shallow file itself (`rev-parse` exit 128) [code-trace+agent-check]. Agent.
+- Task 1 check: `pgrep -fl "log -z --topo-order"` also matches other Claude sessions' command lines; the leftover check uses `ps -axo pid,comm,args | awk '$2 ~ /(^|\/)git$/' | grep "log -z"` (exit 1 = none). Agent.
 - Branch `m3-graph` from `m2-history`; merging M1 and M2 into `master` waits for the user. Agent.
 - Codex second round (chat-003 msg-006): approve, with the snapshot rule (metadata from the handle that is read) and two text corrections, applied by agent.
 - Codex plan review (chat-003 msg-004), all six findings accepted by agent: (Major) lanes past the cut were not reachable → "Show all lanes" mode with horizontal scroll, a 240 px Message minimum and a width-based `cap`; (Major) a deepen between our read and Git's read gave no mark at all, not only a missing root mark → identity check of the shallow file at each parentless commit, terminal `history_changed`; (Major) Uint16 lane numbers wrap at 65 536 → Uint32; (Major) a `heapUsed` gate misses typed-array memory → gate = allocated `bytes()` + the `GraphRows` JS heap delta (a negative delta counts as 0), `arrayBuffers` reported apart; (Minor) memo by row and session missed width changes → width in the memo; (Minor) the validator could not see a dropped edge → exact out-edge rule and negative tests. Findings 1, 3 and 4 checked by hand [code-trace+agent-check]; finding 2 traced [inferred].
@@ -250,6 +253,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Row selection, drawer, keyboard: M4.
 
 ## Open questions
+
+Both decided by the user (2026-12-07): the recommended answers.
 
 1. Graph column in the default (fit) mode — recommended: at most 16 lanes (238 px), fewer in a narrow window so Message keeps 240 px, with "Show all lanes" for the rest, because in the merge-heavy histories measured 74–83 % of nodes are in lanes < 16 and the toggle shows the others [code-trace+agent-check: prototype numbers]. Alternative: all lanes with horizontal scroll by default.
 2. Lane colors by lane index (mock) — recommended: keep, because it is stable within a session and needs no state [inferred]; color per branch name needs ref data the walk does not have.

@@ -21,6 +21,7 @@ export const APP_ERROR_CODES = [
   "ref_not_found",
   "history_session_expired",
   "history_busy",
+  "history_changed",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
@@ -37,6 +38,7 @@ export type Commit = {
   author: string;
   time: number;
   subject: string;
+  boundary?: true;
 };
 
 export type CommitPage = { commits: Commit[]; done: boolean };

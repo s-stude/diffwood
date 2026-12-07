@@ -2,9 +2,13 @@
 // Calls carry an intent `(epoch, seq)`; only a call newer than every call seen so far changes
 // the slot, so a late call of an old page or an old action cannot cancel newer work.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
+use std::ffi::OsStr;
+use std::fs::{File, Metadata};
 use std::io::{self, BufRead, BufReader, Read};
-use std::path::Path;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -29,6 +33,8 @@ pub struct Commit {
     pub author: String,
     pub time: i64,
     pub subject: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub boundary: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -75,6 +81,8 @@ const STDERR_LATE: Duration = Duration::from_millis(200);
 const SUPERVISOR_TICK: Duration = Duration::from_millis(20);
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(1);
 const LOG_FORMAT: &str = "--format=tformat:%H%x00%P%x00%aN%x00%at%x00%s";
+const RESOLVE_BYTES: usize = 8192;
+const SHALLOW_BYTES: u64 = 16 << 20;
 
 pub fn expired() -> AppError {
     AppError::new(
@@ -91,6 +99,13 @@ fn too_large() -> AppError {
     AppError::new(
         ErrorCode::OutputTooLarge,
         "A commit in this history is too large to show.",
+    )
+}
+
+fn changed() -> AppError {
+    AppError::new(
+        ErrorCode::HistoryChanged,
+        "The repository changed while its history was read. Retry.",
     )
 }
 
@@ -231,10 +246,111 @@ impl Slot {
     }
 }
 
+// The identity of the shallow file. Git replaces the file with a rename (or removes it), so a
+// different device, inode, size or mtime means another file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FileId {
+    Missing,
+    Present {
+        dev: u64,
+        ino: u64,
+        size: u64,
+        mtime_ns: i128,
+    },
+}
+
+impl FileId {
+    fn of(m: &Metadata) -> Self {
+        FileId::Present {
+            dev: m.dev(),
+            ino: m.ino(),
+            size: m.size(),
+            mtime_ns: i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec()),
+        }
+    }
+}
+
+// The shallow file as this session read it. A commit is a boundary when it is listed here and
+// Git printed no parents for it; the file must still be the same one at that moment.
+struct Shallow {
+    path: PathBuf,
+    id: FileId,
+    oids: HashSet<String>,
+}
+
+impl Shallow {
+    fn current(&self) -> AppResult<FileId> {
+        match std::fs::metadata(&self.path) {
+            Ok(m) => Ok(FileId::of(&m)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(FileId::Missing),
+            Err(e) => Err(shallow_error(&e)),
+        }
+    }
+
+    fn boundary(&self, oid: &str) -> AppResult<bool> {
+        if self.current()? != self.id {
+            return Err(changed());
+        }
+        Ok(self.oids.contains(oid))
+    }
+}
+
+fn shallow_error(e: &io::Error) -> AppError {
+    AppError::new(ErrorCode::GitFailed, "Cannot read the shallow file of the repository.").with_detail(e.to_string())
+}
+
+fn read_shallow(path: PathBuf, #[cfg(test)] opened: impl FnOnce()) -> AppResult<Shallow> {
+    let mut file = match File::open(&path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Ok(Shallow {
+                path,
+                id: FileId::Missing,
+                oids: HashSet::new(),
+            });
+        }
+        Err(e) => return Err(shallow_error(&e)),
+    };
+    #[cfg(test)]
+    opened();
+    let before = FileId::of(&file.metadata().map_err(|e| shallow_error(&e))?);
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take(SHALLOW_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| shallow_error(&e))?;
+    if bytes.len() as u64 > SHALLOW_BYTES {
+        return Err(AppError::new(
+            ErrorCode::OutputTooLarge,
+            "The shallow file of the repository is too large.",
+        ));
+    }
+    let after = FileId::of(&file.metadata().map_err(|e| shallow_error(&e))?);
+    if before != after {
+        return Err(changed());
+    }
+    let mut oids = HashSet::new();
+    for line in bytes.split(|b| *b == b'\n') {
+        if line.is_empty() {
+            continue;
+        }
+        if !is_oid(line) {
+            return Err(AppError::new(
+                ErrorCode::GitFailed,
+                "The shallow file of the repository has an unknown format.",
+            ));
+        }
+        oids.insert(String::from_utf8_lossy(line).into_owned());
+    }
+    Ok(Shallow { path, id: before, oids })
+}
+
 #[cfg(test)]
 #[derive(Default)]
 pub struct Hooks {
     pub before_resolve: Option<Box<dyn Fn(SessionId) + Send + Sync>>,
+    pub shallow_opened: Option<Box<dyn Fn(SessionId) + Send + Sync>>,
+    pub before_spawn: Option<Box<dyn Fn(SessionId) + Send + Sync>>,
     pub before_publish: Option<Box<dyn Fn(SessionId) + Send + Sync>>,
 }
 
@@ -323,7 +439,20 @@ impl History {
         if let Some(hook) = &self.hooks.before_resolve {
             hook(id);
         }
-        let oid = self.resolve(git, session, root, rev)?;
+        let (shallow_path, oid) = self.resolve(git, session, root, rev)?;
+        let shallow = read_shallow(
+            root.join(shallow_path),
+            #[cfg(test)]
+            || {
+                if let Some(hook) = &self.hooks.shallow_opened {
+                    hook(id);
+                }
+            },
+        )?;
+        #[cfg(test)]
+        if let Some(hook) = &self.hooks.before_spawn {
+            hook(id);
+        }
 
         {
             let mut g = session.lock();
@@ -347,7 +476,7 @@ impl History {
             g.child_pid = Some(pid);
             g.spawned = true;
             drop(g);
-            start_threads(session.clone(), child, self.limits);
+            start_threads(session.clone(), child, shallow, self.limits);
         }
 
         #[cfg(test)]
@@ -367,10 +496,22 @@ impl History {
         Ok(HistorySession { session: id, oid })
     }
 
-    fn resolve(&self, git: &Git, session: &Session, root: &Path, rev: &str) -> AppResult<String> {
+    // Returns the shallow-file path (relative to `root` or absolute) and the commit OID.
+    fn resolve(&self, git: &Git, session: &Session, root: &Path, rev: &str) -> AppResult<(PathBuf, String)> {
         let spec = format!("{rev}^{{commit}}");
         let timeout = self.limits.resolve_timeout;
-        let cmd = git.command(root, &["rev-parse", "-q", "--verify", "--end-of-options", &spec]);
+        let cmd = git.command(
+            root,
+            &[
+                "rev-parse",
+                "--git-path",
+                "shallow",
+                "-q",
+                "--verify",
+                "--end-of-options",
+                &spec,
+            ],
+        );
         // Spawned under the state lock: a cancel before this point spawns nothing, and a cancel
         // after it finds the group in `pid` and kills it at once.
         let (child, pgid) = {
@@ -383,7 +524,7 @@ impl History {
             g.resolving = true;
             (child, pgid)
         };
-        let collected = collect_limited(child, pgid, timeout, 4096, Some(&session.cancel_flag));
+        let collected = collect_limited(child, pgid, timeout, RESOLVE_BYTES, Some(&session.cancel_flag));
         {
             let mut g = session.lock();
             g.pid = None;
@@ -397,11 +538,18 @@ impl History {
         };
         match out.status {
             0 => {
-                let oid = out.stdout_line()?;
-                if !is_oid(oid.as_bytes()) {
+                let text = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
+                let lines: Vec<&[u8]> = text.split(|b| *b == b'\n').collect();
+                let (Some(path), Some(oid)) = (lines.first(), lines.last()) else {
+                    return Err(bad_record());
+                };
+                if lines.len() != 2 || path.is_empty() || !is_oid(oid) {
                     return Err(bad_record());
                 }
-                Ok(oid)
+                Ok((
+                    PathBuf::from(OsStr::from_bytes(path)),
+                    String::from_utf8_lossy(oid).into_owned(),
+                ))
             }
             1 => Err(AppError::new(
                 ErrorCode::RefNotFound,
@@ -527,22 +675,30 @@ fn is_oid(s: &[u8]) -> bool {
     (s.len() == 40 || s.len() == 64) && s.iter().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
 }
 
-fn start_threads(session: Arc<Session>, mut child: Child, limits: Limits) {
+fn start_threads(session: Arc<Session>, mut child: Child, shallow: Shallow, limits: Limits) {
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let s = session.clone();
-    std::thread::spawn(move || read_stdout(&s, stdout, limits));
+    std::thread::spawn(move || read_stdout(&s, stdout, &shallow, limits));
     let s = session.clone();
     std::thread::spawn(move || read_stderr(&s, stderr));
     std::thread::spawn(move || supervise(&session, child, limits));
 }
 
-fn read_stdout(session: &Session, stdout: Option<ChildStdout>, limits: Limits) {
+fn read_stdout(session: &Session, stdout: Option<ChildStdout>, shallow: &Shallow, limits: Limits) {
     let mut reader = stdout.map(|s| BufReader::with_capacity(64 << 10, s));
     loop {
         let next = match reader.as_mut() {
             Some(r) => read_record(r, limits.record_bytes),
             None => Ok(Next::End),
+        };
+        // Checked before the record is queued, outside the state lock (one stat per root).
+        let next = match next {
+            Ok(Next::Record(mut c, size)) if c.parents.is_empty() => shallow.boundary(&c.oid).map(|b| {
+                c.boundary = b;
+                Next::Record(c, size)
+            }),
+            other => other,
         };
         let mut g = session.lock();
         match next {
@@ -750,6 +906,7 @@ fn parse_fields(f: &[Vec<u8>]) -> AppResult<Commit> {
         author: String::from_utf8_lossy(author).into_owned(),
         time,
         subject: String::from_utf8_lossy(subject).into_owned(),
+        boundary: false,
     })
 }
 

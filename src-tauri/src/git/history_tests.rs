@@ -1,7 +1,7 @@
 use super::*;
 use crate::git::runner::Version;
 use crate::test_support::{git, sh, tempdir};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -80,7 +80,7 @@ fn fake_git(_dir: &Path, rev_parse: &str, log: &str) -> Git {
 }
 
 fn fake_log(dir: &Path, log: &str) -> Git {
-    fake_git(dir, &format!("echo {A}"), log)
+    fake_git(dir, &format!("echo no-shallow; echo {A}"), log)
 }
 
 // Returns the path as the fake script sees it: the file lies in the `-C` folder (`$dir`),
@@ -458,7 +458,7 @@ fn large_valid_records_return_short_pages_at_the_byte_budget() {
 #[test]
 fn a_newer_start_cancels_a_pending_resolve_and_kills_rev_parse() {
     let t = tempdir();
-    let slow_resolve = fake_git(t.path(), &format!("sleep 5; echo {A}"), "true");
+    let slow_resolve = fake_git(t.path(), &format!("sleep 5; echo no-shallow; echo {A}"), "true");
     let quick = fake_log(t.path(), "true");
     let h = Arc::new(History::default());
     let h2 = h.clone();
@@ -483,6 +483,7 @@ fn gated_resolve_older_start_finishing_last_does_not_win() {
     let h = Arc::new(History::default().with_hooks(Hooks {
         before_resolve: gate_hook(&g),
         before_publish: None,
+        ..Hooks::default()
     }));
     let h2 = h.clone();
     let r = root(t.path());
@@ -506,6 +507,7 @@ fn gated_resolve_close_then_newer_start_leaves_only_the_newest() {
     let h = Arc::new(History::default().with_hooks(Hooks {
         before_resolve: gate_hook(&g),
         before_publish: None,
+        ..Hooks::default()
     }));
     let h2 = h.clone();
     let r = root(t.path());
@@ -529,6 +531,7 @@ fn a_newer_intent_between_spawn_and_publish_kills_the_unpublished_log() {
     let h = Arc::new(History::default().with_hooks(Hooks {
         before_resolve: None,
         before_publish: gate_hook(&g),
+        ..Hooks::default()
     }));
     let h2 = h.clone();
     let f2 = fake.clone();
@@ -553,11 +556,13 @@ fn shutdown_cancels_a_held_resolve_and_an_unpublished_log() {
             Hooks {
                 before_resolve: None,
                 before_publish: gate_hook(&g),
+                ..Hooks::default()
             }
         } else {
             Hooks {
                 before_resolve: gate_hook(&g),
                 before_publish: None,
+                ..Hooks::default()
             }
         };
         let h = Arc::new(History::default().with_hooks(hooks));
@@ -818,7 +823,7 @@ fn shutdown_kills_and_reaps_a_running_resolve_before_it_returns() {
     let pid_file = t.path().join("resolve.pid");
     let fake = fake_git(
         t.path(),
-        &format!("echo $$ > \"$dir/resolve.pid\"; sleep 30; echo {A}"),
+        &format!("echo $$ > \"$dir/resolve.pid\"; sleep 30; echo no-shallow; echo {A}"),
         "true",
     );
     let h = Arc::new(History::default());
@@ -845,7 +850,7 @@ fn shutdown_reaps_the_resolve_of_a_replaced_session() {
     let pid_file = t.path().join("old.pid");
     let slow = fake_git(
         t.path(),
-        &format!("echo $$ > \"$dir/old.pid\"; sleep 30; echo {A}"),
+        &format!("echo $$ > \"$dir/old.pid\"; sleep 30; echo no-shallow; echo {A}"),
         "true",
     );
     let quick = fake_log(t.path(), "sleep 30");
@@ -853,6 +858,7 @@ fn shutdown_reaps_the_resolve_of_a_replaced_session() {
     let h = Arc::new(History::default().with_hooks(Hooks {
         before_resolve: gate_hook(&g),
         before_publish: None,
+        ..Hooks::default()
     }));
     let h2 = h.clone();
     let r = t.path().to_path_buf();
@@ -878,11 +884,16 @@ fn shutdown_reaps_the_resolve_of_a_replaced_session() {
 fn a_start_cancelled_before_its_resolve_spawns_no_process() {
     let t = tempdir();
     let pid_file = t.path().join("never.pid");
-    let fake = fake_git(t.path(), &format!("echo $$ > \"$dir/never.pid\"; echo {A}"), "true");
+    let fake = fake_git(
+        t.path(),
+        &format!("echo $$ > \"$dir/never.pid\"; echo no-shallow; echo {A}"),
+        "true",
+    );
     let g = gates(&[sid(1, 1)]);
     let h = Arc::new(History::default().with_hooks(Hooks {
         before_resolve: gate_hook(&g),
         before_publish: None,
+        ..Hooks::default()
     }));
     let h2 = h.clone();
     let r = t.path().to_path_buf();
@@ -986,4 +997,260 @@ fn the_record_limit_counts_the_nul_bytes() {
     assert_eq!(size, 1000);
     let mut r = Cursor::new(record(A, "", &vec![b's'; 1000 - head]));
     assert_eq!(read_record(&mut r, 1000).unwrap_err().code, ErrorCode::OutputTooLarge);
+}
+
+// Shallow boundaries (M3 Task 1).
+
+// main: c1 - c2 - c3 - c4 - m, side: c2 - s1 - m. A depth-2 clone of `m` stops at c4 and s1.
+fn shallow_fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let t = tempdir();
+    let src = t.path().join("src");
+    std::fs::create_dir(&src).unwrap();
+    sh(&src, &["init", "-q"]);
+    for m in ["c1", "c2"] {
+        sh(&src, &["commit", "-q", "--allow-empty", "-m", m]);
+    }
+    sh(&src, &["switch", "-q", "-c", "side"]);
+    sh(&src, &["commit", "-q", "--allow-empty", "-m", "s1"]);
+    sh(&src, &["switch", "-q", "main"]);
+    for m in ["c3", "c4"] {
+        sh(&src, &["commit", "-q", "--allow-empty", "-m", m]);
+    }
+    sh(&src, &["merge", "-q", "--no-ff", "-m", "m", "side"]);
+    let url = format!("file://{}", root(&src).display());
+    sh(t.path(), &["clone", "-q", "--depth", "2", &url, "shallow"]);
+    let shallow = root(&t.path().join("shallow"));
+    (t, root(&src), shallow)
+}
+
+fn subject_oid(dir: &Path, subject: &str) -> String {
+    sh(
+        dir,
+        &["log", "--format=%H", "-1", &format!("--grep=^{subject}$"), "--all"],
+    )
+}
+
+fn shallow_list(git_dir: &Path) -> HashSet<String> {
+    std::fs::read_to_string(git_dir.join("shallow"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+fn pages(h: &History, id: SessionId, limit: usize) -> (Vec<Commit>, Option<AppError>) {
+    let mut out = Vec::new();
+    loop {
+        match h.page(id, out.len(), limit) {
+            Ok(p) => {
+                out.extend(p.commits);
+                if p.done {
+                    return (out, None);
+                }
+            }
+            Err(e) => return (out, Some(e)),
+        }
+    }
+}
+
+fn marked(commits: &[Commit]) -> HashSet<String> {
+    commits.iter().filter(|c| c.boundary).map(|c| c.oid.clone()).collect()
+}
+
+// Every parentless commit of a shallow walk is marked exactly when the shallow file lists it.
+fn assert_marks_match(commits: &[Commit], listed: &HashSet<String>) {
+    for c in commits {
+        assert_eq!(
+            c.boundary,
+            c.parents.is_empty() && listed.contains(&c.oid),
+            "{}",
+            c.subject
+        );
+        if c.boundary {
+            assert!(c.parents.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_shallow_clone_marks_its_two_boundary_commits() {
+    let (_t, _src, dir) = shallow_fixture();
+    let h = History::default();
+    let s = h.start(&git(), sid(1, 1), &dir, "HEAD").unwrap();
+    let (commits, err) = pages(&h, s.session, 2);
+    assert!(err.is_none(), "{err:?}");
+    let expected: HashSet<String> = [subject_oid(&dir, "c4"), subject_oid(&dir, "s1")].into();
+    assert_eq!(marked(&commits), expected);
+    assert_eq!(shallow_list(&dir.join(".git")), expected);
+    assert_marks_match(&commits, &expected);
+    for c in &commits {
+        let json = serde_json::to_string(c).unwrap();
+        assert_eq!(json.contains("\"boundary\":true"), c.boundary, "{json}");
+        assert!(!json.contains("\"boundary\":false"));
+    }
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn a_full_repository_has_no_boundary_field() {
+    let d = linear_repo(3);
+    let h = History::default();
+    let s = h.start(&git(), sid(1, 1), &root(d.path()), "HEAD").unwrap();
+    let (commits, err) = pages(&h, s.session, 10);
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(commits.len(), 3);
+    for c in &commits {
+        assert!(!c.boundary);
+        assert!(!serde_json::to_string(c).unwrap().contains("boundary"));
+    }
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn a_linked_worktree_of_a_shallow_clone_has_the_same_marks() {
+    let (t, _src, dir) = shallow_fixture();
+    sh(&dir, &["worktree", "add", "-q", "-b", "wtb", "../wt"]);
+    let wt = root(&t.path().join("wt"));
+    let path = sh(&wt, &["rev-parse", "--git-path", "shallow"]);
+    assert!(Path::new(&path).is_absolute(), "{path}");
+    let h = History::default();
+    let s = h.start(&git(), sid(1, 1), &wt, "HEAD").unwrap();
+    let (commits, err) = pages(&h, s.session, 3);
+    assert!(err.is_none(), "{err:?}");
+    let expected: HashSet<String> = [subject_oid(&dir, "c4"), subject_oid(&dir, "s1")].into();
+    assert_eq!(marked(&commits), expected);
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn a_deepened_clone_in_a_new_session_marks_the_new_boundary() {
+    let (_t, _src, dir) = shallow_fixture();
+    let h = History::default();
+    let s = h.start(&git(), sid(1, 1), &dir, "HEAD").unwrap();
+    let (old, _) = pages(&h, s.session, 100);
+    sh(&dir, &["fetch", "-q", "--deepen=1", "origin"]);
+    let listed = shallow_list(&dir.join(".git"));
+    let s = h.start(&git(), sid(1, 2), &dir, "HEAD").unwrap();
+    let (commits, err) = pages(&h, s.session, 100);
+    assert!(err.is_none(), "{err:?}");
+    assert!(commits.len() > old.len());
+    assert!(!marked(&commits).is_empty());
+    assert_ne!(marked(&commits), marked(&old));
+    assert_eq!(marked(&commits), listed);
+    assert_marks_match(&commits, &listed);
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn gated_a_shallow_file_replaced_after_open_is_the_file_that_was_read() {
+    let (_t, _src, dir) = shallow_fixture();
+    let g = gates(&[sid(1, 1)]);
+    let h = Arc::new(History::default().with_hooks(Hooks {
+        shallow_opened: gate_hook(&g),
+        ..Hooks::default()
+    }));
+    let (h2, d2) = (h.clone(), dir.clone());
+    let a = thread::spawn(move || h2.start(&git(), sid(1, 1), &d2, "HEAD"));
+    g[&sid(1, 1)].wait_entered();
+    let file = dir.join(".git/shallow");
+    let same = std::fs::read(&file).unwrap();
+    std::fs::write(dir.join(".git/shallow.new"), &same).unwrap();
+    std::fs::rename(dir.join(".git/shallow.new"), &file).unwrap();
+    g[&sid(1, 1)].open();
+    let s = a.join().unwrap().unwrap();
+    let (commits, err) = pages(&h, s.session, 100);
+    assert_eq!(err.map(|e| e.code), Some(ErrorCode::HistoryChanged));
+    assert!(commits.iter().all(|c| !c.parents.is_empty()));
+    assert_eq!(
+        h.page(s.session, commits.len(), 100).unwrap_err().code,
+        ErrorCode::HistoryChanged
+    );
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn gated_a_deepen_before_the_spawn_ends_the_session_then_a_new_one_marks_the_new_boundary() {
+    let (_t, _src, dir) = shallow_fixture();
+    let g = gates(&[sid(1, 1)]);
+    let h = Arc::new(History::default().with_hooks(Hooks {
+        before_spawn: gate_hook(&g),
+        ..Hooks::default()
+    }));
+    let (h2, d2) = (h.clone(), dir.clone());
+    let a = thread::spawn(move || h2.start(&git(), sid(1, 1), &d2, "HEAD"));
+    g[&sid(1, 1)].wait_entered();
+    sh(&dir, &["fetch", "-q", "--deepen=1", "origin"]);
+    g[&sid(1, 1)].open();
+    let s = a.join().unwrap().unwrap();
+    for limit in [1, 100] {
+        let id = if limit == 1 { s.session } else { sid(1, 2) };
+        if limit == 100 {
+            h.start(&git(), id, &dir, "HEAD").unwrap();
+        }
+        let (commits, err) = pages(&h, id, limit);
+        let listed = shallow_list(&dir.join(".git"));
+        assert_marks_match(&commits, &listed);
+        if limit == 1 {
+            assert_eq!(err.map(|e| e.code), Some(ErrorCode::HistoryChanged));
+            assert!(commits.iter().all(|c| !c.parents.is_empty() && !c.boundary));
+        } else {
+            assert!(err.is_none(), "{err:?}");
+            assert_eq!(marked(&commits), listed);
+        }
+    }
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn gated_a_shallow_file_that_appears_during_the_session_ends_it() {
+    let d = linear_repo(3);
+    let dir = root(d.path());
+    let mid = sh(&dir, &["rev-parse", "HEAD~1"]);
+    let g = gates(&[sid(1, 1)]);
+    let h = Arc::new(History::default().with_hooks(Hooks {
+        before_spawn: gate_hook(&g),
+        ..Hooks::default()
+    }));
+    let (h2, d2) = (h.clone(), dir.clone());
+    let a = thread::spawn(move || h2.start(&git(), sid(1, 1), &d2, "HEAD"));
+    g[&sid(1, 1)].wait_entered();
+    std::fs::write(dir.join(".git/shallow"), format!("{mid}\n")).unwrap();
+    g[&sid(1, 1)].open();
+    let s = a.join().unwrap().unwrap();
+    let (commits, err) = pages(&h, s.session, 100);
+    assert_eq!(err.map(|e| e.code), Some(ErrorCode::HistoryChanged));
+    assert!(commits.iter().all(|c| !c.boundary));
+    assert_all_reaped(&h);
+}
+
+// Real Git refuses a bad shallow file itself, so a fake resolve points at the test file.
+#[test]
+fn a_bad_or_huge_shallow_file_fails_the_start() {
+    let t = tempdir();
+    let fake = fake_git(t.path(), &format!("echo \"$dir/shallow-test\"; echo {A}"), "true");
+    let h = History::default();
+    std::fs::write(t.path().join("shallow-test"), "not-an-oid\n").unwrap();
+    let err = h.start(&fake, sid(1, 1), t.path(), "HEAD").unwrap_err();
+    assert_eq!(err.code, ErrorCode::GitFailed);
+    assert!(err.message.contains("shallow"), "{}", err.message);
+
+    let line = format!("{A}\n");
+    let big = line.repeat((SHALLOW_BYTES as usize) / line.len() + 1);
+    std::fs::write(t.path().join("shallow-test"), big).unwrap();
+    let err = h.start(&fake, sid(1, 2), t.path(), "HEAD").unwrap_err();
+    assert_eq!(err.code, ErrorCode::OutputTooLarge);
+
+    std::fs::write(t.path().join("shallow-test"), format!("{A}\n{B}\n")).unwrap();
+    assert!(h.start(&fake, sid(1, 3), t.path(), "HEAD").is_ok());
+    assert_all_reaped(&h);
+}
+
+#[test]
+fn a_resolve_without_the_shallow_path_is_git_failed() {
+    let t = tempdir();
+    let fake = fake_git(t.path(), &format!("echo {A}"), "true");
+    let err = History::default()
+        .start(&fake, sid(1, 1), t.path(), "HEAD")
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::GitFailed);
 }
