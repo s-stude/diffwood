@@ -206,4 +206,38 @@ describe("CommitTable", () => {
     expect((await rowOf("subject 1")).textContent).not.toContain("dev");
     expect((await rowOf("subject 2")).textContent).toContain("dev");
   });
+
+  it("columns use the scroller's width without its scrollbar, also when the scroller mounts later", async () => {
+    const proto = HTMLElement.prototype;
+    const before = Object.getOwnPropertyDescriptor(proto, "clientWidth")!;
+    Object.defineProperty(proto, "clientWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.testid === "commit-scroller" ? 645 : 660;
+      },
+    });
+    try {
+      const wide: Commit = {
+        ...commit(1),
+        parents: Array.from({ length: 40 }, (_, i) => i.toString(16).padStart(40, "b")),
+      };
+      const { store } = setup({ commits: [], commitsSession: null, loadingCommits: true });
+      const graphHeader = () => screen.getByText("Graph").parentElement!;
+      act(() => {
+        const s = store.getState().session;
+        store.setState({
+          list: CommitList.of([wide]),
+          count: 1,
+          commitsSession: s,
+          loadingCommits: false,
+          done: true,
+        });
+      });
+      await screen.findByText("subject 1");
+      // 645 px: Author and Hash hidden, Refs 120, Date 112 → cap 11 (168 px); 660 px would give 12.
+      expect(graphHeader().style.width).toBe("168px");
+    } finally {
+      Object.defineProperty(proto, "clientWidth", before);
+    }
+  });
 });

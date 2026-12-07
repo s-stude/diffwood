@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { BOUNDARY, MERGE, type GraphRows } from "../../graph/rows";
-import { graphWidth } from "./columns";
+import { graphWidth, LANE } from "./columns";
 
 const LANE_COLORS = ["#4f74d9", "#9b5fd0", "#d9822b", "#2f9e6e", "#d14d7a", "#3a9fc4"];
 
@@ -40,6 +40,9 @@ function GraphCellImpl({ rows, index, lanes }: Props) {
   for (const j of r.outs) add(j, curve(X(r.col), MID, X(j), H));
 
   const width = graphWidth(lanes);
+  // Edges are clipped half a lane after the last shown lane, so a hidden lane (the first one at
+  // x = 10 + 14 · lanes) never reaches the overflow ring at the right edge.
+  const clip = LANE * lanes + 3;
   const color = LANE_COLORS[r.col % LANE_COLORS.length];
   const cut = r.col >= lanes;
   let node;
@@ -74,9 +77,11 @@ function GraphCellImpl({ rows, index, lanes }: Props) {
       strokeWidth={2}
       aria-hidden="true"
     >
-      {[...paths].map(([k, d]) => (
-        <path key={k} d={d} stroke={LANE_COLORS[k]} />
-      ))}
+      <svg width={clip} height={H} data-testid="lanes">
+        {[...paths].map(([k, d]) => (
+          <path key={k} d={d} stroke={LANE_COLORS[k]} />
+        ))}
+      </svg>
       {r.flags & BOUNDARY && !cut ? (
         <g data-testid="boundary">
           <title>More history is not available (shallow clone)</title>

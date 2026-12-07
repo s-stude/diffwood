@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsLeftRight, ChevronsRightLeft, TriangleAlert, X } from "lucide-react";
@@ -7,7 +7,7 @@ import { fullDate, shortDate } from "../../services/format";
 import type { GraphRows } from "../../graph/rows";
 import { refsAt, type Label } from "../../services/refsAt";
 import type { Commit } from "../../services/types";
-import { AUTHOR, columnsFor, DATE, HASH, type Columns } from "./columns";
+import { AUTHOR, columnsFor, DATE, HASH, REFS, type Columns } from "./columns";
 import { useDevAutoScroll } from "./devAutoScroll";
 import { GraphCell } from "./GraphCell";
 import { RefBadges } from "./RefBadges";
@@ -18,18 +18,24 @@ const ROW = 28;
 const FOOTER = 48;
 const LOAD_AHEAD = 100;
 
-function useWidth(ref: RefObject<HTMLElement | null>) {
-  const [width, setWidth] = useState(0);
+type Measured = { el: HTMLElement | null; width: number };
+
+// The usable width (`clientWidth` leaves out a scrollbar) of an element that can mount and
+// unmount (the scroller exists only while rows show). The callback ref measures on mount.
+function useMeasured() {
+  const [m, setM] = useState<Measured>({ el: null, width: 0 });
+  const ref = useCallback(
+    (el: HTMLElement | null) => setM({ el, width: el?.clientWidth ?? 0 }),
+    [],
+  );
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(el.clientWidth);
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const el = m.el;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setM({ el, width: el.clientWidth }));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
-  return width;
+  }, [m.el]);
+  return [m, ref] as const;
 }
 
 type HeaderProps = {
@@ -106,7 +112,7 @@ function CommitRowImpl({ c, cols, rows, index, lanes, labels }: RowProps) {
         {c.subject}
       </div>
       <div className="shrink-0 px-2" style={{ width: cols.refs }}>
-        {labels ? <RefBadges labels={labels} /> : null}
+        {labels ? <RefBadges labels={labels} max={cols.refs >= REFS ? 3 : 2} /> : null}
       </div>
       {cols.author ? (
         <div
@@ -174,8 +180,16 @@ export default function CommitTable({ store }: Props) {
   const { retry, loadMore, dismissNotice, toggleAllLanes } = store.getState();
 
   const scroller = useRef<HTMLDivElement>(null);
-  const section = useRef<HTMLElement>(null);
-  const tableWidth = useWidth(section);
+  const [scrollBox, measureScroller] = useMeasured();
+  const [sectionBox, setSectionEl] = useMeasured();
+  const setScroller = useCallback(
+    (el: HTMLDivElement | null) => {
+      scroller.current = el;
+      measureScroller(el);
+    },
+    [measureScroller],
+  );
+  const tableWidth = scrollBox.el ? scrollBox.width : sectionBox.width;
   // `state.width` only grows within a list; `rows` re-renders the table on each page.
   const lanes = Math.max(1, list.state.width);
   const cols = useMemo(
@@ -243,7 +257,7 @@ export default function CommitTable({ store }: Props) {
     );
   } else {
     body = (
-      <div ref={scroller} className="min-h-0 flex-1 overflow-auto" data-testid="commit-scroller">
+      <div ref={setScroller} className="min-h-0 flex-1 overflow-auto" data-testid="commit-scroller">
         <Header cols={cols} lanes={lanes} expanded={expanded} onToggle={toggleAllLanes} />
         <div
           className="relative"
@@ -304,7 +318,7 @@ export default function CommitTable({ store }: Props) {
   }
 
   return (
-    <section ref={section} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section ref={setSectionEl} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-[46px] shrink-0 items-center gap-2 border-b border-line px-4">
         <h2 className="truncate text-[15px] font-semibold">{name}</h2>
         <span className="text-mute">Commit history</span>

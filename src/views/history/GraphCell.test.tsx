@@ -65,4 +65,24 @@ describe("GraphCell", () => {
     expect(stub.querySelector("path")?.getAttribute("stroke-dasharray")).toBe("2 3");
     expect(svg.innerHTML).not.toContain("style=");
   });
+
+  it("a hidden lane at the cap is clipped before the overflow ring; all lanes draw it", () => {
+    const lanes = Array.from({ length: 20 }, (_, i) => (i === 18 ? "x" : `l${i}`));
+    const rows = rowsOf([commit("x", ["y"])], lanes);
+    expect(rows.rowAt(0).through).toContain(12);
+    const svg = draw(rows, 0, 12);
+    const clip = svg.querySelector("[data-testid=lanes]")!;
+    const clipWidth = Number(clip.getAttribute("width"));
+    const ring = svg.querySelector("[data-testid=lane-overflow] circle")!;
+    const ringLeft = Number(ring.getAttribute("cx")) - Number(ring.getAttribute("r"));
+    expect(clipWidth).toBeLessThan(10 + 14 * 12 - 1);
+    expect(clipWidth).toBeLessThan(ringLeft);
+    expect(ring.closest("[data-testid=lanes]")).toBeNull();
+    cleanup();
+    const full = draw(rows, 0, 20);
+    expect(Number(full.querySelector("[data-testid=lanes]")!.getAttribute("width"))).toBe(
+      14 * 20 + 3,
+    );
+    expect(full.querySelector("[data-testid=lanes]")!.innerHTML).toContain("M178 0L178 28");
+  });
 });
