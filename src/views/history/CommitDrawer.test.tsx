@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { createDetailsStore, type DetailsStore } from "../../app/details";
+import { createHistoryStore, NOT_LOADED, type HistoryDeps } from "../../app/history";
+import type { Commit, CommitDetails } from "../../services/types";
+import CommitDrawer from "./CommitDrawer";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  writeText: vi.fn().mockResolvedValue(undefined),
+}));
+
+afterEach(cleanup);
+
+const never = () => new Promise<never>(() => undefined);
+const P1 = "1".repeat(40);
+const P2 = "2".repeat(40);
+const commit = (parents: string[], extra: Partial<Commit> = {}): Commit => ({
+  oid: "abcdef0123456789abcdef0123456789abcdef01",
+  parents,
+  author: "Ann Author",
+  time: 1_700_000_000,
+  subject: "Fix the parser",
+  ...extra,
+});
+const details = (c: Commit, extra: Partial<CommitDetails> = {}): CommitDetails => ({
+  oid: c.oid,
+  parents: c.parents,
+  author: { name: "Ann Author", email: "ann@example.com", time: c.time },
+  committer: { name: "Ann Author", email: "ann@example.com", time: c.time },
+  message: "Fix the parser\n\nThe body line.",
+  base: c.parents[0] ?? null,
+  files: [],
+  totalFiles: 0,
+  additions: 3,
+  deletions: 1,
+  notes: [],
+  ...extra,
+});
+
+function setup(c: Commit, d: CommitDetails | null) {
+  const deps: HistoryDeps = {
+    getBranches: never,
+    getRepositoryInfo: never,
+    startHistory: never,
+    getCommits: never,
+    closeHistory: async () => undefined,
+    nextIntent: async () => ({ epoch: 1, seq: 1 }),
+    setRepositoryInfo: () => undefined,
+  };
+  const store = createHistoryStore("/r", 1, { kind: "branch", name: "main", unborn: false }, deps);
+  // The selected commit is not in the (empty) loaded list, as after a refresh.
+  store.setState({ selection: { commit: c, index: 4000 }, drawer: true });
+  const selectOid = vi.fn(async () => undefined);
+  store.setState({ selectOid });
+  const detailsStore: DetailsStore = createDetailsStore("/r", {
+    getCommitDetails: never,
+    closeDetails: async () => undefined,
+    nextIntent: async () => ({ epoch: 1, seq: 1 }),
+  });
+  if (d) detailsStore.setState({ key: { oid: c.oid, base: d.base }, details: d, loading: false });
+  else detailsStore.setState({ key: { oid: c.oid, base: null }, loading: true });
+  render(<CommitDrawer store={store} details={detailsStore} width={320} />);
+  return { store, detailsStore, selectOid };
+}
+
+describe("CommitDrawer", () => {
+  it("shows the list row's header at once, before the details arrive", () => {
+    setup(commit([P1]), null);
+    expect(screen.getByText("Fix the parser")).toBeTruthy();
+    expect(screen.getByText("Ann Author")).toBeTruthy();
+    expect(screen.getByText("abcdef0123456789abcd…")).toBeTruthy();
+    expect(screen.queryByText("The body line.")).toBeNull();
+  });
+
+  it("shows Loading… only after 150 ms", async () => {
+    vi.useFakeTimers();
+    try {
+      setup(commit([P1]), null);
+      expect(screen.queryByText("Loading…")).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(160);
+      });
+      expect(screen.getByText("Loading…")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the body, the email and the totals; no committer line when it is the author", () => {
+    setup(commit([P1]), details(commit([P1])));
+    expect(screen.getByText("The body line.")).toBeTruthy();
+    expect(screen.getByText("<ann@example.com>")).toBeTruthy();
+    expect(screen.getByText("+3")).toBeTruthy();
+    expect(screen.getByText("−1")).toBeTruthy();
+    expect(screen.getByText("Changed files (0)")).toBeTruthy();
+    expect(screen.getByText("No changed files")).toBeTruthy();
+    expect(screen.queryByText("Committer")).toBeNull();
+  });
+
+  it("shows the committer when it differs from the author", () => {
+    const c = commit([P1]);
+    setup(c, details(c, { committer: { name: "Cid", email: "cid@x", time: c.time + 60 } }));
+    expect(screen.getByText("Committer")).toBeTruthy();
+    expect(screen.getByText("Cid")).toBeTruthy();
+  });
+
+  it("copy writes the full hash and shows Copied", async () => {
+    setup(commit([P1]), null);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy full hash" }));
+    });
+    expect(writeText).toHaveBeenCalledWith(commit([P1]).oid);
+    expect(screen.getByText("Copied")).toBeTruthy();
+  });
+
+  it("a parent link calls selectOid; the root shows none; a boundary says so", () => {
+    const { selectOid } = setup(commit([P1, P2]), null);
+    fireEvent.click(screen.getByRole("button", { name: P2.slice(0, 7) }));
+    expect(selectOid).toHaveBeenCalledWith(P2);
+    expect(screen.getByText(/Compared with first parent/)).toBeTruthy();
+    cleanup();
+    setup(commit([]), details(commit([])));
+    expect(screen.getByText("none")).toBeTruthy();
+    cleanup();
+    const b = commit([], { boundary: true });
+    setup(b, details(b, { boundary: true, additions: 0, deletions: 0 }));
+    expect(screen.getByText("not available (shallow clone)")).toBeTruthy();
+    expect(screen.getByText(/not in this shallow clone/)).toBeTruthy();
+    expect(screen.queryByText("No changed files")).toBeNull();
+  });
+
+  it("shows the notes, the parent search failure, and no totals without line counts", () => {
+    const c = commit([P1]);
+    const { store } = setup(
+      c,
+      details(c, {
+        notes: ["renames_skipped", "lines_unavailable"],
+        additions: null,
+        deletions: null,
+      }),
+    );
+    expect(screen.getByText(/Rename detection was skipped/)).toBeTruthy();
+    expect(screen.getByText(/Line counts are not shown/)).toBeTruthy();
+    expect(screen.queryByText(/^\+/)).toBeNull();
+    act(() => store.setState({ findFailed: NOT_LOADED }));
+    expect(screen.getByText(NOT_LOADED)).toBeTruthy();
+  });
+
+  it("an error shows with Retry; ✕ closes the drawer", () => {
+    const { store, detailsStore } = setup(commit([P1]), null);
+    const retry = vi.fn();
+    act(() => {
+      detailsStore.setState({
+        error: { code: "git_failed", message: "boom" },
+        loading: false,
+        retry,
+      });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close details" }));
+    expect(store.getState().drawer).toBe(false);
+  });
+});

@@ -33,11 +33,17 @@ export function columnsFor(width: number, lanes: number, expanded: boolean): Col
     { author: false, hash: true, refs: REFS },
     { author: false, hash: false, refs: REFS },
     { author: false, hash: false, refs: REFS_NARROW },
+    // The drawer shows the selected commit's labels (M4, Design → Table width).
+    { author: false, hash: false, refs: 0 },
   ];
   const fixed = (s: (typeof steps)[number]) =>
     DATE + s.refs + (s.author ? AUTHOR : 0) + (s.hash ? HASH : 0);
   const fitGraph = Math.max(GRAPH_MIN, graphWidth(Math.min(lanes, MAX_CAP)));
-  const step = steps.find((s) => MESSAGE_MIN + fixed(s) + fitGraph <= width) ?? steps[3];
+  // Refs hide only when the narrow Refs column does not fit even at the smallest lane cap.
+  const minGraph = Math.max(GRAPH_MIN, graphWidth(Math.min(lanes, MIN_CAP)));
+  const step =
+    steps.slice(0, 4).find((s) => MESSAGE_MIN + fixed(s) + fitGraph <= width) ??
+    (MESSAGE_MIN + fixed(steps[3]) + minGraph <= width ? steps[3] : steps[4]);
   const room = Math.floor((width - MESSAGE_MIN - fixed(step) - LANE) / LANE);
   const cap = expanded ? Math.max(1, lanes) : clamp(room, MIN_CAP, MAX_CAP);
   const graph = Math.max(GRAPH_MIN, graphWidth(Math.min(lanes, cap)));

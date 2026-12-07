@@ -38,6 +38,22 @@ describe("columnsFor", () => {
     expect(columnsFor(all - 141, 16, false)).toMatchObject({ author: false, hash: false });
   });
 
+  it.each([340, 400, 500])("hides Refs at %i px (the drawer is open) without overflow", (w) => {
+    for (const lanes of [1, 4, 16, 40]) {
+      const c = columnsFor(w, lanes, false);
+      expect(c.refs, `${w} px, ${lanes} lanes`).toBe(0);
+      expect(c).toMatchObject({ author: false, hash: false });
+      expect(message(w, c)).toBeGreaterThanOrEqual(156);
+    }
+    expect(columnsFor(340, 40, false).cap).toBe(4);
+    expect(message(340, columnsFor(340, 40, false))).toBe(156);
+  });
+
+  it("keeps the narrow Refs column from 544 px with a small graph", () => {
+    expect(columnsFor(544, 1, false).refs).toBe(120);
+    expect(columnsFor(543, 1, false).refs).toBe(0);
+  });
+
   it("the all-lanes mode draws every lane and widens the content", () => {
     const c = columnsFor(660, 40, true);
     expect(c.cap).toBe(40);

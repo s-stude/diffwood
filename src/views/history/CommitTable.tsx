@@ -70,9 +70,11 @@ function Header({ cols, lanes, expanded, onToggle }: HeaderProps) {
         ) : null}
       </div>
       <div className="min-w-0 flex-1 px-4">Message</div>
-      <div className="shrink-0 px-2" style={{ width: cols.refs }}>
-        Refs
-      </div>
+      {cols.refs ? (
+        <div className="shrink-0 px-2" style={{ width: cols.refs }}>
+          Refs
+        </div>
+      ) : null}
       {cols.author ? (
         <div className="shrink-0 px-2" style={{ width: AUTHOR }}>
           Author
@@ -111,9 +113,11 @@ function CommitRowImpl({ c, cols, rows, index, lanes, labels }: RowProps) {
       >
         {c.subject}
       </div>
-      <div className="shrink-0 px-2" style={{ width: cols.refs }}>
-        {labels ? <RefBadges labels={labels} max={cols.refs >= REFS ? 3 : 2} /> : null}
-      </div>
+      {cols.refs ? (
+        <div className="shrink-0 px-2" style={{ width: cols.refs }}>
+          {labels ? <RefBadges labels={labels} max={cols.refs >= REFS ? 3 : 2} /> : null}
+        </div>
+      ) : null}
       {cols.author ? (
         <div
           className="shrink-0 truncate px-2 text-mute"

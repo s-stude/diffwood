@@ -255,14 +255,14 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 — Review batch 1 (Codex): Tasks 1–3. —
 
-### [ ] Task 4: Details store and the drawer
+### [x] Task 4: Details store and the drawer
 
 #### Steps:
 
-1. [ ] `details.ts` (Design → Details store); created and disposed with the history store in `historyMount.ts`; `HistoryView` calls `show(selection.commit.oid, comparisonBase(selection.commit.parents))` when the selection changes while the drawer is open.
-2. [ ] `CommitDrawer.tsx` (Design → Drawer) without the files tree: header, message, hash copy, author / committer, date, refs, parents, totals, notices, loading, error + Retry; ✕ and Esc close it. `columns.ts`: the Refs-hidden step (Design → Table width).
-3. [ ] Check `navigator.clipboard.writeText` in the dev app. If it fails in the WebView, add `@tauri-apps/plugin-clipboard-manager` with only `clipboard-manager:allow-write-text` and record the decision.
-4. [ ] Tests: details store — five `show` calls within 50 ms → one call for the last key; a slow first result after a second `show` is dropped; `cancelled` is silent; error then `retry`; `clear()` and `dispose()` send `close_details` and drop a late result; a slow read, then a `show` every 33 ms for 1.2 s → one `close_details` at once (the old read ends with `cancelled` before the steps stop), no other close, and only the final delayed read publishes. The drawer header renders from `selection.commit` while the row is not loaded. Drawer — subject from the list before details arrive; body, committer line only when different; copy calls the clipboard and shows "Copied"; parent link calls `selectOid`; merge, boundary, `renames_skipped`, `lines_unavailable` notices; root shows "none". `columnsFor` at 340, 400 and 500 px: Refs hidden where needed, no horizontal overflow, Message ≥ 156 px at 340.
+1. [x] `details.ts` (Design → Details store); created and disposed with the history store in `historyMount.ts`; `HistoryView` calls `show(selection.commit.oid, comparisonBase(selection.commit.parents))` when the selection changes while the drawer is open.
+2. [x] `CommitDrawer.tsx` (Design → Drawer) without the files tree: header, message, hash copy, author / committer, date, refs, parents, totals, notices, loading, error + Retry; ✕ and Esc close it. `columns.ts`: the Refs-hidden step (Design → Table width).
+3. [x] Check `navigator.clipboard.writeText` in the dev app. If it fails in the WebView, add `@tauri-apps/plugin-clipboard-manager` with only `clipboard-manager:allow-write-text` and record the decision.
+4. [x] Tests: details store — five `show` calls within 50 ms → one call for the last key; a slow first result after a second `show` is dropped; `cancelled` is silent; error then `retry`; `clear()` and `dispose()` send `close_details` and drop a late result; a slow read, then a `show` every 33 ms for 1.2 s → one `close_details` at once (the old read ends with `cancelled` before the steps stop), no other close, and only the final delayed read publishes. The drawer header renders from `selection.commit` while the row is not loaded. Drawer — subject from the list before details arrive; body, committer line only when different; copy calls the clipboard and shows "Copied"; parent link calls `selectOid`; merge, boundary, `renames_skipped`, `lines_unavailable` notices; root shows "none". `columnsFor` at 340, 400 and 500 px: Refs hidden where needed, no horizontal overflow, Message ≥ 156 px at 340.
 
 #### Verification & Tests
 
@@ -321,6 +321,10 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 3: the row mark (`bg-sel`, `aria-selected`) is on the row wrapper, which renders on every table render anyway; the memo row (`CommitRow`) needs no `selected` prop. Agent.
 - Task 3: a parent search also races its wait for a page with the stop signal (Codex note), so a stop during a pending page settles at once; an error or an end that comes during `loadMore` is checked before the next wait. The repository menu handles Esc in the capture phase and marks it handled, so Esc closes only the menu (mock). Agent.
 - Task 3: the real-app key check (click, ↑ ↓ past the visible rows, past row 500 on `history-50k`) needs key input, which the agent cannot send without a macOS permission; it moves to Task 6, where `GITVIEW_AUTOSCROLL=step` drives `move()` in the dev app. Agent.
+- Task 4: copy uses `@tauri-apps/plugin-clipboard-manager` (`writeText`, permission `clipboard-manager:allow-write-text` only), not `navigator.clipboard.writeText`. The agent cannot click in the WebView, and WebKit allows `navigator.clipboard.writeText` only during a real user gesture, so a check of it was not possible; the plugin has no such rule. The crate pulls in `arboard` with image support (more crates in the build). The packaged User check (copy and paste) verifies it. Agent.
+- Task 4: the details store is made and disposed in the same effect as the history store (`historyMount.ts`, a `WeakMap` from history store to details store), so the table never remounts when it appears. Agent.
+- Task 4: the Refs column hides only when the narrow Refs step does not fit even at the 4-lane cap (`MESSAGE_MIN + Date + 120 + 72 = 544` px), so tables of 544–709 px keep Refs 120 with fewer lanes, as in M3 [code-trace+agent-check: `columns.test.ts`]. Agent.
+- Task 4: until Task 5, the drawer lists no files (only the count, totals, "No changed files" and the notices). The real-app check on `tmp/m4-probe/repo` needs a click; it moves to Task 6 together with the Task 3 key check (dev step mode plus screenshots). Agent.
 - Codex approved the plan (chat-005 msg-007), with an implementation note for Task 3: a stopped search also settles its store-change wait and removes its listener, even when no watched field changes.
 
 ## Deferred

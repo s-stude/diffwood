@@ -4,6 +4,7 @@ import {
   closeDetails,
   closeHistory,
   getBranches,
+  getCommitDetails,
   getCommits,
   getRepositoryInfo,
   historyEpoch,
@@ -12,6 +13,7 @@ import {
 import { createIntents } from "../services/intents";
 import type { RepositoryInfo } from "../services/types";
 import { currentHistory, registerHistory, unregisterHistory } from "./currentHistory";
+import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./details";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
 import { appStore } from "./store";
 
@@ -35,24 +37,41 @@ export const historyDeps: HistoryDeps = {
   setRepositoryInfo: (info, openedId) => appStore.getState().setRepositoryInfo(info, openedId),
 };
 
+export const detailsDeps: DetailsDeps = {
+  getCommitDetails,
+  closeDetails,
+  nextIntent: intents.next,
+};
+
+const detailsOf = new WeakMap<HistoryStore, DetailsStore>();
+
+// The details store of a history store: made and disposed with it in `useHistoryStore`.
+export function useDetailsStore(history: HistoryStore | null): DetailsStore | null {
+  return history ? (detailsOf.get(history) ?? null) : null;
+}
+
 // Makes the history store in an effect (not in render) and disposes it in the cleanup.
 // Returns the live store of this root#openedId, or null until the effect has run.
 export function useHistoryStore(
   repository: RepositoryInfo,
   openedId: number,
   deps: HistoryDeps = historyDeps,
+  details: DetailsDeps = detailsDeps,
 ): HistoryStore | null {
   const head = useRef(repository.head);
   const root = repository.root;
   useEffect(() => {
     const store = createHistoryStore(root, openedId, head.current, deps);
+    const detailsStore = createDetailsStore(root, details);
+    detailsOf.set(store, detailsStore);
     registerHistory(store);
     void store.getState().load();
     return () => {
       unregisterHistory(store);
       store.getState().dispose();
+      detailsStore.getState().dispose();
     };
-  }, [root, openedId, deps]);
+  }, [root, openedId, deps, details]);
   const store = useStore(currentHistory, (s) => s.store);
   if (!store) return null;
   const { root: storeRoot, openedId: storeOpened } = store.getState();
