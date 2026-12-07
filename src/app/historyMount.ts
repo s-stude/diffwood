@@ -14,6 +14,7 @@ import { createIntents } from "../services/intents";
 import type { RepositoryInfo } from "../services/types";
 import { currentHistory, registerHistory, unregisterHistory } from "./currentHistory";
 import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./details";
+import { countedDetails } from "./devStats";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
 import { appStore } from "./store";
 
@@ -38,7 +39,7 @@ export const historyDeps: HistoryDeps = {
 };
 
 export const detailsDeps: DetailsDeps = {
-  getCommitDetails,
+  getCommitDetails: countedDetails(getCommitDetails),
   closeDetails,
   nextIntent: intents.next,
 };

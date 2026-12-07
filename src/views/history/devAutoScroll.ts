@@ -22,8 +22,9 @@ export function useDevAutoScroll(
   useEffect(() => {
     let frame = 0;
     let stopped = false;
-    void devAutoScroll().then((mode) => {
-      if (!mode || stopped) return;
+    void devAutoScroll().then((dev) => {
+      const mode = dev?.mode;
+      if ((mode !== "end" && mode !== "sweep") || stopped) return;
       const s = state.current;
       s.on = true;
       let last = performance.now();

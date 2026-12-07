@@ -1,6 +1,6 @@
 # Plan: M4 — Commit details drawer
 
-Status: in progress — approved by Codex (chat-005 msg-007) and the user, with the recommended answers to all Open questions. Updated: 2026-12-07.
+Status: done except user checks — approved by Codex (chat-005 msg-007) and the user; all tasks implemented; batch 2 review pending. Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`drawerHtml()`, `fileTreeHtml()`, `filesFor()`, the `narrow` layout in `historyMainHtml()`, the keydown handler, the panel resize), preset "History". Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m4-details` (made from `m3-graph`; M1–M3 are not merged into `master` yet).
 
@@ -280,15 +280,15 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. Run the app on `tmp/m4-probe/repo` and on this repository; compare the drawer with the mock preset "History" (screenshot in `tmp/`).
 
-### [ ] Task 6: Huge commits, stepping measurement, CSP, roadmap
+### [x] Task 6: Huge commits, stepping measurement, CSP, roadmap
 
 #### Steps:
 
-1. [ ] `details_huge` builds `tmp/fixtures/details-huge` (Design → Measurements).
-2. [ ] `GITVIEW_AUTOSCROLL=step` mode; log lines through `dev_log`.
-3. [ ] Measure: the 100 000-file commit gate; the step mode on `history-50k` and `graph-wide`; the 5 000 exact renames and the skipped-renames notice in the app. Numbers into Decisions; a miss gets a fix in this task or a recorded decision.
-4. [ ] Packaged CSP check with the measurement bundle (`--features dev-options`, `tmp/target-measure`), as M3 Task 6: no CSP violation with the drawer open, the files tree and the copy button used; the normal bundle builds.
-5. [ ] Roadmap: M4 status; Deferred items in their milestones.
+1. [x] `details_huge` builds `tmp/fixtures/details-huge` (Design → Measurements).
+2. [x] `GITVIEW_AUTOSCROLL=step` mode; log lines through `dev_log`.
+3. [x] Measure: the 100 000-file commit gate; the step mode on `history-50k` and `graph-wide`; the 5 000 exact renames and the skipped-renames notice in the app. Numbers into Decisions; a miss gets a fix in this task or a recorded decision.
+4. [x] Packaged CSP check with the measurement bundle (`--features dev-options`, `tmp/target-measure`), as M3 Task 6: no CSP violation with the drawer open, the files tree and the copy button used; the normal bundle builds.
+5. [x] Roadmap: M4 status; Deferred items in their milestones.
 
 #### Verification & Tests
 
@@ -326,6 +326,12 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 4: the Refs column hides only when the narrow Refs step does not fit even at the 4-lane cap (`MESSAGE_MIN + Date + 120 + 72 = 544` px), so tables of 544–709 px keep Refs 120 with fewer lanes, as in M3 [code-trace+agent-check: `columns.test.ts`]. Agent.
 - Task 4: until Task 5, the drawer lists no files (only the count, totals, "No changed files" and the notices). The real-app check on `tmp/m4-probe/repo` needs a click; it moves to Task 6 together with the Task 3 key check (dev step mode plus screenshots). Agent.
 - Task 5: a file row and a folder row can have the same path key (`D a` + `A a/b`); React keys and the selection use a type prefix, the collapsed set holds folder keys only. A file row's selected state is local to the tree (highlight only in M4). The tree has its own scroller inside the drawer (a flex column), so the drawer itself never scrolls. The real-app and mock screenshot check moves to Task 6 with the others (the drawer opens only on a click or a key). Agent.
+- Task 6 Rust (`details_huge`, release, Git 2.50.1): read + JSON size per commit — one file 99 ms (first call, cold) / 0 MB; 2 000 inexact renames (renames skipped, 4 000 files) 101 ms / 0.4 MB; 5 000 exact renames 131 ms / 0.8 MB; 100 000 files changed 522 ms / 10.3 MB (JSON 11 ms); 100 000 files added 465 ms / 8.6 MB [code-trace+agent-check]. Agent.
+- Task 6 huge-commit gate (`GITVIEW_AUTOSCROLL=details`, time from the selection to the first file row, longest rAF frame gap meanwhile): release bundle (`dev-options`) 100 000 files changed 595 ms / gap 77 ms, 100 000 added 544 ms / 97 ms, 5 000 renames 118 ms / 19 ms, 4 000 files 115 ms / 18 ms; dev build 1 206 / 142 ms and 1 047 / 105 ms. Gate ≤ 2 s and no gap > 500 ms: **pass**, so no file cap (Open question 5) [code-trace+agent-check: `tmp/m4-measure/rel-huge.log`, `details-huge.log`]. Agent.
+- Task 6 step gate (`GITVIEW_AUTOSCROLL=step`, 300 steps at 33 ms, release bundle, three runs per fixture; the drawer opens first and is timed alone): `history-50k` stepping p95 18–19 ms, max 20–29 ms, 0–1 of ~660 frames > 25 ms; `graph-wide` p95 18–19 ms, max 20–21 ms, 0 frames > 25 ms; idle reference p95 17–18 ms. Drawer open alone: max 18 ms (`history-50k`), 18–52 ms (`graph-wide`). Details calls: 0 started during the steps, exactly 1 started and finished after the last step, 0 cancelled or failed; the drawer ends on the last commit; no Git child process 1 s later. Dev build `step:600` on `history-50k`: selection passes row 500 (row 599, the next page loaded), same call counts [code-trace+agent-check: `tmp/m4-measure/rel2-*.log`, `step-50k.log`]. Agent.
+- Task 6, two misses of the step gate, recorded (agent, awaiting user confirmation): (1) stepping p95 is 1 ms above the idle p95 in 5 of 6 runs (19 vs 18 ms); rAF timestamps here have 1 ms steps and the idle p95 itself varies 17–18 ms between runs, so this is within the clock's resolution, not a cost of stepping [inferred]. (2) When the first ↓ opens the drawer and the steps go on at once (first flow, before the split), one frame of 83–115 ms appears 90–120 ms after the start in 3 of 3 release runs on `history-50k` (`graph-wide` ≤ 41 ms); with the drawer opened alone first, no frame is over 18 ms on `history-50k`. The cause is not found; it costs one frame once per drawer open. Kept for later (Deferred) instead of a speculative fix. Agent.
+- Task 6 CSP: the measurement bundle (`--features dev-options`, `CARGO_TARGET_DIR=tmp/target-measure`, run from `src-tauri/`, so it lands in `src-tauri/tmp/target-measure`, which is git-ignored) logged no `csp:` line in any run: drawer open, files tree with up to 100 000 rows, notices, parent links, `history-50k`, `graph-wide`, `details-huge`, `tmp/m4-probe/repo` [code-trace+agent-check: grep exit 1]. The M3 listener and its positive control stay valid. The copy button needs a real click (User check 2). The normal bundle (`npm run tauri build -- --bundles app`) builds, exit 0. Agent.
+- Task 6 real-app checks (also for Tasks 3–5, through `step:N` on `tmp/m4-probe/repo` at 900 × 700 and screenshots in `tmp/m4-measure/`): Latin-1 message, merge, octopus (notice, three parent links, two files), mixed commit (D struck, A, R, M, `bin`, exec icon, T with link icon), root ("none", body, committer lines); at the 900 px minimum the table shows Graph, Message and Date with no horizontal scroll. Two layout defects found and fixed in this task: the 64 px label column was too narrow for "Committed" (now `auto`), and the 40 % height cap was on the whole header block, so a two-line body was cut at 700 px height (now only the message block has the cap, as Design says) [code-trace+agent-check: `probe-13.png` → `probe-14c.png`]. Native key delivery, the copy button and drag resize stay in the User checks. Agent.
 - Codex review of batch 1 (chat-006 msg-004), accepted by agent: (Major) `closeDrawer()` did not stop a parent search, so a later page could select the parent and open the drawer again, and a far parent kept loading pages [code-trace+agent-check: both new regression tests fail without the fix]. Fix: `closeDrawer()` stops the search and clears `finding` / `findFailed`. The native key check stays a User check (step mode does not test key delivery).
 - Codex approved the plan (chat-005 msg-007), with an implementation note for Task 3: a stopped search also settles its store-change wait and removes its listener, even when no watched field changes.
 
@@ -336,6 +342,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - M5a `get_file_diff` takes `pathBytes` back for a path that is not UTF-8 (the payload carries it from M4).
 - Saved drawer width and collapsed folders: M6.
 - A details cache (stepping back reads Git again, ~20–50 ms).
+- The one long frame (83–115 ms, release, `history-50k`) when the first ↓ opens the drawer while the steps go on; the drawer open alone and the stepping stay under 30 ms (Decisions, Task 6). Cause not found; a profile in Web Inspector is the next step.
 - Author time zone, signature status and notes in the drawer.
 - A file filter in the drawer (the commit tab has one in M5a).
 

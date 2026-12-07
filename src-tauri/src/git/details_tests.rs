@@ -952,3 +952,88 @@ fn shutdown_stops_a_slow_request_and_refuses_new_ones() {
     assert_eq!(err.code, ErrorCode::Cancelled);
     assert!(calls(t.path()).is_empty());
 }
+
+// The huge-commit fixture of Task 6 (as `tmp/m4-probe/gen_huge.py`): 100 000 files added, all
+// changed, 5 000 exact renames, 2 000 renames with edits, one small commit.
+// Run: cargo test --release -- --ignored details_huge --nocapture
+#[test]
+#[ignore]
+fn details_huge() {
+    let dir = test_root().join("../fixtures/details-huge");
+    if !dir.join(".git/refs/heads/main").exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        sh(&dir, &["init", "-q"]);
+        let mut s = String::new();
+        let m = |s: &mut String, path: &str, data: &str| {
+            s.push_str(&format!("M 100644 inline {path}\ndata {}\n{data}\n", data.len()));
+        };
+        let commit = |s: &mut String, msg: &str, mark: usize| {
+            s.push_str(&format!(
+                "commit refs/heads/main\nmark :{mark}\ncommitter A <a@x> {} +0000\ndata {}\n{msg}\n",
+                1_767_250_800 + mark,
+                msg.len()
+            ));
+            if mark > 1 {
+                s.push_str(&format!("from :{}\n", mark - 1));
+            }
+        };
+        let path = |i: usize| format!("d{:03}/f{i:06}.txt", i / 1000);
+        commit(&mut s, "add 100k files", 1);
+        for i in 0..100_000 {
+            m(&mut s, &path(i), &format!("file {i}\nline two\n"));
+        }
+        commit(&mut s, "modify 100k files", 2);
+        for i in 0..100_000 {
+            m(&mut s, &path(i), &format!("file {i}\nline 2\n"));
+        }
+        commit(&mut s, "rename 5000 files exactly", 3);
+        for i in 0..5000 {
+            s.push_str(&format!("R {} moved/f{i:06}.txt\n", path(i)));
+        }
+        commit(&mut s, "rename 2000 files with edits", 4);
+        for i in 0..2000 {
+            s.push_str(&format!("D moved/f{i:06}.txt\n"));
+            m(
+                &mut s,
+                &format!("moved2/g{i:06}.txt"),
+                &format!("file {i}\nline 2\nextra\n"),
+            );
+        }
+        commit(&mut s, "one file", 5);
+        m(&mut s, "one.txt", "one\n");
+        let mut cmd = std::process::Command::new("git");
+        cmd.args(["fast-import", "--quiet"])
+            .current_dir(&dir)
+            .env("GIT_CEILING_DIRECTORIES", test_root().join(".."))
+            .stdin(std::process::Stdio::piped());
+        let mut child = crate::git::process::spawn(&mut cmd).unwrap();
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(s.as_bytes()).unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+    let dir = canon(&dir);
+    let log = sh(&dir, &["log", "--format=%H %P", "main"]);
+    let reader = Reader::default();
+    for (n, line) in log.lines().enumerate() {
+        let mut parts = line.split(' ');
+        let oid = parts.next().unwrap();
+        let parent = parts.next();
+        let start = Instant::now();
+        let d = reader
+            .read(&git(), &Request::new(sid(1, n as u64)), &dir, oid, parent)
+            .unwrap();
+        let read = start.elapsed();
+        let start = Instant::now();
+        let json = serde_json::to_vec(&d).unwrap();
+        println!(
+            "{:<30} {:>7} files, notes {:?}: read {:?}, JSON {:.1} MB in {:?}",
+            d.message,
+            d.total_files,
+            d.notes,
+            read,
+            json.len() as f64 / 1e6,
+            start.elapsed()
+        );
+    }
+}

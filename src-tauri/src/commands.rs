@@ -143,16 +143,22 @@ pub fn dev_open_path() -> Option<String> {
 // Debug builds only: GITVIEW_AUTOSCROLL=1 makes the commit table scroll to the end by itself
 // and report timings through dev_log (manual performance checks without input automation);
 // GITVIEW_AUTOSCROLL=sweep then also scrolls the loaded list from top to bottom and reports
-// frame times. Returns "end", "sweep" or nothing.
+// frame times. GITVIEW_AUTOSCROLL=step[:N] moves the commit selection N times (300) at 33 ms;
+// GITVIEW_AUTOSCROLL=details selects each of the first 10 commits and times its drawer.
+// Returns "end", "sweep", "step", "step:N", "details" or nothing.
 #[tauri::command]
-pub fn dev_autoscroll() -> Option<&'static str> {
+pub fn dev_autoscroll() -> Option<String> {
     if !DEV_OPTIONS {
         return None;
     }
-    match std::env::var("GITVIEW_AUTOSCROLL").ok()?.as_str() {
-        "1" => Some("end"),
-        "sweep" => Some("sweep"),
-        _ => None,
+    let v = std::env::var("GITVIEW_AUTOSCROLL").ok()?;
+    match v.as_str() {
+        "1" => Some("end".into()),
+        "sweep" | "step" | "details" => Some(v),
+        _ => v
+            .strip_prefix("step:")
+            .filter(|n| n.parse::<u32>().is_ok())
+            .map(|_| v.clone()),
     }
 }
 

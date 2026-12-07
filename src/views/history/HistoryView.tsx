@@ -8,6 +8,7 @@ import type { RepositoryInfo } from "../../services/types";
 import BranchExplorer from "./BranchExplorer";
 import CommitDrawer from "./CommitDrawer";
 import CommitTable from "./CommitTable";
+import { useDevSteps } from "./devSteps";
 import { drawerWidthFor } from "./drawerWidth";
 import ResizeHandle from "./ResizeHandle";
 import { useHistoryKeys } from "./useHistoryKeys";
@@ -46,6 +47,7 @@ function useDrawerDetails(store: HistoryStore, details: DetailsStore | null) {
 
 function Main({ store, details }: { store: HistoryStore; details: DetailsStore | null }) {
   useDrawerDetails(store, details);
+  useDevSteps(store, details);
   const open = useStore(store, (s) => s.drawer && s.selection !== null);
   const drawerWidth = useStore(store, (s) => s.drawerWidth);
   const [main, measure] = useWidth();

@@ -101,7 +101,7 @@ export default function CommitDrawer({ store, details, width }: Props) {
       style={{ width }}
       aria-label="Commit details"
     >
-      <div className="flex max-h-[40%] shrink-0 flex-col border-b border-line px-4 pt-3 pb-3">
+      <div className="shrink-0 px-4 pt-3">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-semibold text-mute">Commit details</span>
           <button
@@ -114,17 +114,20 @@ export default function CommitDrawer({ store, details, width }: Props) {
             <X size={14} />
           </button>
         </div>
-        <div className="min-h-0 overflow-y-auto">
-          <h3 className="text-[15px] leading-snug font-semibold break-words select-text">
-            {c.subject}
-          </h3>
-          {body ? (
-            <p className="mt-1.5 text-[12.5px] leading-[18px] break-words whitespace-pre-wrap text-[#4b5563] select-text">
-              {body}
-            </p>
-          ) : null}
-        </div>
-        <div className="mt-3 grid shrink-0 grid-cols-[64px_minmax(0,1fr)] gap-y-1 text-[12px]">
+      </div>
+      {/* Only the message scrolls, at most 40 % of the drawer, so it cannot hide the files. */}
+      <div className="max-h-[40%] shrink-0 overflow-y-auto px-4" data-testid="drawer-message">
+        <h3 className="text-[15px] leading-snug font-semibold break-words select-text">
+          {c.subject}
+        </h3>
+        {body ? (
+          <p className="mt-1.5 text-[12.5px] leading-[18px] break-words whitespace-pre-wrap text-[#4b5563] select-text">
+            {body}
+          </p>
+        ) : null}
+      </div>
+      <div className="shrink-0 border-b border-line px-4 pb-3">
+        <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
           <span className="text-mute">Hash</span>
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-mono select-text" title={c.oid}>
