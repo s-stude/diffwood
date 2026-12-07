@@ -1,5 +1,0 @@
-{
-  "scripts": {
-    "build": "pkg index.ts --output my-sidecar"
-  }
-}
