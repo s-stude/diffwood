@@ -97,3 +97,7 @@ export async function devAutoScroll(): Promise<boolean> {
 export function devLog(line: string): void {
   void invoke("dev_log", { line }).catch(() => undefined);
 }
+
+export async function devRefreshSeconds(): Promise<number> {
+  return (await invoke<number>("dev_refresh_seconds").catch(() => 0)) ?? 0;
+}

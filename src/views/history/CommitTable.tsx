@@ -94,7 +94,7 @@ export default function CommitTable({ store }: Props) {
 
   useEffect(() => {
     if (commits.length > 0 && last >= commits.length - LOAD_AHEAD) void loadMore();
-  }, [last, commits.length, loadMore]);
+  }, [last, commits.length, commitsSession, loadMore]);
 
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;

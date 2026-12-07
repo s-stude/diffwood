@@ -115,3 +115,17 @@ pub fn dev_log(line: String) {
         eprintln!("[gitview-dev] {line}");
     }
 }
+
+// Debug builds only: GITVIEW_DEV_REFRESH=<seconds> refreshes the history on a timer, so the
+// refresh path can be checked in the app without key input.
+#[tauri::command]
+pub fn dev_refresh_seconds() -> u32 {
+    if cfg!(debug_assertions) {
+        std::env::var("GITVIEW_DEV_REFRESH")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    }
+}

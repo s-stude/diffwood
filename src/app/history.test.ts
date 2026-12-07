@@ -266,6 +266,26 @@ describe("refresh", () => {
     expect(b.s.getState().commits.map((c) => c.subject)).toEqual(["c6", "c5"]);
   });
 
+  it("the old list keeps its done state until the new first page (no N+ flicker)", async () => {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [commit(1)], true);
+    await refreshed(b, branch("main"), [ref("main"), ref("dev")]);
+    await b.started(1);
+    expect(b.s.getState().done).toBe(true);
+    expect(b.s.getState().commits).toHaveLength(1);
+    await b.page(1, [commit(2), commit(1)], false);
+    expect(b.s.getState().done).toBe(false);
+    expect(b.s.getState().commits).toHaveLength(2);
+  });
+
+  it("a refresh clears an old notice", async () => {
+    const b = await loaded();
+    b.s.setState({ notice: "The branch x no longer exists." });
+    void b.s.getState().refresh();
+    expect(b.s.getState().notice).toBeNull();
+  });
+
   it("falls back to the HEAD branch with a notice when the selected ref is gone", async () => {
     const b = await loaded();
     await b.started(0);

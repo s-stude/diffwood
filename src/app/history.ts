@@ -137,7 +137,8 @@ export function createHistoryStore(
         return;
       }
       if (!current(g)) return;
-      set({ session, done: false });
+      // With `keep`, `done` and the list change only with the new first page.
+      set({ session });
       await fetchPage(session, 0);
     };
 
@@ -226,7 +227,7 @@ export function createHistoryStore(
       refresh: async () => {
         const g = ++generation;
         let info: RepositoryInfo;
-        set({ loadingRefs: true });
+        set({ loadingRefs: true, notice: null });
         try {
           info = await deps.getRepositoryInfo(root);
         } catch (err) {

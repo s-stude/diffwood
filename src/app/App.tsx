@@ -2,10 +2,13 @@ import { useEffect } from "react";
 import { homeDir } from "@tauri-apps/api/path";
 import Notice from "../components/Notice";
 import TitleBar from "../components/TitleBar";
+import { devRefreshSeconds } from "../services/git";
 import { displayPath } from "../services/paths";
 import OpeningView from "../views/welcome/OpeningView";
 import WelcomeView from "../views/welcome/WelcomeView";
 import AppShell from "./AppShell";
+import { currentHistory } from "./currentHistory";
+import { onAppKey } from "./shortcuts";
 import { appStore, useApp } from "./store";
 
 export default function App() {
@@ -29,12 +32,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") {
-        e.preventDefault();
-        void appStore.getState().chooseAndOpen();
-      }
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let stopped = false;
+    void devRefreshSeconds().then((n) => {
+      if (n > 0 && !stopped)
+        timer = setInterval(() => {
+          const store = currentHistory.getState().store;
+          if (store && !store.getState().loadingRefs) void store.getState().refresh();
+        }, n * 1000);
+    });
+    return () => {
+      stopped = true;
+      clearInterval(timer);
     };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) =>
+      onAppKey(e, { chooseAndOpen: () => void appStore.getState().chooseAndOpen() });
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);

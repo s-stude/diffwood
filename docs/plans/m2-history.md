@@ -266,14 +266,14 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 — Review batch 2 (Codex): Tasks 4–6. —
 
-### [ ] Task 7: Refresh, measurements, page size
+### [x] Task 7: Refresh, measurements, page size
 
 #### Steps:
 
-1. [ ] Refresh button on; ⌘R in `App.tsx` with `preventDefault`.
-2. [ ] Measure in the dev app on `tmp/fixtures/history-50k`: time to the first page, time per page while scrolling, memory (`ps -o rss` of the app and its WebContent process) after all 50k are loaded. Set the final page size and write the numbers into Decisions.
-3. [ ] Make a commit in a fixture repository while the app shows it, press ⌘R → the new commit is first; delete the selected branch, ⌘R → fallback and notice.
-4. [ ] Roadmap: M2 status.
+1. [x] Refresh button on; ⌘R in `App.tsx` with `preventDefault`.
+2. [x] Measure in the dev app on `tmp/fixtures/history-50k`: time to the first page, time per page while scrolling, memory (`ps -o rss` of the app and its WebContent process) after all 50k are loaded. Set the final page size and write the numbers into Decisions.
+3. [x] Make a commit in a fixture repository while the app shows it, press ⌘R → the new commit is first; delete the selected branch, ⌘R → fallback and notice.
+4. [x] Roadmap: M2 status.
 
 #### Verification & Tests
 
@@ -282,11 +282,17 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - User checks:
   - [ ] Select several branches, remote branches and a tag; scroll a long history to the end; the working tree does not change (`git status` the same before and after).
   - [ ] Make a commit in a terminal, press ⌘R (and the button) → it shows.
+  - [ ] Packaged `.app` (`src-tauri/target/release/bundle/macos/GitView.app`): open `tmp/fixtures/history-50k` with the repository menu, scroll the commit table to "Start of history" and the branch list; nothing freezes, rows stay in place.
 
 — Review batch 3 (Codex): Task 7. —
 
 ## Decisions
 
+- Task 7 measurements (dev build, `tmp/fixtures/history-50k`, autoscroll to the end) [code-trace+agent-check]: first page 643–701 ms after page load; 101 page gaps, average 33–34 ms, max 37–53 ms; longest frame gap 30–33 ms (no freeze). RSS with 51 000 commits loaded: app (Rust) 107 MB, WebContent 319 MB; baseline with a 3-commit repository: 96 MB and 105 MB, so about +11 MB in Rust and +214 MB in WebContent (dev build). Git's own peak for the full walk (`/usr/bin/time -l git log … main`): 42 MB, 0.24 s. Final page size: **500** (the gaps are short, a larger page saves little). Agent.
+- Task 7 refresh check in `tauri dev` (`tmp/fixtures/refresh-check`, debug-only `GITVIEW_DEV_REFRESH=3` instead of key input): a commit made in a terminal showed first after the next refresh; after `git switch main && git branch -D feature` the app fell back to `main`, moved the HEAD dot and showed "The branch feature no longer exists." [code-trace+agent-check: screenshots `tmp/t7-r*.png`]. ⌘R and the button are covered by unit tests (`shortcuts.test.ts`, `RefreshButton.test.tsx`) and the user checks.
+- Found in the Task 7 check and fixed (agent): during a refresh, `open()` set `done: false` while the old list was still shown, so the header showed "N+" and the footer vanished until the new first page; now `done` changes only with the new first page. A refresh also clears an old notice, and the load-more effect also runs on a new list. Both new tests fail on the old code.
+- Packaged `.app` check (release build, strict CSP): the app reopened this repository; virtual rows stand in place (their `transform` comes from script), fonts and icons show, refresh button on; started with `GITVIEW_OPEN` and `GITVIEW_AUTOSCROLL` set, the release build ignored them [code-trace+agent-check: `tmp/t7-rel.png`]. The packaged app cannot open the 50k fixture without the folder dialog, so scrolling it in the packaged app is a user check. Agent.
+- ⌘R and ⇧⌘R are always blocked from the WebView; only ⌘R without repeat refreshes, and only while the history store does not load refs. Agent.
 - Task 6 check in `tauri dev` on `tmp/fixtures/history-50k` with the debug-only autoscroll: 51 000 commits to "Start of history"; first page 643 ms after page load (dev build, includes Vite page load and app start); 101 page gaps, average 34.0 ms, max 53.0 ms; longest frame gap 30.0 ms, so no freeze; no `git log` process left after the end [code-trace+agent-check: dev log line, screenshots `tmp/t6-50k*.png`]. Agent.
 - Debug-only start options (agent, Task 6): `GITVIEW_OPEN=<path>` opens that repository at start and never loads or saves settings (the user's `settings.json` stays untouched; dev and packaged share it, see Deferred); `GITVIEW_AUTOSCROLL=1` scrolls the commit table to the end on every frame and prints timings to the dev log through `dev_log`. Both commands return nothing in release builds (`cfg!(debug_assertions)`). Reason: the agent cannot drive the native folder dialog or input events without a macOS accessibility permission, and must not change user data. Reverse: remove `dev_open_path`, `dev_autoscroll`, `dev_log` and `devAutoScroll.ts`.
 - Correction: the earlier "no `git log -z` process left" checks (Task 3, fix commit) used the pattern `git log -z`, which does not match real Git (`git -C <dir> log -z …`); they were valid only for the fake scripts. Rechecked with `log -z --topo-order` after `cargo test` and after the 50k app run: none left [code-trace+agent-check]. Agent.
@@ -323,6 +329,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Refs column and graph: M3. Commit selection, drawer and ↑ ↓: M4.
 - Keep scroll position over a refresh: M5b (view state).
 - Automatic refresh on file system changes: not in the roadmap.
+- WebContent memory with 51 000 commits is about +214 MB (dev build, measured in Task 7). The page list is copied on every page (`[...commits, ...page]`) and each commit keeps five strings. M3 stores compact graph rows anyway (roadmap M3); a chunked list and a release-build measurement belong there.
 
 ## Open questions
 

@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0 and M1 done; M2 next). Updated: 2026-12-07.
+Status: in progress (M0 and M1 done; M2 implemented, waiting for the user checks). Updated: 2026-12-07.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -133,9 +133,13 @@ The task lists go into each milestone file when we start that milestone.
 
 See [completed/m1-app-shell.md](completed/m1-app-shell.md). Done 2026-12-07; user checks passed.
 
-### [ ] M2–M6
+### [ ] M2: Branches, commit list, refresh
 
-Write `docs/plans/m2-*.md` first.
+See [m2-history.md](m2-history.md). All tasks implemented and reviewed (Codex); waits for the user checks in Task 7. Refresh is the history store's `refresh()` (`get_repository_info` + `get_branches` + a new session), not a `refresh_repository` command.
+
+### [ ] M3–M6
+
+Write `docs/plans/m3-*.md` first.
 
 ## Decisions
 
@@ -166,6 +170,6 @@ Write `docs/plans/m2-*.md` first.
 3. ~~Git CLI or a Rust library~~ — decided: Git CLI (ADR-002).
 4. ~~Graph layout in the frontend or in Rust~~ — decided: frontend (ADR-003).
 5. Monaco Editor for the diff — recommended: keep it, bundled locally; M5a checks it offline in the packaged app before the tab system is built [inferred; Codex agrees].
-6. Page size for `get_commits` — recommended: start with 500, set the final value from M2 measurements on a 50k-commit fixture [inferred; Codex].
+6. ~~Page size for `get_commits`~~ — decided by the M2 measurements: 500 (51 000 commits in 102 pages, about 33 ms between pages while scrolling; see m2-history.md Decisions) [code-trace+agent-check].
 7. Line endings and whitespace-only changes in the diff — recommended: show whitespace changes; show line-ending-only changes as a notice row; "hide whitespace" toggle later [inferred; Codex].
 8. ~~Minimum macOS and Tailwind version~~ — decided by the user: Tailwind v4, macOS 13.3+ (M1 Decisions).

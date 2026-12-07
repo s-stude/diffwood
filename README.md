@@ -25,6 +25,16 @@ npm run tauri build -- --bundles app   # unsigned .app in src-tauri/target/relea
 
 Rust test fixtures are created in `tmp/rust-tests`.
 
+```sh
+(cd src-tauri && cargo test --release -- --ignored history_50k --nocapture)   # builds tmp/fixtures/history-50k once, prints page times
+```
+
+Debug builds only (`npm run tauri dev`), for checks without the folder dialog or key input:
+
+- `GITVIEW_OPEN=<path>` opens that repository at start and does not read or write the settings.
+- `GITVIEW_AUTOSCROLL=1` scrolls the commit table to the end and prints timings (`[gitview-dev] autoscroll: …`).
+- `GITVIEW_DEV_REFRESH=<seconds>` refreshes the history on a timer.
+
 ## Notes
 
 - `GITVIEW_GIT=/path/to/git` selects the Git executable (no fallback). With `open`: `open --env GITVIEW_GIT=... GitView.app`.

@@ -23,7 +23,8 @@ pub fn run() {
             commands::close_history,
             commands::dev_open_path,
             commands::dev_autoscroll,
-            commands::dev_log
+            commands::dev_log,
+            commands::dev_refresh_seconds
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

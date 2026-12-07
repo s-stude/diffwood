@@ -1,10 +1,12 @@
-import { RefreshCw, TriangleAlert, X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
+import RefreshButton from "../components/RefreshButton";
 import RepositorySelector from "../components/RepositorySelector";
 import TabBar from "../components/TabBar";
 import TitleBar from "../components/TitleBar";
 import { displayPath } from "../services/paths";
 import type { RepositoryInfo } from "../services/types";
 import HistoryView from "../views/history/HistoryView";
+import { useCurrentHistory } from "./currentHistory";
 import { useApp } from "./store";
 
 type Props = { repository: RepositoryInfo };
@@ -12,6 +14,7 @@ type Props = { repository: RepositoryInfo };
 export default function AppShell({ repository }: Props) {
   const home = useApp((s) => s.home);
   const openedId = useApp((s) => s.openedId);
+  const history = useCurrentHistory();
   const switchError = useApp((s) => s.switchError);
   const busy = useApp((s) => s.busy);
   const chooseAndOpen = useApp((s) => s.chooseAndOpen);
@@ -33,14 +36,7 @@ export default function AppShell({ repository }: Props) {
           onClearRecent={() => void clearRecentRepositories()}
         />
         <div data-tauri-drag-region className="h-full flex-1" />
-        <button
-          type="button"
-          disabled
-          title="Refresh (⌘R) — available with branch history"
-          className="mr-3 flex h-7 w-7 items-center justify-center rounded-md text-mute disabled:opacity-40"
-        >
-          <RefreshCw size={15} strokeWidth={1.75} />
-        </button>
+        <RefreshButton store={history} />
       </TitleBar>
       {switchError ? (
         <div
