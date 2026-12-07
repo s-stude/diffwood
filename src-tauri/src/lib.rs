@@ -13,6 +13,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::GitState::default())
         .manage(commands::HistoryState::default())
+        .manage(commands::DetailsState::default())
         .setup(|app| {
             if let (Some((w, h)), Some(window)) = (commands::dev_window_size(), app.get_webview_window("main")) {
                 window.set_size(tauri::LogicalSize::new(w, h))?;
@@ -27,6 +28,8 @@ pub fn run() {
             commands::start_history,
             commands::get_commits,
             commands::close_history,
+            commands::get_commit_details,
+            commands::close_details,
             commands::dev_open_path,
             commands::dev_autoscroll,
             commands::dev_log,
@@ -37,6 +40,7 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<commands::HistoryState>().shutdown();
+                app.state::<commands::DetailsState>().shutdown();
             }
         });
 }

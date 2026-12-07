@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   APP_ERROR_CODES,
   type AppError,
+  type CommitDetails,
   type CommitPage,
   type HistorySession,
   type Ref,
@@ -83,6 +84,27 @@ export function closeHistory(intent: SessionId): Promise<void> {
     "close_history",
     { epoch: intent.epoch, seq: intent.seq },
     "GitView could not stop the history.",
+  );
+}
+
+export function getCommitDetails(
+  intent: SessionId,
+  root: string,
+  oid: string,
+  parent: string | null,
+): Promise<CommitDetails> {
+  return call(
+    "get_commit_details",
+    { epoch: intent.epoch, seq: intent.seq, root, oid, parent },
+    "GitView could not read the commit.",
+  );
+}
+
+export function closeDetails(intent: SessionId): Promise<void> {
+  return call(
+    "close_details",
+    { epoch: intent.epoch, seq: intent.seq },
+    "GitView could not stop reading the commit.",
   );
 }
 

@@ -14,6 +14,9 @@ describe("intents", () => {
       closeHistory: async (i: SessionId) => {
         log.push(`close ${i.epoch}/${i.seq}`);
       },
+      closeDetails: async (i: SessionId) => {
+        log.push(`close details ${i.epoch}/${i.seq}`);
+      },
     });
     const a = intents.next().then((i) => log.push(`use ${i.epoch}/${i.seq}`));
     const b = intents.next().then((i) => log.push(`use ${i.epoch}/${i.seq}`));
@@ -21,7 +24,7 @@ describe("intents", () => {
     expect(log).toEqual(["epoch"]);
     release(7);
     await Promise.all([a, b]);
-    expect(log).toEqual(["epoch", "close 7/0", "use 7/1", "use 7/2"]);
+    expect(log).toEqual(["epoch", "close 7/0", "close details 7/0", "use 7/1", "use 7/2"]);
   });
 
   it("sequence numbers only grow and the epoch is asked once", async () => {
@@ -29,6 +32,7 @@ describe("intents", () => {
     const intents = createIntents({
       historyEpoch: async () => ++asked,
       closeHistory: async () => undefined,
+      closeDetails: async () => undefined,
     });
     const seen: number[] = [];
     for (let i = 0; i < 5; i++) seen.push((await intents.next()).seq);
@@ -42,6 +46,9 @@ describe("intents", () => {
       closeHistory: async () => {
         throw new Error("x");
       },
+      closeDetails: async () => {
+        throw new Error("y");
+      },
     });
     expect(await intents.next()).toEqual({ epoch: 3, seq: 1 });
   });
@@ -54,6 +61,7 @@ describe("intents", () => {
         return 4;
       },
       closeHistory: async () => undefined,
+      closeDetails: async () => undefined,
     });
     await expect(intents.next()).rejects.toThrow();
     expect(await intents.next()).toEqual({ epoch: 4, seq: 1 });
@@ -71,9 +79,12 @@ describe("claim", () => {
       closeHistory: async (i: SessionId) => {
         log.push(`close ${i.epoch}/${i.seq}`);
       },
+      closeDetails: async (i: SessionId) => {
+        log.push(`close details ${i.epoch}/${i.seq}`);
+      },
     });
     await Promise.all([intents.claim(), intents.claim()]);
     expect(await intents.next()).toEqual({ epoch: 2, seq: 1 });
-    expect(log).toEqual(["epoch", "close 2/0"]);
+    expect(log).toEqual(["epoch", "close 2/0", "close details 2/0"]);
   });
 });

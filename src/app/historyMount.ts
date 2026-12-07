@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import {
+  closeDetails,
   closeHistory,
   getBranches,
   getCommits,
@@ -14,7 +15,7 @@ import { currentHistory, registerHistory, unregisterHistory } from "./currentHis
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
 import { appStore } from "./store";
 
-const intents = createIntents({ historyEpoch, closeHistory });
+const intents = createIntents({ historyEpoch, closeHistory, closeDetails });
 
 // Called once at app start: the page claims its epoch even if it never shows history.
 export function claimHistoryEpoch(): Promise<void> {

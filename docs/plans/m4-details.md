@@ -229,13 +229,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - `cargo test`, clippy, fmt; `npm run typecheck`.
 
-### [ ] Task 2: Request slot, Tauri command, TypeScript service
+### [x] Task 2: Request slot, Tauri command, TypeScript service
 
 #### Steps:
 
-1. [ ] `Details` slot (Design → Request order and cancel): claim, ownership check before each spawn and before the return, kill under the lock, `close_details`, shutdown; commands `get_commit_details` (with `epoch`, `seq`) and `close_details`; registered in `lib.rs`, shutdown on `RunEvent::Exit`.
-2. [ ] `types.ts` (`CommitDetails`, `ChangedFile`, `FileKind`, `FileStatus`, `Person`), `git.ts` `getCommitDetails(intent, root, oid, parent)` and `closeDetails(intent)`, `intents.ts` (`claim()` closes details too), `compare.ts` `comparisonBase`.
-3. [ ] Tests (test hooks as in `history.rs`): a newer request cancels an older slow one (fake Git that sleeps) → the old call returns `cancelled` within 1 s and its process group is gone (`kill(-pgid, 0)` fails); `close_details` without a new request stops a slow one; a request older than or equal to the slot → `cancelled` without a spawn; a late old request after a new epoch → `cancelled`; a late old `close_details` after a newer request does not cancel it; a cancel between metadata and diff → no `diff-tree` spawn; a cancel after `collect_limited` returned and before the return → `cancelled`; shutdown with a slow request returns within about 1 s and refuses new requests; `intents.claim()` sends `close_details(epoch, 0)`; `comparisonBase` for no parents, one, a merge with index 0 and 1, and an index out of range; `toAppError` keeps the two new codes.
+1. [x] `Details` slot (Design → Request order and cancel): claim, ownership check before each spawn and before the return, kill under the lock, `close_details`, shutdown; commands `get_commit_details` (with `epoch`, `seq`) and `close_details`; registered in `lib.rs`, shutdown on `RunEvent::Exit`.
+2. [x] `types.ts` (`CommitDetails`, `ChangedFile`, `FileKind`, `FileStatus`, `Person`), `git.ts` `getCommitDetails(intent, root, oid, parent)` and `closeDetails(intent)`, `intents.ts` (`claim()` closes details too), `compare.ts` `comparisonBase`.
+3. [x] Tests (test hooks as in `history.rs`): a newer request cancels an older slow one (fake Git that sleeps) → the old call returns `cancelled` within 1 s and its process group is gone (`kill(-pgid, 0)` fails); `close_details` without a new request stops a slow one; a request older than or equal to the slot → `cancelled` without a spawn; a late old request after a new epoch → `cancelled`; a late old `close_details` after a newer request does not cancel it; a cancel between metadata and diff → no `diff-tree` spawn; a cancel after `collect_limited` returned and before the return → `cancelled`; shutdown with a slow request returns within about 1 s and refuses new requests; `intents.claim()` sends `close_details(epoch, 0)`; `comparisonBase` for no parents, one, a merge with index 0 and 1, and an index out of range; `toAppError` keeps the two new codes.
 
 #### Verification & Tests
 
@@ -315,6 +315,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 1: a missing OID makes `show` exit 128 with `fatal: bad revision '<oid>^{commit}'` (not `bad object`), so `bad revision` is also mapped to `commit_not_found` [code-trace+agent-check: `tmp/m4-probe/repo`]. Agent.
 - Task 1: `details.rs` splits the read (`Reader`: limits, test hook) from the request (`Request`: cancel flag, process group, spawn under its lock). Task 2 adds the slot that owns the requests. Until then `mod details` has `#[cfg_attr(not(test), allow(dead_code))]`; Task 2 removes it. Agent.
 - Task 1: the test fixture is built once into `tmp/rust-tests/details-fixture-v1` (a new layout needs a new version name); its config sets `i18n.logOutputEncoding=ISO-8859-1`, so every test also checks `--encoding=UTF-8`. Rename limit, textconv, partial and shallow tests use their own repositories. `test_support::cached_script` (moved from `history_tests.rs`) and `sh_input` (stdin for `update-index -z --index-info`, for non-UTF-8 paths) are shared. Agent.
+- Task 2: a spawn happens under the **request's** state lock, and a claim cancels the current request (flag + `kill_group`) under that lock while it holds the slot lock. A request owns the slot exactly while it is not cancelled, so this is the same rule as "spawn under the slot lock" with a shorter lock [code-trace: `details.rs` `Reader::run`, `Details::claim`]. `Details::get` checks the flag once more after the read, so a cancel during the parse is `cancelled` too. Agent.
+- Task 2: `close_details` with an intent older than or equal to the newest one returns `cancelled` (as `close_history` returns `history_session_expired`); the frontend ignores errors of close calls. `intents.claim()` sends both closes in parallel and waits for both. Agent.
 - Codex approved the plan (chat-005 msg-007), with an implementation note for Task 3: a stopped search also settles its store-change wait and removes its listener, even when no watched field changes.
 
 ## Deferred

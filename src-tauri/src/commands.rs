@@ -5,6 +5,7 @@ use tauri::State;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::Git;
+use crate::git::details::{CommitDetails, Details};
 use crate::git::history::{CommitPage, History, HistorySession, SessionId};
 use crate::git::locate::{LocateEnv, locate};
 use crate::git::refs::{self, Ref};
@@ -90,6 +91,39 @@ pub async fn get_commits(
 pub async fn close_history(history: State<'_, HistoryState>, epoch: u64, seq: u64) -> AppResult<()> {
     let history = history.inner().clone();
     blocking(move || history.close(SessionId { epoch, seq })).await
+}
+
+pub type DetailsState = Arc<Details>;
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn get_commit_details(
+    state: State<'_, GitState>,
+    details: State<'_, DetailsState>,
+    epoch: u64,
+    seq: u64,
+    root: String,
+    oid: String,
+    parent: Option<String>,
+) -> AppResult<CommitDetails> {
+    let state = state.inner().clone();
+    let details = details.inner().clone();
+    blocking(move || {
+        details.get(
+            &state.get()?,
+            SessionId { epoch, seq },
+            &PathBuf::from(root),
+            &oid,
+            parent.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn close_details(details: State<'_, DetailsState>, epoch: u64, seq: u64) -> AppResult<()> {
+    let details = details.inner().clone();
+    blocking(move || details.close(SessionId { epoch, seq })).await
 }
 
 // The debug start options also work in a release build made with `--features dev-options`

@@ -48,3 +48,42 @@ export type CommitPage = { commits: Commit[]; done: boolean };
 export type SessionId = { epoch: number; seq: number };
 
 export type HistorySession = { session: SessionId; oid: string };
+
+export type FileKind = "file" | "exec" | "symlink" | "submodule";
+
+export type FileStatus = "A" | "M" | "D" | "R" | "C" | "T";
+
+// `path` is display text; a path that is not UTF-8 also has its bytes in hex (`pathBytes`),
+// which identify the file (three different names can decode to the same text).
+export type ChangedFile = {
+  status: FileStatus;
+  path: string;
+  oldPath?: string;
+  similarity?: number;
+  oldKind?: FileKind;
+  newKind?: FileKind;
+  additions: number | null;
+  deletions: number | null;
+  binary?: true;
+  pathBytes?: string;
+  oldPathBytes?: string;
+};
+
+export type Person = { name: string; email: string; time: number };
+
+export type DetailsNote = "renames_skipped" | "lines_unavailable";
+
+export type CommitDetails = {
+  oid: string;
+  parents: string[];
+  author: Person;
+  committer: Person;
+  message: string;
+  base: string | null;
+  boundary?: true;
+  files: ChangedFile[];
+  totalFiles: number;
+  additions: number | null;
+  deletions: number | null;
+  notes: DetailsNote[];
+};

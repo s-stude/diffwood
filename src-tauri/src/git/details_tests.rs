@@ -2,7 +2,8 @@ use super::*;
 use crate::git::runner::Version;
 use crate::test_support::{cached_script, git, sh, sh_input, tempdir, test_root};
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Instant;
 
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -759,4 +760,195 @@ fn parser_rejects_unknown_statuses_mismatches_and_bad_modes() {
     let mut raw_only_extra = raw("M", &[b"x"]);
     raw_only_extra.extend(num("1", "1", &[b"x"]));
     assert!(parse_diff(&raw_only_extra, false).is_err());
+}
+
+// Request slot (Task 2).
+
+const SLOW_DIFF: &str = "if [ -f \"$dir/slow\" ]; then echo $$ > \"$dir/diff.pid\"; exec sleep 30; fi";
+
+fn slot_git() -> Git {
+    fake(SLOW_DIFF, "exit 2")
+}
+
+fn slow_dir() -> tempfile::TempDir {
+    let t = fake_dir(B);
+    std::fs::write(t.path().join("slow"), "").unwrap();
+    t
+}
+
+fn wait_for(what: &str, cond: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !cond() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn diff_pid(dir: &Path) -> libc::pid_t {
+    wait_for("diff-tree to start", || {
+        std::fs::read_to_string(dir.join("diff.pid")).is_ok_and(|s| s.ends_with('\n'))
+    });
+    std::fs::read_to_string(dir.join("diff.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+fn group_gone(pgid: libc::pid_t) -> bool {
+    unsafe { libc::kill(-pgid, 0) != 0 }
+}
+
+type Started = std::thread::JoinHandle<AppResult<CommitDetails>>;
+
+fn start_slow(details: &Arc<Details>, id: SessionId, dir: &Path) -> Started {
+    let (d, dir) = (details.clone(), dir.to_path_buf());
+    std::thread::spawn(move || d.get(&slot_git(), id, &dir, A, Some(B)))
+}
+
+fn ends_cancelled(handle: Started, since: Instant) {
+    let r = handle.join().unwrap();
+    assert_eq!(r.unwrap_err().code, ErrorCode::Cancelled);
+    assert!(since.elapsed() < Duration::from_secs(1), "took {:?}", since.elapsed());
+}
+
+#[test]
+fn a_newer_request_cancels_an_older_slow_one_and_kills_its_group() {
+    let details = Arc::new(Details::default());
+    let slow = slow_dir();
+    let old = start_slow(&details, sid(1, 1), slow.path());
+    let pgid = diff_pid(slow.path());
+    let quick = fake_dir(B);
+    let since = Instant::now();
+    let d = details.get(&slot_git(), sid(1, 2), quick.path(), A, Some(B)).unwrap();
+    assert!(d.files.is_empty());
+    ends_cancelled(old, since);
+    assert!(group_gone(pgid));
+}
+
+#[test]
+fn close_without_a_new_request_stops_a_slow_one() {
+    let details = Arc::new(Details::default());
+    let slow = slow_dir();
+    let old = start_slow(&details, sid(1, 1), slow.path());
+    let pgid = diff_pid(slow.path());
+    let since = Instant::now();
+    details.close(sid(1, 2)).unwrap();
+    ends_cancelled(old, since);
+    assert!(group_gone(pgid));
+}
+
+#[test]
+fn an_old_or_equal_intent_is_cancelled_without_a_spawn() {
+    let details = Details::default();
+    let t = fake_dir(B);
+    details.close(sid(2, 5)).unwrap();
+    for id in [sid(2, 5), sid(2, 4), sid(1, 9)] {
+        let err = details.get(&slot_git(), id, t.path(), A, Some(B)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Cancelled, "{id:?}");
+        assert_eq!(details.close(id).unwrap_err().code, ErrorCode::Cancelled);
+    }
+    assert!(calls(t.path()).is_empty());
+    details.get(&slot_git(), sid(3, 0), t.path(), A, Some(B)).unwrap();
+}
+
+#[test]
+fn a_late_old_close_does_not_cancel_a_newer_request() {
+    let details = Arc::new(Details::default());
+    let slow = slow_dir();
+    let running = start_slow(&details, sid(1, 3), slow.path());
+    let pgid = diff_pid(slow.path());
+    assert_eq!(details.close(sid(1, 2)).unwrap_err().code, ErrorCode::Cancelled);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!group_gone(pgid), "the newer request must keep running");
+    let since = Instant::now();
+    details.close(sid(1, 4)).unwrap();
+    ends_cancelled(running, since);
+}
+
+#[derive(Default)]
+struct Gate {
+    state: Mutex<(bool, bool)>,
+    cv: Condvar,
+}
+
+impl Gate {
+    fn pass(&self) {
+        let mut g = self.state.lock().unwrap();
+        g.0 = true;
+        self.cv.notify_all();
+        while !g.1 {
+            g = self.cv.wait(g).unwrap();
+        }
+    }
+    fn open(&self) {
+        self.state.lock().unwrap().1 = true;
+        self.cv.notify_all();
+    }
+    fn wait_entered(&self) {
+        let mut g = self.state.lock().unwrap();
+        while !g.0 {
+            g = self.cv.wait(g).unwrap();
+        }
+    }
+}
+
+// Holds the read at the `n`-th time it reaches `stage` (counted from 1).
+fn gated(stage: Stage, n: usize) -> (Arc<Details>, Arc<Gate>) {
+    let gate = Arc::new(Gate::default());
+    let g2 = gate.clone();
+    let seen = std::sync::atomic::AtomicUsize::new(0);
+    let reader = Reader::default().with_hook(Box::new(move |s, _| {
+        if s == stage && seen.fetch_add(1, Ordering::SeqCst) + 1 == n {
+            g2.pass();
+        }
+    }));
+    (Arc::new(Details::new(reader)), gate)
+}
+
+#[test]
+fn a_cancel_between_metadata_and_diff_spawns_no_diff() {
+    let (details, gate) = gated(Stage::BeforeDiff, 1);
+    let t = fake_dir(B);
+    let handle = start_slow(&details, sid(1, 1), t.path());
+    gate.wait_entered();
+    details.close(sid(1, 2)).unwrap();
+    gate.open();
+    let r = handle.join().unwrap();
+    assert_eq!(r.unwrap_err().code, ErrorCode::Cancelled);
+    assert_eq!(calls(t.path()), vec!["show"]);
+}
+
+#[test]
+fn a_cancel_after_the_output_is_collected_is_still_cancelled() {
+    let (details, gate) = gated(Stage::Collected, 2);
+    let t = fake_dir(B);
+    let handle = start_slow(&details, sid(1, 1), t.path());
+    gate.wait_entered();
+    details.close(sid(1, 2)).unwrap();
+    gate.open();
+    let r = handle.join().unwrap();
+    assert_eq!(r.unwrap_err().code, ErrorCode::Cancelled);
+    assert_eq!(calls(t.path()), vec!["show", "diff-tree"]);
+}
+
+#[test]
+fn shutdown_stops_a_slow_request_and_refuses_new_ones() {
+    let details = Arc::new(Details::default());
+    let slow = slow_dir();
+    let old = start_slow(&details, sid(1, 1), slow.path());
+    let pgid = diff_pid(slow.path());
+    let since = Instant::now();
+    details.shutdown();
+    assert!(
+        since.elapsed() < Duration::from_millis(1100),
+        "took {:?}",
+        since.elapsed()
+    );
+    assert!(group_gone(pgid));
+    ends_cancelled(old, since);
+    let t = fake_dir(B);
+    let err = details.get(&slot_git(), sid(9, 9), t.path(), A, Some(B)).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Cancelled);
+    assert!(calls(t.path()).is_empty());
 }

@@ -5,8 +5,8 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -144,7 +144,9 @@ struct ReqState {
 // group that runs at that moment; a spawn happens only under the state lock and only while the
 // request is not cancelled.
 pub struct Request {
-    pub id: SessionId,
+    // Read by the test hook only.
+    #[cfg_attr(not(test), allow(dead_code))]
+    id: SessionId,
     flag: AtomicBool,
     state: Mutex<ReqState>,
     changed: Condvar,
@@ -175,6 +177,126 @@ impl Request {
 
     pub fn is_cancelled(&self) -> bool {
         self.lock().cancelled
+    }
+
+    // No process of this request is left (its last child is reaped).
+    fn idle(&self) -> bool {
+        !self.lock().running
+    }
+
+    fn wait_idle(&self, limit: Duration) {
+        let deadline = Instant::now() + limit;
+        let mut g = self.lock();
+        while g.running {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            g = match self.changed.wait_timeout(g, left) {
+                Ok((g, _)) => g,
+                Err(p) => p.into_inner().0,
+            };
+        }
+    }
+}
+
+#[derive(Default)]
+struct Slot {
+    latest: Option<SessionId>,
+    current: Option<Arc<Request>>,
+    // Cancelled requests whose process may still be reaped; shutdown waits for them too.
+    retired: Vec<Arc<Request>>,
+    shutting_down: bool,
+}
+
+// One details read at a time per app (Design → Request order and cancel). Only an intent newer
+// than every intent seen so far claims the slot; it cancels the current read at once.
+pub struct Details {
+    slot: Mutex<Slot>,
+    reader: Reader,
+}
+
+impl Default for Details {
+    fn default() -> Self {
+        Self::new(Reader::default())
+    }
+}
+
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(1);
+
+impl Details {
+    pub fn new(reader: Reader) -> Self {
+        Self {
+            slot: Mutex::new(Slot::default()),
+            reader,
+        }
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Slot> {
+        self.slot.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn claim(slot: &mut Slot, id: SessionId) -> AppResult<()> {
+        if slot.shutting_down || slot.latest.is_some_and(|latest| id <= latest) {
+            return Err(cancelled());
+        }
+        slot.latest = Some(id);
+        if let Some(old) = slot.current.take() {
+            old.cancel();
+            slot.retired.retain(|r| !r.idle());
+            slot.retired.push(old);
+        }
+        Ok(())
+    }
+
+    pub fn close(&self, id: SessionId) -> AppResult<()> {
+        Self::claim(&mut self.slot(), id)
+    }
+
+    pub fn get(
+        &self,
+        git: &Git,
+        id: SessionId,
+        root: &Path,
+        oid: &str,
+        parent: Option<&str>,
+    ) -> AppResult<CommitDetails> {
+        let req = Arc::new(Request::new(id));
+        {
+            let mut slot = self.slot();
+            Self::claim(&mut slot, id)?;
+            slot.current = Some(req.clone());
+        }
+        let result = self.reader.read(git, &req, root, oid, parent);
+        {
+            let mut slot = self.slot();
+            if slot.current.as_ref().is_some_and(|r| Arc::ptr_eq(r, &req)) {
+                slot.current = None;
+            }
+        }
+        if req.is_cancelled() {
+            return Err(cancelled());
+        }
+        result
+    }
+
+    // No new claims; the current read is cancelled, and the wait covers it and the retired
+    // reads that are still being reaped, within one budget.
+    pub fn shutdown(&self) {
+        let all: Vec<Arc<Request>> = {
+            let mut slot = self.slot();
+            slot.shutting_down = true;
+            let mut all = std::mem::take(&mut slot.retired);
+            all.extend(slot.current.take());
+            all
+        };
+        let deadline = Instant::now() + SHUTDOWN_WAIT;
+        for r in &all {
+            r.cancel();
+        }
+        for r in &all {
+            r.wait_idle(deadline.saturating_duration_since(Instant::now()));
+        }
     }
 }
 
