@@ -39,4 +39,16 @@ describe("RefBadges", () => {
     const count = [...container.querySelectorAll("span")].find((e) => e.textContent === "+1")!;
     expect(count.className).toContain("shrink-0");
   });
+
+  it("the count is outside the clipped label group, so label minimums cannot hide it", () => {
+    const labels = Array.from({ length: 1000 }, (_, i) => long(i));
+    const { getByTestId } = render(<RefBadges labels={labels} max={2} />);
+    const group = getByTestId("ref-labels");
+    const count = getByTestId("ref-count");
+    expect(count.textContent).toBe("+998");
+    expect(group.contains(count)).toBe(false);
+    expect(group.className).toContain("min-w-0");
+    expect(group.className).toContain("overflow-hidden");
+    expect(count.className).toContain("shrink-0");
+  });
 });

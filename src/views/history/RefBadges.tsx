@@ -27,7 +27,8 @@ function Badge({ label, first }: { label: Label; first: boolean }) {
   );
 }
 
-// Labels shrink with an ellipsis; "+N" never shrinks and counts every label not shown.
+// Labels shrink with an ellipsis inside their own clipped group; "+N" sits outside that group,
+// so the labels' minimum widths can never push it out of the cell. It counts every label not shown.
 function RefBadgesImpl({ labels, max }: { labels: readonly Label[]; max: number }) {
   const shown = labels.slice(0, max);
   const rest = labels.length - shown.length;
@@ -36,10 +37,19 @@ function RefBadgesImpl({ labels, max }: { labels: readonly Label[]; max: number 
       className="flex min-w-0 items-center gap-1 overflow-hidden"
       title={labels.map((l) => l.name).join(", ")}
     >
-      {shown.map((l, i) => (
-        <Badge key={l.full} label={l} first={i === 0} />
-      ))}
-      {rest > 0 ? <span className="shrink-0 text-[11px] text-mute">+{rest}</span> : null}
+      <div
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
+        data-testid="ref-labels"
+      >
+        {shown.map((l, i) => (
+          <Badge key={l.full} label={l} first={i === 0} />
+        ))}
+      </div>
+      {rest > 0 ? (
+        <span className="shrink-0 text-[11px] text-mute" data-testid="ref-count">
+          +{rest}
+        </span>
+      ) : null}
     </div>
   );
 }
