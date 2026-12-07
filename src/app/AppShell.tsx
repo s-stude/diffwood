@@ -1,4 +1,5 @@
-import { ChevronDown, Folder, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { RefreshCw, TriangleAlert, X } from "lucide-react";
+import RepositorySelector from "../components/RepositorySelector";
 import TabBar from "../components/TabBar";
 import TitleBar from "../components/TitleBar";
 import { displayPath } from "../services/paths";
@@ -14,22 +15,22 @@ export default function AppShell({ repository }: Props) {
   const busy = useApp((s) => s.busy);
   const chooseAndOpen = useApp((s) => s.chooseAndOpen);
   const dismissSwitchError = useApp((s) => s.dismissSwitchError);
+  const recent = useApp((s) => s.recent);
+  const openPath = useApp((s) => s.openPath);
+  const clearRecentRepositories = useApp((s) => s.clearRecentRepositories);
   const path = displayPath(repository.root, home);
 
   return (
     <div className="flex h-full flex-col">
       <TitleBar>
-        <button
-          type="button"
-          onClick={() => void chooseAndOpen()}
-          disabled={busy}
-          title={repository.root}
-          className="ml-3 flex h-[26px] min-w-0 items-center gap-1.5 rounded-md pr-1.5 pl-2 hover:bg-[#eeeff1]"
-        >
-          <Folder size={14} strokeWidth={1.75} className="shrink-0 text-mute" />
-          <span className="truncate font-medium">{path}</span>
-          <ChevronDown size={13} strokeWidth={1.75} className="shrink-0 text-mute" />
-        </button>
+        <RepositorySelector
+          current={{ root: repository.root, label: path }}
+          recent={recent.map((root) => ({ root, label: displayPath(root, home) }))}
+          busy={busy}
+          onOpenAnother={() => void chooseAndOpen()}
+          onOpenRecent={(root) => void openPath(root)}
+          onClearRecent={() => void clearRecentRepositories()}
+        />
         <div data-tauri-drag-region className="h-full flex-1" />
         <button
           type="button"
@@ -58,7 +59,8 @@ export default function AppShell({ repository }: Props) {
         </div>
       ) : null}
       <TabBar />
-      <HistoryView repository={repository} />
+      {/* key: a repository switch resets the view state of the tabs */}
+      <HistoryView key={repository.root} repository={repository} />
     </div>
   );
 }

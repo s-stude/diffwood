@@ -230,13 +230,13 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Run the app: open two repositories, restart → the last one opens; rename its folder, restart → Welcome with the message and the other repository in the list.
 
-### [ ] Task 6: Repository menu
+### [x] Task 6: Repository menu
 
 #### Steps:
 
-1. [ ] `RepositorySelector.tsx`: "Open another repository… ⌘O", recent list with a check on the current one, "Clear recent repositories"; Esc and an outside click close it.
-2. [ ] A switch resets the tabs (`idea.md` §2). A failed switch keeps the current repository and its tabs.
-3. [ ] Tests: menu actions call the store; clear keeps the current repository.
+1. [x] `RepositorySelector.tsx`: "Open another repository… ⌘O", recent list with a check on the current one, "Clear recent repositories"; Esc and an outside click close it.
+2. [x] A switch resets the tabs (`idea.md` §2). A failed switch keeps the current repository and its tabs.
+3. [x] Tests: menu actions call the store; clear keeps the current repository.
 
 #### Verification & Tests
 
@@ -280,6 +280,10 @@ One task = one commit; each commit keeps the app working and the checks green.
 - The Welcome screen shows the recent list whenever it is not empty (the mock shows it in the "missing" state only). Agent.
 - Batch 1 review (Codex, chat-000 msg-006), fixed in a `fix:` commit: partial clones by all three promisor forms; one deadline for exit and output with process-group kill (a descendant that holds stdout cannot block); exact line-prefix error matching; "unborn" only when the branch ref is missing (`show-ref` exit 1), a ref to a missing commit is `git_failed`; ownership message without a shell command; `-lc` instead of `-ilc`; override checked before the shell probe; next candidate tried after a failure, non-executable files skipped. Agent, from review.
 - Not applied from the review: test temp folders under `./tmp`. A folder inside this repository is found by Git discovery, and the runner removes `GIT_CEILING_DIRECTORIES` with all `GIT_*`, so plain-folder fixtures would break. The user's `./tmp` rule is for the agent's own scratch files. Agent.
+- Task 6: there is no tab state before M5, so "a switch resets the tabs" is done with `key={repository.root}` on the history view; M5 resets the tab store on a switch. Agent.
+- Component tests use `@testing-library/react` + `happy-dom`, enabled per file (`// @vitest-environment happy-dom`); store and service tests stay in Node. Agent.
+- Clicking the current repository in the menu only closes the menu (no reopen). Agent.
+- Task 6 manual check: the agent cannot click in the native window; the menu behavior is covered by 6 component tests. The user compares the open menu with the mock preset "Repository menu". Agent.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.
