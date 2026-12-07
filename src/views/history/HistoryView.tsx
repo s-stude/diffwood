@@ -9,6 +9,7 @@ import BranchExplorer from "./BranchExplorer";
 import CommitDrawer from "./CommitDrawer";
 import CommitTable from "./CommitTable";
 import { drawerWidthFor } from "./drawerWidth";
+import ResizeHandle from "./ResizeHandle";
 import { useHistoryKeys } from "./useHistoryKeys";
 
 type Props = { repository: RepositoryInfo; openedId: number };
@@ -48,11 +49,19 @@ function Main({ store, details }: { store: HistoryStore; details: DetailsStore |
   const open = useStore(store, (s) => s.drawer && s.selection !== null);
   const drawerWidth = useStore(store, (s) => s.drawerWidth);
   const [main, measure] = useWidth();
+  const width = drawerWidthFor(drawerWidth, main);
   return (
     <div ref={measure} className="flex min-h-0 min-w-0 flex-1">
       <CommitTable store={store} />
       {open && details ? (
-        <CommitDrawer store={store} details={details} width={drawerWidthFor(drawerWidth, main)} />
+        <>
+          <ResizeHandle
+            width={width}
+            clamp={(w) => drawerWidthFor(w, main)}
+            onResize={store.getState().setDrawerWidth}
+          />
+          <CommitDrawer store={store} details={details} width={width} />
+        </>
       ) : null}
     </div>
   );

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { createDetailsStore, type DetailsStore } from "../../app/details";
@@ -13,6 +13,17 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
 }));
 
 afterEach(cleanup);
+
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get: () => 480,
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => 320,
+  });
+});
 
 const never = () => new Promise<never>(() => undefined);
 const P1 = "1".repeat(40);
@@ -147,6 +158,35 @@ describe("CommitDrawer", () => {
     expect(screen.queryByText(/^\+/)).toBeNull();
     act(() => store.setState({ findFailed: NOT_LOADED }));
     expect(screen.getByText(NOT_LOADED)).toBeTruthy();
+  });
+
+  it("lists the files; a collapsed folder stays collapsed for the next commit", async () => {
+    const c = commit([P1]);
+    const file = (path: string) => ({
+      status: "M" as const,
+      path,
+      oldKind: "file" as const,
+      newKind: "file" as const,
+      additions: 1,
+      deletions: 0,
+    });
+    const { store, detailsStore } = setup(
+      c,
+      details(c, { files: [file("src/a.ts"), file("top.txt")], totalFiles: 2 }),
+    );
+    expect(await screen.findByText("a.ts")).toBeTruthy();
+    fireEvent.click(screen.getByText("src"));
+    expect(screen.queryByText("a.ts")).toBeNull();
+    const next = commit([P1], { oid: "f".repeat(40), subject: "Next" });
+    act(() => {
+      store.setState({ selection: { commit: next, index: 1 } });
+      detailsStore.setState({
+        details: details(next, { files: [file("src/b.ts"), file("z.txt")], totalFiles: 2 }),
+      });
+    });
+    expect(await screen.findByText("z.txt")).toBeTruthy();
+    expect(screen.getByText("src")).toBeTruthy();
+    expect(screen.queryByText("b.ts")).toBeNull();
   });
 
   it("an error shows with Retry; ✕ closes the drawer", () => {

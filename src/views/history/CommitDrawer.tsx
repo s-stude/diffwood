@@ -7,6 +7,7 @@ import type { HistoryStore } from "../../app/history";
 import { fullDate, messageBody } from "../../services/format";
 import { refsAt } from "../../services/refsAt";
 import type { CommitDetails, Person } from "../../services/types";
+import FileTree from "./FileTree";
 import { RefBadges } from "./RefBadges";
 
 type Props = { store: HistoryStore; details: DetailsStore; width: number };
@@ -67,10 +68,13 @@ function CopyHash({ oid }: { oid: string }) {
   );
 }
 
-function Files({ d }: { d: CommitDetails }) {
+function Files({ d, store }: { d: CommitDetails; store: HistoryStore }) {
+  const collapsed = useStore(store, (s) => s.fileFolders);
   if (d.boundary) return null;
   if (d.files.length === 0) return <div className="px-4 py-3 text-mute">No changed files</div>;
-  return null;
+  return (
+    <FileTree files={d.files} collapsed={collapsed} onToggle={store.getState().toggleFileFolder} />
+  );
 }
 
 export default function CommitDrawer({ store, details, width }: Props) {
@@ -219,9 +223,9 @@ export default function CommitDrawer({ store, details, width }: Props) {
           partial clone.
         </Notice>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-y-auto" data-testid="drawer-files">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="drawer-files">
         {mine ? (
-          <Files d={mine} />
+          <Files d={mine} store={store} />
         ) : error ? (
           <div className="px-4 py-3" role="alert">
             <div className="text-delfg">{error.message}</div>

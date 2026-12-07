@@ -82,6 +82,8 @@ export type HistoryState = {
   move: (delta: number) => void;
   selectOid: (oid: string) => Promise<void>;
   closeDrawer: () => void;
+  setDrawerWidth: (width: number) => void;
+  toggleFileFolder: (key: string) => void;
   // The table reports the first row it shows (no store update): ↑ ↓ start there when the
   // selection has no loaded row.
   reportFirstVisible: (index: number) => void;
@@ -467,6 +469,16 @@ export function createHistoryStore(
         stopSearch();
         set({ drawer: false, finding: false, findFailed: null });
       },
+
+      setDrawerWidth: (drawerWidth) => set({ drawerWidth }),
+
+      toggleFileFolder: (key) =>
+        set((s) => {
+          const fileFolders = new Set(s.fileFolders);
+          if (fileFolders.has(key)) fileFolders.delete(key);
+          else fileFolders.add(key);
+          return { fileFolders };
+        }),
 
       reportFirstVisible: (index) => {
         firstVisible = index;

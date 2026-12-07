@@ -268,13 +268,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. Run the app on `tmp/m4-probe/repo`: root, merge, octopus, rename, Latin-1 message; window at 900 px with the drawer open: no horizontal scroll.
 
-### [ ] Task 5: Changed files tree and resize
+### [x] Task 5: Changed files tree and resize
 
 #### Steps:
 
-1. [ ] `fileTree.ts` + `FileTree.tsx` (Design → Changed files tree), virtualized in the drawer; folder collapse through `fileFolders`.
-2. [ ] Drawer resize handle (Design → Resize).
-3. [ ] Tests: rows for nested paths with folders first and names sorted; the three colliding non-UTF-8 names (files and folders) give separate rows with separate keys and separate selection; `D a` + `A a/b` show a file `a` and a folder `a`; a text file from the partial fallback shows no counts and no `bin`, and the header has no totals; a folder chain becomes one row and splits when a second child appears; collapse hides a folder's rows and stays across commits; status letters and classes; `bin` and `sub`; a rename title has "from"; a D row is struck through; "name is not UTF-8" title; 10 000 files render only the visible rows; resize clamps at 260, 560 and the main-area limit.
+1. [x] `fileTree.ts` + `FileTree.tsx` (Design → Changed files tree), virtualized in the drawer; folder collapse through `fileFolders`.
+2. [x] Drawer resize handle (Design → Resize).
+3. [x] Tests: rows for nested paths with folders first and names sorted; the three colliding non-UTF-8 names (files and folders) give separate rows with separate keys and separate selection; `D a` + `A a/b` show a file `a` and a folder `a`; a text file from the partial fallback shows no counts and no `bin`, and the header has no totals; a folder chain becomes one row and splits when a second child appears; collapse hides a folder's rows and stays across commits; status letters and classes; `bin` and `sub`; a rename title has "from"; a D row is struck through; "name is not UTF-8" title; 10 000 files render only the visible rows; resize clamps at 260, 560 and the main-area limit.
 
 #### Verification & Tests
 
@@ -325,6 +325,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 4: the details store is made and disposed in the same effect as the history store (`historyMount.ts`, a `WeakMap` from history store to details store), so the table never remounts when it appears. Agent.
 - Task 4: the Refs column hides only when the narrow Refs step does not fit even at the 4-lane cap (`MESSAGE_MIN + Date + 120 + 72 = 544` px), so tables of 544–709 px keep Refs 120 with fewer lanes, as in M3 [code-trace+agent-check: `columns.test.ts`]. Agent.
 - Task 4: until Task 5, the drawer lists no files (only the count, totals, "No changed files" and the notices). The real-app check on `tmp/m4-probe/repo` needs a click; it moves to Task 6 together with the Task 3 key check (dev step mode plus screenshots). Agent.
+- Task 5: a file row and a folder row can have the same path key (`D a` + `A a/b`); React keys and the selection use a type prefix, the collapsed set holds folder keys only. A file row's selected state is local to the tree (highlight only in M4). The tree has its own scroller inside the drawer (a flex column), so the drawer itself never scrolls. The real-app and mock screenshot check moves to Task 6 with the others (the drawer opens only on a click or a key). Agent.
 - Codex review of batch 1 (chat-006 msg-004), accepted by agent: (Major) `closeDrawer()` did not stop a parent search, so a later page could select the parent and open the drawer again, and a far parent kept loading pages [code-trace+agent-check: both new regression tests fail without the fix]. Fix: `closeDrawer()` stops the search and clears `finding` / `findFailed`. The native key check stays a User check (step mode does not test key delivery).
 - Codex approved the plan (chat-005 msg-007), with an implementation note for Task 3: a stopped search also settles its store-change wait and removes its listener, even when no watched field changes.
 
