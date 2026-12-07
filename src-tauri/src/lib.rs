@@ -20,7 +20,10 @@ pub fn run() {
             commands::history_epoch,
             commands::start_history,
             commands::get_commits,
-            commands::close_history
+            commands::close_history,
+            commands::dev_open_path,
+            commands::dev_autoscroll,
+            commands::dev_log
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createHistoryStore, type HistoryDeps } from "../../app/history";
+import type { Commit, HistorySession } from "../../services/types";
+import CommitTable from "./CommitTable";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+afterEach(cleanup);
+
+// happy-dom has no layout: give elements a client size so the virtualizer renders rows.
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get: () => 600,
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => 800,
+  });
+});
+
+const never = () => new Promise<never>(() => undefined);
+const commit = (i: number, parents = 1): Commit => ({
+  oid: `${i.toString(16).padStart(7, "0")}${"0".repeat(33)}`,
+  parents: Array.from({ length: parents }, () => "a".repeat(40)),
+  author: `Author ${i}`,
+  time: 1_700_000_000 + i,
+  subject: `subject ${i}`,
+});
+
+function setup(state: Partial<ReturnType<ReturnType<typeof createHistoryStore>["getState"]>>) {
+  const deps: HistoryDeps = {
+    getBranches: never,
+    getRepositoryInfo: never,
+    startHistory: never,
+    getCommits: vi.fn(never),
+    closeHistory: async () => undefined,
+    nextIntent: async () => ({ epoch: 1, seq: 1 }),
+    setRepositoryInfo: () => undefined,
+  };
+  const store = createHistoryStore(
+    "/r/a",
+    1,
+    { kind: "branch", name: "main", unborn: false },
+    deps,
+  );
+  const session: HistorySession = { session: { epoch: 1, seq: 1 }, oid: "e".repeat(40) };
+  store.setState({
+    refs: [
+      { full: "refs/heads/main", name: "main", kind: "local", target: "e".repeat(40) },
+      { full: "refs/heads/dev", name: "dev", kind: "local", target: "e".repeat(40) },
+    ],
+    selected: "refs/heads/main",
+    session,
+    commitsSession: session,
+    ...state,
+  });
+  render(<CommitTable store={store} />);
+  return { store, deps };
+}
+
+describe("CommitTable", () => {
+  it("renders rows from the store with short hash, author and date", async () => {
+    setup({ commits: [commit(1), commit(2, 2)], done: true });
+    expect(await screen.findByText("subject 1")).toBeTruthy();
+    expect(screen.getByText("Author 2")).toBeTruthy();
+    expect(screen.getByText("0000001")).toBeTruthy();
+    expect(screen.getByText("checked out")).toBeTruthy();
+  });
+
+  it("shows the footer and the exact count when done", async () => {
+    setup({ commits: [commit(1), commit(2)], done: true });
+    expect(await screen.findByText("Start of history")).toBeTruthy();
+    expect(screen.getByText("2 commits")).toBeTruthy();
+  });
+
+  it("shows N+ while more pages exist, and loads more near the end", () => {
+    const { deps } = setup({ commits: [commit(1), commit(2)], done: false });
+    expect(screen.getByText("2+ commits")).toBeTruthy();
+    expect(screen.queryByText("Start of history")).toBeNull();
+    expect(deps.getCommits).toHaveBeenCalledWith({ epoch: 1, seq: 1 }, 2, 500);
+  });
+
+  it("browse only for a branch that is not checked out", () => {
+    setup({ selected: "refs/heads/dev", commits: [commit(1)], done: true });
+    expect(screen.getByText("browse only")).toBeTruthy();
+  });
+
+  it("Retry on an error row calls the store", async () => {
+    const { store } = setup({
+      commits: [commit(1)],
+      done: false,
+      error: { code: "git_timeout", message: "Git did not answer in 20 seconds." },
+    });
+    expect(await screen.findByText(/Git did not answer/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(store.getState().error).toBeNull();
+    expect(store.getState().commits).toEqual([]);
+    expect(store.getState().loadingCommits).toBe(true);
+  });
+
+  it("shows the empty state of an unborn branch and the loading skeleton", () => {
+    setup({ commits: [], done: true, emptyText: "No commits yet on main" });
+    expect(screen.getByText("No commits yet on main")).toBeTruthy();
+    cleanup();
+    setup({ commits: [], commitsSession: null, loadingCommits: true });
+    expect(screen.getByLabelText("Loading history")).toBeTruthy();
+  });
+
+  it("shows the notice and dismisses it", () => {
+    const { store } = setup({
+      commits: [commit(1)],
+      done: true,
+      notice: "The branch dev no longer exists.",
+    });
+    fireEvent.click(screen.getByTitle("Dismiss"));
+    expect(store.getState().notice).toBeNull();
+  });
+});

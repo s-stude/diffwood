@@ -494,3 +494,21 @@ describe("cancel opening", () => {
     expect(s.getState().welcomeError?.code).toBe("not_a_repository");
   });
 });
+
+describe("dev open path", () => {
+  it("opens the path and never loads or saves settings", async () => {
+    const settings = memory({ recentRepositories: ["/r/x"], lastRepository: "/r/x" });
+    const s = await started({ settings, devOpenPath: async () => "/r/fixture" });
+    expect(s.getState().repository?.root).toBe("/r/fixture");
+    expect(s.getState().starting).toBe(false);
+    expect(s.getState().recent).toEqual(["/r/fixture"]);
+    expect(settings.saves).toBe(0);
+    expect(settings.data.lastRepository).toBe("/r/x");
+  });
+
+  it("starts normally without a dev path", async () => {
+    const settings = memory({ recentRepositories: ["/r/x"], lastRepository: "/r/x" });
+    const s = await started({ settings, devOpenPath: async () => null });
+    expect(s.getState().repository?.root).toBe("/r/x");
+  });
+});

@@ -1,6 +1,6 @@
 import { createStore, useStore } from "zustand";
 import { chooseFolder } from "../services/dialog";
-import { openRepository, toAppError } from "../services/git";
+import { devOpenPath, openRepository, toAppError } from "../services/git";
 import { addRecent, clearRecent, removeRecent } from "../services/recent";
 import {
   loadSettings,
@@ -14,6 +14,9 @@ export type Deps = {
   openRepository: (path: string) => Promise<RepositoryInfo>;
   chooseFolder: () => Promise<string | null>;
   settings: SettingsBackend;
+  // Debug builds only: a path from GITVIEW_OPEN. The app opens it and never loads or saves
+  // settings, so a check on a test fixture does not change the user's recent list.
+  devOpenPath?: () => Promise<string | null>;
 };
 
 export type AppState = {
@@ -122,6 +125,13 @@ export function createAppStore(deps: Deps) {
       startup: async () => {
         if (startupStarted) return;
         startupStarted = true;
+        const devPath = deps.devOpenPath ? await deps.devOpenPath().catch(() => null) : null;
+        if (devPath) {
+          const open = get().openPath(devPath);
+          set({ starting: false });
+          await open;
+          return;
+        }
         const { settings, error } = await loadSettings(deps.settings);
         const merged = pending.reduce(apply, {
           recent: settings.recentRepositories,
@@ -212,7 +222,12 @@ export function createAppStore(deps: Deps) {
   });
 }
 
-export const appStore = createAppStore({ openRepository, chooseFolder, settings: storeBackend });
+export const appStore = createAppStore({
+  openRepository,
+  chooseFolder,
+  settings: storeBackend,
+  devOpenPath,
+});
 
 export function useApp<T>(selector: (s: AppState) => T): T {
   return useStore(appStore, selector);

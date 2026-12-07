@@ -91,3 +91,27 @@ pub async fn close_history(history: State<'_, HistoryState>, epoch: u64, seq: u6
     let history = history.inner().clone();
     blocking(move || history.close(SessionId { epoch, seq })).await
 }
+
+// Debug builds only: GITVIEW_OPEN=<path> opens that repository at start, without settings.
+#[tauri::command]
+pub fn dev_open_path() -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var("GITVIEW_OPEN").ok().filter(|p| !p.is_empty())
+    } else {
+        None
+    }
+}
+
+// Debug builds only: GITVIEW_AUTOSCROLL=1 makes the commit table scroll to the end by itself
+// and report timings through dev_log (manual performance checks without input automation).
+#[tauri::command]
+pub fn dev_autoscroll() -> bool {
+    cfg!(debug_assertions) && std::env::var("GITVIEW_AUTOSCROLL").is_ok_and(|v| v == "1")
+}
+
+#[tauri::command]
+pub fn dev_log(line: String) {
+    if cfg!(debug_assertions) {
+        eprintln!("[gitview-dev] {line}");
+    }
+}

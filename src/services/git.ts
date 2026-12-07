@@ -85,3 +85,15 @@ export function closeHistory(intent: SessionId): Promise<void> {
     "GitView could not stop the history.",
   );
 }
+
+export async function devOpenPath(): Promise<string | null> {
+  return (await invoke<string | null>("dev_open_path")) ?? null;
+}
+
+export async function devAutoScroll(): Promise<boolean> {
+  return (await invoke<boolean>("dev_autoscroll").catch(() => false)) === true;
+}
+
+export function devLog(line: string): void {
+  void invoke("dev_log", { line }).catch(() => undefined);
+}

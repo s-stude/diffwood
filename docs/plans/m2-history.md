@@ -153,7 +153,7 @@ As in the mock: "Branches" title, search field, sections Local / Remote / Tags w
 ### Commit table
 
 - Header (46 px): ref name, "checked out" when it is the HEAD branch, else "browse only"; right side "N commits" when done, "N+ commits" while more pages exist.
-- Columns: Message (flex), Author 140 px, Date 96 px, Hash 84 px (7 chars, mono). Rows 28 px. Graph and Refs columns come in M3.
+- Columns: Message (flex), Author 140 px, Date 112 px (96 px cut "Nov 15, 2023"; Task 6), Hash 84 px (7 chars, mono). Rows 28 px. Graph and Refs columns come in M3.
 - Date: `Dec 7` in the current year, `Dec 7, 2019` before (the mock shows month and day only; old commits need the year). Title = full local date and time.
 - `@tanstack/react-virtual`, overscan 20. When the last rendered row is within 100 rows of the end, not done, and no request in flight → `loadMore()`.
 - States: loading skeleton (mock "Loading"), "No commits yet", error row with Retry, "Start of history" footer when done.
@@ -251,14 +251,14 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. Run the app on this repository: compare the sidebar with the mock preset "History".
 
-### [ ] Task 6: Commit table with paging
+### [x] Task 6: Commit table with paging
 
 #### Steps:
 
-1. [ ] `npm install @tanstack/react-virtual`.
-2. [ ] `format.ts` (date rule) + tests.
-3. [ ] `CommitTable.tsx`: header, columns, virtual rows, load more, states, "Start of history".
-4. [ ] Component tests: rows render from the store, the footer shows when done, Retry calls the store, the "N+" count.
+1. [x] `npm install @tanstack/react-virtual`.
+2. [x] `format.ts` (date rule) + tests.
+3. [x] `CommitTable.tsx`: header, columns, virtual rows, load more, states, "Start of history".
+4. [x] Component tests: rows render from the store, the footer shows when done, Retry calls the store, the "N+" count.
 
 #### Verification & Tests
 
@@ -287,6 +287,10 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- Task 6 check in `tauri dev` on `tmp/fixtures/history-50k` with the debug-only autoscroll: 51 000 commits to "Start of history"; first page 643 ms after page load (dev build, includes Vite page load and app start); 101 page gaps, average 34.0 ms, max 53.0 ms; longest frame gap 30.0 ms, so no freeze; no `git log` process left after the end [code-trace+agent-check: dev log line, screenshots `tmp/t6-50k*.png`]. Agent.
+- Debug-only start options (agent, Task 6): `GITVIEW_OPEN=<path>` opens that repository at start and never loads or saves settings (the user's `settings.json` stays untouched; dev and packaged share it, see Deferred); `GITVIEW_AUTOSCROLL=1` scrolls the commit table to the end on every frame and prints timings to the dev log through `dev_log`. Both commands return nothing in release builds (`cfg!(debug_assertions)`). Reason: the agent cannot drive the native folder dialog or input events without a macOS accessibility permission, and must not change user data. Reverse: remove `dev_open_path`, `dev_autoscroll`, `dev_log` and `devAutoScroll.ts`.
+- Correction: the earlier "no `git log -z` process left" checks (Task 3, fix commit) used the pattern `git log -z`, which does not match real Git (`git -C <dir> log -z …`); they were valid only for the fake scripts. Rechecked with `log -z --topo-order` after `cargo test` and after the 50k app run: none left [code-trace+agent-check]. Agent.
+- TanStack Virtual: the React-hooks lint rule `incompatible-library` is disabled on the one `useVirtualizer` line (the React Compiler cannot memoize its functions; the table re-renders on scroll anyway). Agent.
 - Task 5 details (agent): sections without refs show with count 0 when no search is set (as in the mock); tags use a tag icon (the mock uses the branch icon for all rows); a ref with `target: null` is a disabled row with a hint; the detached-HEAD row shows only without a search. Checked in `tauri dev` on this repository against the mock preset "History" (screenshot `tmp/t5-dev.png`) [code-trace+agent-check].
 - Codex batch 1 review (chat-002 msg-003), accepted by agent; each finding reproduced with a failing test first: (Major) shutdown returned while a resolve child still ran, and replaced sessions were not waited for → the resolve is spawned under the session lock with its group registered (`collect_limited`), retired sessions stay in the slot until reaped, shutdown cancels and waits for all of them within 1 s; (Major) a stderr read error counted as EOF → it is `git_failed`; (Minor) a known cut record waited for the page deadline → it fails at once; (Minor) queue and record limits could be passed by one record or by the NUL bytes → exact limits with boundary tests. Design text updated. The spawn-lock comment now says it covers only spawns through `process::spawn` (Codex). Also: a cancel drops the record queue (agent).
 - Test fixtures: fake-Git scripts and their data paths use `$dir` (the `-C` folder), so the script text is the same in every run and the cache in `tmp/rust-tests/fakes` stops growing (it grew by 13 scripts per run, which made the M1 locate timing test fail again). Agent.
