@@ -1,3 +1,4 @@
+pub mod history;
 pub mod locate;
 pub mod process;
 pub mod refs;

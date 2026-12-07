@@ -1,10 +1,10 @@
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use super::process::{Limited, run_limited};
+use super::process::{Captured, Limited, run_limited, spawn};
 use crate::error::{AppError, AppResult, ErrorCode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,6 +37,16 @@ pub struct GitOutput {
     pub status: i32,
     pub stdout: Vec<u8>,
     pub stderr: String,
+}
+
+impl From<Captured> for GitOutput {
+    fn from(c: Captured) -> Self {
+        GitOutput {
+            status: c.status.code().unwrap_or(-1),
+            stdout: c.stdout,
+            stderr: String::from_utf8_lossy(&c.stderr).into_owned(),
+        }
+    }
 }
 
 impl GitOutput {
@@ -113,9 +123,10 @@ impl Git {
     // Runs git and returns its status and output. A non-zero status is not an error here:
     // the caller decides what it means (for example `symbolic-ref` exit 1 = detached HEAD).
     pub fn run(&self, dir: &Path, args: &[&str]) -> AppResult<GitOutput> {
-        let out = self
-            .command(dir, args)
-            .output()
+        let mut cmd = self.command(dir, args);
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let out = spawn(&mut cmd)
+            .and_then(|child| child.wait_with_output())
             .map_err(|e| spawn_error(&e, &self.exe))?;
         Ok(GitOutput {
             status: out.status.code().unwrap_or(-1),
@@ -128,29 +139,28 @@ impl Git {
     // read errors are errors, so a cut output never looks complete.
     pub fn run_limited(&self, dir: &Path, args: &[&str], timeout: Duration, max_bytes: usize) -> AppResult<GitOutput> {
         let what = args.first().copied().unwrap_or("");
-        match run_limited(self.command(dir, args), timeout, max_bytes) {
-            Ok(c) => Ok(GitOutput {
-                status: c.status.code().unwrap_or(-1),
-                stdout: c.stdout,
-                stderr: String::from_utf8_lossy(&c.stderr).into_owned(),
-            }),
-            Err(Limited::Spawn(e)) => Err(spawn_error(&e, &self.exe)),
-            Err(Limited::Timeout) => Err(AppError::new(
+        run_limited(self.command(dir, args), timeout, max_bytes)
+            .map(GitOutput::from)
+            .map_err(|e| self.limited_error(e, what, timeout))
+    }
+
+    pub fn limited_error(&self, err: Limited, what: &str, timeout: Duration) -> AppError {
+        match err {
+            Limited::Spawn(e) => spawn_error(&e, &self.exe),
+            Limited::Timeout => AppError::new(
                 ErrorCode::GitTimeout,
                 format!(
                     "Git did not answer in {} seconds (git {what}).",
                     timeout.as_secs().max(1)
                 ),
-            )),
-            Err(Limited::TooLarge) => Err(AppError::new(
+            ),
+            Limited::TooLarge => AppError::new(
                 ErrorCode::OutputTooLarge,
                 format!("The output of git {what} is too large to show."),
-            )),
-            Err(Limited::Io(e)) => Err(AppError::new(
-                ErrorCode::GitFailed,
-                format!("Cannot read the output of git {what}."),
-            )
-            .with_detail(e.to_string())),
+            ),
+            Limited::Io(e) => AppError::new(ErrorCode::GitFailed, format!("Cannot read the output of git {what}."))
+                .with_detail(e.to_string()),
+            Limited::Cancelled => AppError::new(ErrorCode::GitFailed, format!("git {what} was stopped.")),
         }
     }
 }

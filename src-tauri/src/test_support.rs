@@ -30,8 +30,7 @@ pub fn sh(dir: &Path, args: &[&str]) -> String {
             cmd.env_remove(k);
         }
     }
-    let out = cmd
-        .env("GIT_CEILING_DIRECTORIES", test_root())
+    cmd.env("GIT_CEILING_DIRECTORIES", test_root())
         .current_dir(dir)
         .args([
             "-c",
@@ -50,7 +49,11 @@ pub fn sh(dir: &Path, args: &[&str]) -> String {
             "protocol.file.allow=always",
         ])
         .args(args)
-        .output()
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let out = crate::git::process::spawn(&mut cmd)
+        .and_then(|c| c.wait_with_output())
         .unwrap();
     assert!(
         out.status.success(),

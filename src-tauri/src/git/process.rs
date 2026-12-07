@@ -1,7 +1,8 @@
 use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 #[derive(Debug)]
@@ -72,12 +73,22 @@ pub fn run_with_deadline(cmd: Command, timeout: Duration, cap: usize) -> io::Res
     Ok(Some(Captured { status, stdout, stderr }))
 }
 
+static SPAWN_LOCK: Mutex<()> = Mutex::new(());
+
+// On macOS, Rust std makes a pipe with pipe() and sets FD_CLOEXEC in a second step. A child
+// that another thread spawns between the two steps inherits the pipe and holds it open, so a
+// reader can wait for EOF until that unrelated child exits. All spawns take this lock.
+pub fn spawn(cmd: &mut Command) -> io::Result<Child> {
+    let _guard = SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    cmd.spawn()
+}
+
 pub fn spawn_in_group(mut cmd: Command) -> io::Result<(Child, libc::pid_t)> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
-    let child = cmd.spawn()?;
+    let child = spawn(&mut cmd)?;
     let pgid = child.id() as libc::pid_t;
     Ok((child, pgid))
 }
@@ -95,6 +106,7 @@ pub enum Limited {
     Timeout,
     TooLarge,
     Io(io::Error),
+    Cancelled,
 }
 
 enum Chunk {
@@ -107,6 +119,16 @@ enum Chunk {
 // Same process-group handling as `run_with_deadline`, but a stream larger than `max_bytes`
 // or a read error is an error: a cut output must never look like a complete one.
 pub fn run_limited(cmd: Command, timeout: Duration, max_bytes: usize) -> Result<Captured, Limited> {
+    run_cancellable(cmd, timeout, max_bytes, None)
+}
+
+// `run_limited` that a flag set by another thread stops: the group is killed and reaped.
+pub fn run_cancellable(
+    cmd: Command,
+    timeout: Duration,
+    max_bytes: usize,
+    cancel: Option<&AtomicBool>,
+) -> Result<Captured, Limited> {
     let (mut child, pgid) = spawn_in_group(cmd).map_err(Limited::Spawn)?;
     let deadline = Instant::now() + timeout;
 
@@ -154,6 +176,9 @@ pub fn run_limited(cmd: Command, timeout: Duration, max_bytes: usize) -> Result<
             Ok(Chunk::TooLarge) => return fail(&mut child, Limited::TooLarge),
             Ok(Chunk::Failed(e)) => return fail(&mut child, Limited::Io(e)),
             Err(_) => {}
+        }
+        if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
+            return fail(&mut child, Limited::Cancelled);
         }
         match child.try_wait() {
             Ok(Some(s)) => break s,
@@ -283,5 +308,20 @@ mod tests {
     fn limited_missing_program_is_a_spawn_error() {
         let r = run_limited(Command::new("/nonexistent/x"), Duration::from_secs(1), 16);
         assert!(matches!(r, Err(Limited::Spawn(_))), "{r:?}");
+    }
+
+    #[test]
+    fn cancel_flag_stops_and_reaps_the_child() {
+        let flag = std::sync::Arc::new(AtomicBool::new(false));
+        let f2 = flag.clone();
+        let setter = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            f2.store(true, Ordering::SeqCst);
+        });
+        let start = Instant::now();
+        let r = run_cancellable(sh("sleep 5"), Duration::from_secs(10), 16, Some(&flag));
+        setter.join().unwrap();
+        assert!(matches!(r, Err(Limited::Cancelled)), "{r:?}");
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 }

@@ -193,13 +193,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. No UI change.
 
-### [ ] Task 3: History sessions and `get_commits` (Rust)
+### [x] Task 3: History sessions and `get_commits` (Rust)
 
 #### Steps:
 
-1. [ ] `history.rs`: record parser with the 64 KiB record limit (pure, unit tests); intents and `latest`; `Session` with the state mutex, condvar, supervisor, stdout and stderr readers; `start_history`, `get_commits`, `close_history`.
-2. [ ] Error codes `ref_not_found`, `history_session_expired`, `history_busy`; `RunEvent::Exit` cancels the session and waits up to 1 s for its supervisor.
-3. [ ] Tests (fixtures in `tmp/rust-tests`):
+1. [x] `history.rs`: record parser with the 64 KiB record limit (pure, unit tests); intents and `latest`; `Session` with the state mutex, condvar, supervisor, stdout and stderr readers; `start_history`, `get_commits`, `close_history`.
+2. [x] Error codes `ref_not_found`, `history_session_expired`, `history_busy`; `RunEvent::Exit` cancels the session and waits up to 1 s for its supervisor.
+3. [x] Tests (fixtures in `tmp/rust-tests`):
    - linear history in pages of 2 = one `git log --topo-order` list;
    - a ref moves between two pages (new commit on the branch) → the session still lists the old history; a new session lists the new commit first;
    - unborn HEAD → `ref_not_found` for `HEAD` (the frontend does not call it, but the backend must not fail badly); detached HEAD → `HEAD` session works;
@@ -216,7 +216,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
    - cancel with a full queue and no consumer: the reader and the supervisor end, the child is reaped (no process left: `kill -0` on the pid fails);
    - empty output → one empty page with `done: true`; output of exactly 2 × page size → third page empty with `done: true`;
    - subject with non-UTF-8 bytes → lossy text, no error.
-4. [ ] `#[ignore]` test `history_50k`: build `tmp/fixtures/history-50k` with `fast-import` once; print the time of page 1, page 50 and the whole walk with page size 500.
+4. [x] `#[ignore]` test `history_50k`: build `tmp/fixtures/history-50k` with `fast-import` once; print the time of page 1, page 50 and the whole walk with page size 500.
 
 #### Verification & Tests
 
@@ -287,6 +287,10 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- `history_50k` (release build, `tmp/fixtures/history-50k`: 51 000 commits, a merge every 50, no commit-graph file), three runs: start (resolve + spawn) about 90 ms; page 1 (500) 164–170 ms; page 50 0.55–0.58 ms; whole walk 103 pages in 0.345–0.349 s [code-trace+agent-check]. Agent.
+- Process-wide spawn lock (`process::spawn`), added in Task 3: Rust std on macOS makes a pipe with `pipe()` and sets `FD_CLOEXEC` in a second step, and its `posix_spawn` path does not use `POSIX_SPAWN_CLOEXEC_DEFAULT` [code-trace: `std/src/sys/pipe/unix.rs:34-39`, `std/src/sys/process/unix/unix.rs:456`]. A child that another thread spawns between the two steps inherits the pipe; a long `git log` could then hold the pipe of a concurrent `for-each-ref` open, and `run_limited` would report a timeout [inferred]. The lock is held only during `spawn`, never during a wait (`Git::run` is now spawn + `wait_with_output`, so `open_repository` still waits for the access question without the lock). Not seen in a test; it is a cheap guard. Agent.
+- macOS checks a new executable on its first start, one at a time (40 new scripts: 6.81 s; the same 40 again: 0.19 s) [code-trace+agent-check]. The many new fake-Git scripts of the history tests made the M1 test `git_with_a_background_child_holding_stdout_is_found_in_time` take 2.2–2.7 s (limit 2 s). The history tests now keep fake scripts by content in `tmp/rust-tests/fakes` and reuse them, so a rerun creates no new executables. The first run after a clean `tmp/` can still be slow for that one test. Agent.
+- Task 3 details (agent): `run_limited` got a cancel flag (`run_cancellable`, `Limited::Cancelled`), used for the resolve; `Git::limited_error` maps the other variants; the record size for the byte budgets is the field bytes plus 5 NULs; test builds keep a list of every session and its child pid, so each test checks that every spawned child is reaped (`kill(pid, 0)` fails).
 - Task 2 details (agent): `run_limited` applies `max_bytes` to stdout and to stderr (both are errors on overflow, as the Design says "a stream"); a ref name that is not valid UTF-8 is left out of `get_branches`, because it cannot go to the UI and back without change [inferred]; `read_head` takes a run function, so `open_repository` keeps `run` without a deadline and `get_repository_info` uses `run_limited` with one 15 s deadline for all its reads; `Git::run_ok` had no caller left and was removed; Git fixture helpers moved from `repo.rs` tests to `test_support.rs` (shared by refs and history tests).
 - No `devCsp`. Tauri does not apply the CSP to the Vite dev server page: an inline-script probe in `index.html` ran in `tauri dev` [code-trace+agent-check]. In the packaged `.app` the CSP applies: a probe script from `index.html` (hashed by Tauri at build) ran, and an inline script that it injected at run time was blocked; styles set from script (`style.cssText`), the icon font and IPC worked [code-trace+agent-check: screenshots `tmp/t1-*.png`]. So every CSP check (Task 7) runs on the packaged `.app`, not in dev. Agent.
 - Plan approved by the user for implementation in autopilot, review option B, in a new session (2026-12-07). The three open questions take the recommended answers; the user did not change them. User.

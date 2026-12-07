@@ -15,6 +15,9 @@ pub enum ErrorCode {
     GitFailed,
     GitTimeout,
     OutputTooLarge,
+    RefNotFound,
+    HistorySessionExpired,
+    HistoryBusy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

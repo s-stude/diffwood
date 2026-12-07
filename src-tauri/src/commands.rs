@@ -5,6 +5,7 @@ use tauri::State;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::Git;
+use crate::git::history::{CommitPage, History, HistorySession, SessionId};
 use crate::git::locate::{LocateEnv, locate};
 use crate::git::refs::{self, Ref};
 use crate::git::repo::{self, RepositoryInfo};
@@ -51,4 +52,42 @@ pub async fn get_repository_info(state: State<'_, GitState>, root: String) -> Ap
 pub async fn get_branches(state: State<'_, GitState>, root: String) -> AppResult<Vec<Ref>> {
     let state = state.inner().clone();
     blocking(move || refs::get_branches(&state.get()?, &PathBuf::from(root))).await
+}
+
+pub type HistoryState = Arc<History>;
+
+#[tauri::command]
+pub fn history_epoch(history: State<'_, HistoryState>) -> u64 {
+    history.epoch()
+}
+
+#[tauri::command]
+pub async fn start_history(
+    state: State<'_, GitState>,
+    history: State<'_, HistoryState>,
+    epoch: u64,
+    seq: u64,
+    root: String,
+    rev: String,
+) -> AppResult<HistorySession> {
+    let state = state.inner().clone();
+    let history = history.inner().clone();
+    blocking(move || history.start(&state.get()?, SessionId { epoch, seq }, &PathBuf::from(root), &rev)).await
+}
+
+#[tauri::command]
+pub async fn get_commits(
+    history: State<'_, HistoryState>,
+    session: SessionId,
+    cursor: usize,
+    limit: usize,
+) -> AppResult<CommitPage> {
+    let history = history.inner().clone();
+    blocking(move || history.page(session, cursor, limit)).await
+}
+
+#[tauri::command]
+pub async fn close_history(history: State<'_, HistoryState>, epoch: u64, seq: u64) -> AppResult<()> {
+    let history = history.inner().clone();
+    blocking(move || history.close(SessionId { epoch, seq })).await
 }
