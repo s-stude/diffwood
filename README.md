@@ -34,6 +34,7 @@ Debug builds only (`npm run tauri dev`), for checks without the folder dialog or
 - `GITVIEW_OPEN=<path>` opens that repository at start and does not read or write the settings.
 - `GITVIEW_AUTOSCROLL=1` scrolls the commit table to the end and prints timings (`[gitview-dev] autoscroll: …`).
 - `GITVIEW_DEV_REFRESH=<seconds>` refreshes the history on a timer.
+- `GITVIEW_WINDOW=<width>x<height>` sets the window size at start (for example `900x700`, the minimum width).
 
 ## Notes
 

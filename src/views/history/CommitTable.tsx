@@ -1,11 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useStore } from "zustand";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { TriangleAlert, X } from "lucide-react";
+import { ChevronsLeftRight, ChevronsRightLeft, TriangleAlert, X } from "lucide-react";
 import { HEAD_REV, type HistoryStore } from "../../app/history";
 import { fullDate, shortDate } from "../../services/format";
+import type { GraphRows } from "../../graph/rows";
 import type { Commit } from "../../services/types";
+import { AUTHOR, columnsFor, DATE, HASH, type Columns } from "./columns";
 import { useDevAutoScroll } from "./devAutoScroll";
+import { GraphCell } from "./GraphCell";
 
 type Props = { store: HistoryStore };
 
@@ -13,35 +16,108 @@ const ROW = 28;
 const FOOTER = 48;
 const LOAD_AHEAD = 100;
 
-function Columns() {
+function useWidth(ref: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return width;
+}
+
+type HeaderProps = {
+  cols: Columns;
+  lanes: number;
+  expanded: boolean;
+  onToggle: () => void;
+};
+
+function Header({ cols, lanes, expanded, onToggle }: HeaderProps) {
+  const canToggle = expanded || lanes > cols.cap;
   return (
-    <div className="sticky top-0 z-[1] flex h-7 shrink-0 items-center border-b border-line bg-white text-[12px] text-mute">
+    <div
+      className="sticky top-0 z-[1] flex h-7 shrink-0 items-center border-b border-line bg-white text-[12px] text-mute"
+      style={{ minWidth: expanded ? cols.minWidth : undefined }}
+    >
+      <div
+        className="flex shrink-0 items-center gap-1 overflow-hidden pl-1"
+        style={{ width: cols.graph }}
+      >
+        <span className="truncate">Graph</span>
+        {canToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={expanded ? "Fit graph" : "Show all lanes"}
+            title={expanded ? "Fit graph" : `Show all lanes (${lanes})`}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-acc hover:bg-[#eef3fc]"
+          >
+            {expanded ? <ChevronsRightLeft size={13} /> : <ChevronsLeftRight size={13} />}
+          </button>
+        ) : null}
+      </div>
       <div className="min-w-0 flex-1 px-4">Message</div>
-      <div className="w-[140px] shrink-0 px-2">Author</div>
-      <div className="w-[112px] shrink-0 px-2">Date</div>
-      <div className="w-[84px] shrink-0 px-3">Hash</div>
+      {cols.author ? (
+        <div className="shrink-0 px-2" style={{ width: AUTHOR }}>
+          Author
+        </div>
+      ) : null}
+      <div className="shrink-0 px-2" style={{ width: DATE }}>
+        Date
+      </div>
+      {cols.hash ? (
+        <div className="shrink-0 px-3" style={{ width: HASH }}>
+          Hash
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function CommitRow({ c }: { c: Commit }) {
+type RowProps = { c: Commit; cols: Columns; rows: GraphRows; index: number; lanes: number };
+
+function CommitRow({ c, cols, rows, index, lanes }: RowProps) {
   return (
     <>
+      <div className="shrink-0 overflow-hidden" style={{ width: cols.graph }}>
+        <GraphCell rows={rows} index={index} lanes={lanes} />
+      </div>
       <div
         className={`min-w-0 flex-1 truncate px-4 ${c.parents.length > 1 ? "text-[#4b5563]" : ""}`}
         title={c.subject}
       >
         {c.subject}
       </div>
-      <div className="w-[140px] shrink-0 truncate px-2 text-mute" title={c.author}>
-        {c.author}
-      </div>
-      <div className="w-[112px] shrink-0 truncate px-2 text-mute" title={fullDate(c.time)}>
+      {cols.author ? (
+        <div
+          className="shrink-0 truncate px-2 text-mute"
+          style={{ width: AUTHOR }}
+          title={c.author}
+        >
+          {c.author}
+        </div>
+      ) : null}
+      <div
+        className="shrink-0 truncate px-2 text-mute"
+        style={{ width: DATE }}
+        title={fullDate(c.time)}
+      >
         {shortDate(c.time)}
       </div>
-      <div className="w-[84px] shrink-0 px-3 font-mono text-[12px] text-mute" title={c.oid}>
-        {c.oid.slice(0, 7)}
-      </div>
+      {cols.hash ? (
+        <div
+          className="shrink-0 px-3 font-mono text-[12px] text-mute"
+          style={{ width: HASH }}
+          title={c.oid}
+        >
+          {c.oid.slice(0, 7)}
+        </div>
+      ) : null}
     </>
   );
 }
@@ -75,9 +151,17 @@ export default function CommitTable({ store }: Props) {
   const error = useStore(store, (s) => s.error);
   const emptyText = useStore(store, (s) => s.emptyText);
   const notice = useStore(store, (s) => s.notice);
-  const { retry, loadMore, dismissNotice } = store.getState();
+  const shallow = useStore(store, (s) => s.shallow);
+  const expanded = useStore(store, (s) => s.allLanes);
+  const { retry, loadMore, dismissNotice, toggleAllLanes } = store.getState();
 
   const scroller = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const tableWidth = useWidth(section);
+  // `state.width` only grows within a list; `rows` re-renders the table on each page.
+  const lanes = Math.max(1, list.state.width);
+  const cols = columnsFor(tableWidth, lanes, expanded);
+  const shown = Math.min(lanes, cols.cap);
   const footer = done || loadingMore || error ? 1 : 0;
   const count = rows + footer;
   // TanStack Virtual returns functions that the React Compiler cannot memoize; this component
@@ -131,15 +215,21 @@ export default function CommitTable({ store }: Props) {
   } else if (loading && rows === 0) {
     body = (
       <div className="min-h-0 flex-1 overflow-hidden">
-        <Columns />
+        <Header cols={cols} lanes={lanes} expanded={expanded} onToggle={toggleAllLanes} />
         <Skeleton />
       </div>
     );
   } else {
     body = (
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto" data-testid="commit-scroller">
-        <Columns />
-        <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        <Header cols={cols} lanes={lanes} expanded={expanded} onToggle={toggleAllLanes} />
+        <div
+          className="relative"
+          style={{
+            height: virtualizer.getTotalSize(),
+            minWidth: expanded ? cols.minWidth : undefined,
+          }}
+        >
           {items.map((item) => {
             const c = list.commitAt(item.index);
             const style = { transform: `translateY(${item.start}px)` };
@@ -150,7 +240,7 @@ export default function CommitTable({ store }: Props) {
                   style={style}
                   className="absolute top-0 left-0 flex h-7 w-full items-center border-b border-[#f3f3f5] hover:bg-[#f6f8fc]"
                 >
-                  <CommitRow c={c} />
+                  <CommitRow c={c} cols={cols} rows={list.rows} index={item.index} lanes={shown} />
                 </div>
               );
             }
@@ -168,7 +258,11 @@ export default function CommitTable({ store }: Props) {
                     </button>
                   </span>
                 ) : done ? (
-                  "Start of history"
+                  shallow ? (
+                    "End of available history (shallow clone)"
+                  ) : (
+                    "Start of history"
+                  )
                 ) : (
                   "Loading…"
                 )}
@@ -181,7 +275,7 @@ export default function CommitTable({ store }: Props) {
   }
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section ref={section} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-[46px] shrink-0 items-center gap-2 border-b border-line px-4">
         <h2 className="truncate text-[15px] font-semibold">{name}</h2>
         <span className="text-mute">Commit history</span>

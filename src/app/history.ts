@@ -51,6 +51,8 @@ export type HistoryState = {
   notice: string | null;
   query: string;
   collapsed: Set<string>;
+  // Graph column shows every lane (horizontal scroll) instead of the cut; per repository.
+  allLanes: boolean;
   load: () => Promise<void>;
   select: (rev: string) => Promise<void>;
   loadMore: () => Promise<void>;
@@ -60,6 +62,7 @@ export type HistoryState = {
   setQuery: (query: string) => void;
   toggle: (key: string) => void;
   dismissNotice: () => void;
+  toggleAllLanes: () => void;
 };
 
 export type HistoryStore = StoreApi<HistoryState>;
@@ -227,6 +230,7 @@ export function createHistoryStore(
       notice: null,
       query: "",
       collapsed: new Set(["tags"]),
+      allLanes: false,
 
       load: async () => {
         const g = begin();
@@ -312,6 +316,8 @@ export function createHistoryStore(
         }),
 
       dismissNotice: () => set({ notice: null }),
+
+      toggleAllLanes: () => set((s) => ({ allLanes: !s.allLanes })),
     };
   });
 }

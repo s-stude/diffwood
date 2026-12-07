@@ -129,3 +129,14 @@ pub fn dev_refresh_seconds() -> u32 {
         0
     }
 }
+
+// Debug builds only: GITVIEW_WINDOW=<width>x<height> sets the window size at start (logical
+// pixels; the window minimum still applies), for layout checks at a given width.
+pub fn dev_window_size() -> Option<(f64, f64)> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let v = std::env::var("GITVIEW_WINDOW").ok()?;
+    let (w, h) = v.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?))
+}

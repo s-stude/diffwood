@@ -13,6 +13,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::GitState::default())
         .manage(commands::HistoryState::default())
+        .setup(|app| {
+            if let (Some((w, h)), Some(window)) = (commands::dev_window_size(), app.get_webview_window("main")) {
+                window.set_size(tauri::LogicalSize::new(w, h))?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::open_repository,
             commands::get_repository_info,

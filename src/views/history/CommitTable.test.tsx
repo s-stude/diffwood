@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CommitList } from "../../app/commitList";
 import { createHistoryStore, type HistoryDeps } from "../../app/history";
 import type { Commit, HistorySession } from "../../services/types";
@@ -18,7 +18,7 @@ beforeAll(() => {
   });
   Object.defineProperty(HTMLElement.prototype, "clientWidth", {
     configurable: true,
-    get: () => 800,
+    get: () => 1200,
   });
 });
 
@@ -121,5 +121,48 @@ describe("CommitTable", () => {
     });
     fireEvent.click(screen.getByTitle("Dismiss"));
     expect(store.getState().notice).toBeNull();
+  });
+
+  it("a page that makes the graph wider redraws the visible rows at the new width", async () => {
+    const { store } = setup({ commits: [commit(1)], done: false });
+    const svgOf = async (text: string) =>
+      (await screen.findByText(text)).parentElement!.querySelector("svg")!;
+    expect((await svgOf("subject 1")).getAttribute("width")).toBe("28");
+    const { list } = store.getState();
+    act(() => {
+      list.append([{ ...commit(2, 2), parents: ["b".repeat(40), "c".repeat(40)] }]);
+      store.setState({ count: list.count });
+    });
+    expect((await svgOf("subject 2")).getAttribute("width")).toBe("56");
+    expect((await svgOf("subject 1")).getAttribute("width")).toBe("56");
+  });
+
+  it("Show all lanes widens the content past the cut; Fit graph goes back", async () => {
+    const wide: Commit = {
+      ...commit(1),
+      parents: Array.from({ length: 30 }, (_, i) => i.toString(16).padStart(40, "b")),
+    };
+    const { store } = setup({ commits: [wide], done: true });
+    const svg = async () =>
+      (await screen.findByText("subject 1")).parentElement!.querySelector("svg")!;
+    expect((await svg()).getAttribute("width")).toBe(String(14 + 14 * 16));
+    fireEvent.click(screen.getByRole("button", { name: "Show all lanes" }));
+    expect(store.getState().allLanes).toBe(true);
+    expect((await svg()).getAttribute("width")).toBe(String(14 + 14 * 30));
+    const rowsBox = screen.getByTestId("commit-scroller").children[1] as HTMLElement;
+    expect(parseInt(rowsBox.style.minWidth)).toBeGreaterThan(1200);
+    fireEvent.click(screen.getByRole("button", { name: "Fit graph" }));
+    expect((await svg()).getAttribute("width")).toBe(String(14 + 14 * 16));
+  });
+
+  it("no toggle while every lane fits", () => {
+    setup({ commits: [commit(1)], done: true });
+    expect(screen.queryByRole("button", { name: "Show all lanes" })).toBeNull();
+  });
+
+  it("the footer says when the history ends at a shallow boundary", async () => {
+    setup({ commits: [commit(1)], done: true, shallow: true });
+    expect(await screen.findByText("End of available history (shallow clone)")).toBeTruthy();
+    expect(screen.queryByText("Start of history")).toBeNull();
   });
 });
