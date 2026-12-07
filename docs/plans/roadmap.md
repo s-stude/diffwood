@@ -139,7 +139,7 @@ See [completed/m2-history.md](completed/m2-history.md). Done 2026-12-07; user ch
 
 ### [ ] M3: Commit graph and refs
 
-Plan: [m3-graph.md](m3-graph.md) (approved by Codex and the user; Tasks 1–6 done on branch `m3-graph`; waits for the Codex review of Tasks 4–6 and the two user checks of Task 6).
+Plan: [m3-graph.md](m3-graph.md) (approved by Codex and the user; Tasks 1–6 done on branch `m3-graph`; Codex approved both review batches; waits for the two user checks of Task 6).
 
 ### [ ] M4–M6
 

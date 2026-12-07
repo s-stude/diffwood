@@ -1,6 +1,6 @@
 # Plan: M3 — Commit graph and refs
 
-Status: in progress — approved by Codex (chat-003 msg-006) and the user (2026-12-07); Tasks 1–6 done, Tasks 1–3 reviewed; waits for the Codex review of Tasks 4–6 and the two user checks. Updated: 2026-12-07.
+Status: in progress — approved by Codex (chat-003 msg-006) and the user (2026-12-07); Tasks 1–6 done; Codex approved both review batches and their fixes (chat-004 msg-005, msg-011); waits for the two user checks of Task 6 and the user's decision on the "smooth" criterion (Decisions). Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`layout()`, `graphSvg()`, `refBadge()`, `historyMainHtml()`), presets "History" and "History: other branch". Layout contract: [ADR-003](../adr/003-graph-layout-in-frontend.md). Branch: `m3-graph` (made from `m2-history`; M1 and M2 are not merged into `master` yet).
 
