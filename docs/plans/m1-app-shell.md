@@ -1,6 +1,6 @@
 # Plan: M1 — App shell and repository opening
 
-Status: in progress (approved by user 2026-12-07; revised after Codex review, chat-000 msg-002). Updated: 2026-12-07.
+Status: done, waiting for batch 3 review and user checks (approved by user 2026-12-07; revised after Codex review, chat-000 msg-002). Updated: 2026-12-07.
 
 Part of [roadmap](roadmap.md), phase 1 (Foundation). Mock: `docs/mocks/index.html`, presets "Welcome", "Welcome: not a Git repository", "Welcome: last repository missing", "Repository menu".
 
@@ -243,14 +243,15 @@ One task = one commit; each commit keeps the app working and the checks green.
 - All validation commands pass.
 - Run the app: switch between three repositories with the menu; the mock preset "Repository menu" and the app look the same.
 
-### [ ] Task 7: Packaged app check
+### [x] Task 7: Packaged app check
 
 #### Steps:
 
-1. [ ] `npm run tauri build -- --bundles app` (unsigned, local only).
-2. [ ] Start the `.app` from Finder (not from a terminal): Git is found; open a repository; restart → it reopens.
-3. [ ] Start it with Git not usable. Make a test-only build setting (env var read at startup in debug builds, or a candidate list override) that points to a missing path, so that the user's Git stays untouched → the Welcome screen shows the `git_not_found` text with the install hint.
-4. [ ] Write the result and the Git version used into this plan's Decisions.
+1. [x] `npm run tauri build -- --bundles app` (unsigned, local only).
+2. [x] Start the `.app` from Finder (not from a terminal): Git is found; open a repository; restart → it reopens.
+3. [x] Start it with Git not usable: `open --env GITVIEW_GIT=/nonexistent/git GitView.app` (the override from Task 3; the user's Git stays untouched) → the Welcome screen shows the `git_not_found` text with the install hint.
+5. [x] Found during the check: protected folders (`~/Documents`, Desktop, Downloads). Add `src-tauri/Info.plist` with the usage texts, and an "Opening …" screen with an access hint while macOS asks.
+4. [x] Write the result and the Git version used into this plan's Decisions.
 
 #### Verification & Tests
 
@@ -286,6 +287,11 @@ One task = one commit; each commit keeps the app working and the checks green.
 - Task 6 manual check: the agent cannot click in the native window; the menu behavior is covered by 6 component tests. The user compares the open menu with the mock preset "Repository menu". Agent.
 - Batch 2 review (Codex, chat-000 msg-011), fixed in a `fix:` commit: settings writes run in a queue and each write saves the state at the time it runs (overlapping saves stored the older `lastRepository`); recent-list changes made while settings load are recorded and replayed on the loaded values (only the last open was kept, a clear was undone); the request is checked again after the cleanup save (a stale missing-folder error could show); an older failed save does not show a notice after a newer save. Each case has a test with a slow (gated) backend; 6 tests, all fail on the old store. Agent, from review.
 - No doc-style comments (`/** */`, Rust `///` / `//!`): user rule "Do not write JDoc style comments"; replaced with plain comments where the reason is not obvious. Agent, from review.
+- Task 7 results (agent, Git 2.50.1 Apple Git-155, macOS, unsigned release `.app` started with `open`, which uses LaunchServices like Finder) [code+check]:
+  - a repository outside protected folders reopens at once (Git found with the GUI environment);
+  - `GITVIEW_GIT=/nonexistent/git` → Welcome with the `git_not_found` text; the recent entry is kept;
+  - a repository under `~/Documents` waits: macOS protects the folder (TCC) and the first file read waits for the access question (a `UserNotificationCenter` window appeared). From a terminal the terminal's permission applies, so dev runs do not show it. Found by elimination: dev build, release binary from the terminal, with `env -i`, and from `/` all work; only the `open` start with a Documents path waits.
+  - Fix: `Info.plist` usage texts (Documents, Desktop, Downloads, removable and network volumes) and an "Opening …" screen with the hint "If macOS asks for access to this folder, choose Allow" after 1.5 s. The agent did not answer the macOS question; the user does.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.
@@ -296,6 +302,8 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - Process timeout and cancellation for Git commands other than the version check: M1 commands are short. Needed in M2 for `git log` on large repositories.
 - Clean Mac without Command Line Tools, signed build: M6.
+- macOS stores folder access per code signature. Unsigned rebuilds can ask again; signing in M6 makes the answer stay.
+- A user who chooses "Don't Allow" for Documents gets `permission_denied` from the Rust path check; the text could say where to change it (System Settings → Privacy & Security → Files and Folders). Small text change, later.
 - Error messages from Rust show the full path (`/Users/…`); the mock shows `~/…`. Small text change, later.
 
 ## Open questions

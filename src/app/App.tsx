@@ -3,12 +3,14 @@ import { homeDir } from "@tauri-apps/api/path";
 import Notice from "../components/Notice";
 import TitleBar from "../components/TitleBar";
 import { displayPath } from "../services/paths";
+import OpeningView from "../views/welcome/OpeningView";
 import WelcomeView from "../views/welcome/WelcomeView";
 import AppShell from "./AppShell";
 import { appStore, useApp } from "./store";
 
 export default function App() {
   const starting = useApp((s) => s.starting);
+  const opening = useApp((s) => s.opening);
   const repository = useApp((s) => s.repository);
   const welcomeError = useApp((s) => s.welcomeError);
   const busy = useApp((s) => s.busy);
@@ -39,6 +41,7 @@ export default function App() {
 
   let screen;
   if (repository) screen = <AppShell repository={repository} />;
+  else if (opening) screen = <OpeningView path={displayPath(opening, home)} />;
   else if (starting) screen = <TitleBar title="GitView" />;
   else
     screen = (
