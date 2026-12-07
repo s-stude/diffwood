@@ -199,16 +199,16 @@ One task = one commit; each commit keeps the app working and the checks green.
 
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. The UI does not change in this task.
 
-### [ ] Task 4: Choose folder and app shell
+### [x] Task 4: Choose folder and app shell
 
 #### Steps:
 
-1. [ ] Add the dialog plugin (`npm run tauri add dialog`); capability `dialog:allow-open`.
-2. [ ] `services/git.ts`: typed `openRepository()` wrapper around `invoke`; parse `AppError`.
-3. [ ] `app/store.ts` (Zustand): `repository`, `screen`, `error`, `requestId`; actions `openPath`, `closeRepository`; the request counter rule.
-4. [ ] Welcome: "Choose folder…" and ⌘O call `open({ directory: true, multiple: false })`; `null` (cancel) does nothing; each error code has its own text (mock texts for `not_a_repository` and `path_not_found`).
-5. [ ] `AppShell.tsx`: title bar with the repository selector (path with `~` for the home folder), refresh button (disabled until M2), tab bar with the permanent History tab, empty sidebar and main area; error banner for a failed switch.
-6. [ ] Unit tests with a mocked `invoke`: success, each error code, cancel, two opens that finish in reverse order (only the later request wins), a failed switch keeps the current repository.
+1. [x] Add the dialog plugin (`npm run tauri add dialog`); capability `dialog:allow-open`.
+2. [x] `services/git.ts`: typed `openRepository()` wrapper around `invoke`; parse `AppError`.
+3. [x] `app/store.ts` (Zustand): `repository`, `screen`, `error`, `requestId`; actions `openPath`, `closeRepository`; the request counter rule.
+4. [x] Welcome: "Choose folder…" and ⌘O call `open({ directory: true, multiple: false })`; `null` (cancel) does nothing; each error code has its own text (mock texts for `not_a_repository` and `path_not_found`).
+5. [x] `AppShell.tsx`: title bar with the repository selector (path with `~` for the home folder), refresh button (disabled until M2), tab bar with the permanent History tab, empty sidebar and main area; error banner for a failed switch.
+6. [x] Unit tests with a mocked `invoke`: success, each error code, cancel, two opens that finish in reverse order (only the later request wins), a failed switch keeps the current repository.
 
 #### Verification & Tests
 
@@ -270,6 +270,10 @@ One task = one commit; each commit keeps the app working and the checks green.
 - A folder inside `.git` gives `not_a_repository` with the text "inside a .git folder"; `rev-parse --show-toplevel` fails there. Agent.
 - `rustfmt.toml` `max_width = 120`. Agent.
 - Dubious ownership is tested only through the stderr classifier: a real fixture needs a folder owned by another user. Agent.
+- Task 4 manual check: the agent cannot click in the native folder dialog. The store flow is covered by unit tests with a mocked dialog; the dev app starts and shows the active Welcome button (window screenshot). The user checks the dialog flow by hand (`./tmp/not-a-repo` exists for the error case). Agent.
+- Capability `dialog:allow-open` only; `tauri add dialog` added `dialog:default` (message + save too), replaced for least privilege. Agent.
+- Until Task 6, the repository selector button opens the folder dialog directly. Agent.
+- The History tab shows the repository name and HEAD (branch, "no commits yet", or detached oid) as a placeholder until M2. Agent.
 - Review option B (Codex reviews after each batch of up to 3 tasks). Default; user said "in autopilot".
 - Startup error handling: only `path_not_found` removes a recent entry and clears `lastRepository`; other errors keep them. Agent, from review finding 1.
 - A failed switch keeps the current repository. Agent, from review finding 6.
