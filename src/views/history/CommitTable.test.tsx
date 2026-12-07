@@ -165,4 +165,45 @@ describe("CommitTable", () => {
     expect(await screen.findByText("End of available history (shallow clone)")).toBeTruthy();
     expect(screen.queryByText("Start of history")).toBeNull();
   });
+
+  it("shows ref labels: the checked-out branch first with a dot, at most 3, then +N with all names", async () => {
+    const oid = commit(1).oid;
+    const { store } = setup({ commits: [commit(1), commit(2)], done: true });
+    act(() =>
+      store.setState({
+        refs: [
+          { full: "refs/heads/main", name: "main", kind: "local", target: oid },
+          { full: "refs/heads/dev", name: "dev", kind: "local", target: oid },
+          { full: "refs/remotes/origin/main", name: "origin/main", kind: "remote", target: oid },
+          { full: "refs/tags/v1", name: "v1", kind: "tag", target: oid },
+          { full: "refs/tags/tree", name: "tree", kind: "tag", target: null },
+        ],
+      }),
+    );
+    const main = (await screen.findAllByText("main")).find((e) => e.closest("[data-kind]"))!;
+    const cell = main.closest("[title]")!;
+    expect(cell.getAttribute("title")).toBe("main, dev, origin/main, v1");
+    expect(cell.querySelector("[data-kind=head-branch] [data-testid=head-dot]")).not.toBeNull();
+    expect(
+      [...cell.querySelectorAll("[data-kind]")].map((e) => e.getAttribute("data-kind")),
+    ).toEqual(["head-branch", "local", "remote"]);
+    expect(cell.textContent).toContain("+1");
+    expect(screen.queryByText("tree")).toBeNull();
+  });
+
+  it("after a refresh with a moved branch the label moves to the new commit", async () => {
+    const { store } = setup({ commits: [commit(1), commit(2)], done: true });
+    const rowOf = async (text: string) => (await screen.findByText(text)).parentElement!;
+    const dev = (target: string) => ({
+      full: "refs/heads/dev",
+      name: "dev",
+      kind: "local" as const,
+      target,
+    });
+    act(() => store.setState({ refs: [dev(commit(1).oid)] }));
+    expect((await rowOf("subject 1")).textContent).toContain("dev");
+    act(() => store.setState({ refs: [dev(commit(2).oid)] }));
+    expect((await rowOf("subject 1")).textContent).not.toContain("dev");
+    expect((await rowOf("subject 2")).textContent).toContain("dev");
+  });
 });

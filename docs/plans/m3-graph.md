@@ -201,12 +201,12 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. Run the app on this repository and on `tmp/m2-probe/wide`; compare with the mock preset "History" (screenshot in `tmp/`). Window at 900 px: Message readable, no horizontal scroll in the fit mode.
 
-### [ ] Task 5: Refs column
+### [x] Task 5: Refs column
 
 #### Steps:
 
-1. [ ] `refsAt.ts` + `RefBadges.tsx` as in Design; Refs column after Message.
-2. [ ] Tests: labels for local, remote, tag, the checked-out branch first with the dot, detached `HEAD` label at `head.oid`, a tag with `target: null` absent, "+N" after 3 labels with all names in the title; after a store refresh with a moved branch the label moves to the new commit.
+1. [x] `refsAt.ts` + `RefBadges.tsx` as in Design; Refs column after Message.
+2. [x] Tests: labels for local, remote, tag, the checked-out branch first with the dot, detached `HEAD` label at `head.oid`, a tag with `target: null` absent, "+N" after 3 labels with all names in the title; after a store refresh with a moved branch the label moves to the new commit.
 
 #### Verification & Tests
 
@@ -244,6 +244,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Codex batch 1 review (chat-004 msg-003): Tasks 1–3 approved; two Minor findings in the benchmark helper, both reproduced with failing tests and fixed (agent): the shallow path of a linked worktree is absolute and Node `join` broke it (now `resolve`, only the final newline removed); inherited `GIT_*` variables could select another repository (now the same isolated environment as `runner.rs`). The helper moved to `src/graph/readLog.ts` with its own test on `tmp/m3-probe/wt` (skipped when the probe is missing) [code-trace+agent-check]. Codex confirmed: the no-in-edges claim holds for states reached from `emptyLayout`; `git_failed` for a non-`NotFound` stat error is right.
 - Task 4 details (agent): the Graph column is at least 72 px (`GRAPH_MIN`) so the header and its toggle fit; the SVG keeps the lane width. The toggle is an icon button (`aria-label` "Show all lanes" / "Fit graph", the title gives the lane count) and shows only when lanes > `cap` or in the all-lanes mode. `minWidth` on the header and rows is set only in the all-lanes mode: in the fit mode the vertical scrollbar (~15 px) made a horizontal scrollbar at 900 px [code-trace+agent-check: screenshot `tmp/m3-t4-900.png`]. `columnsFor` already counts the Refs column (Task 5), so Author hides a little earlier in Task 4 alone. The lane overflow ring is at the right edge of the SVG.
 - Task 4 manual check [code-trace+agent-check: screenshots in `tmp/m3-t4-*.png`]: this repository (linear graph), and a 35 751-commit merge-heavy clone (read only) at 1 200 px and with the new debug-only start option `GITVIEW_WINDOW=900x760`: Author and Hash hidden, Message readable, no horizontal scroll, merge rings and curves as in the mock. `tmp/m2-probe/wide` has an unborn `HEAD` (`master`), so the clone was used instead. Autoscroll there: 71 page gaps avg 33.6 ms, longest frame gap 58 ms (dev build; Task 6 measures the sweep).
+- Task 5: labels of one kind are sorted by name; the detached `HEAD` label comes before local branches at `head.oid` (Design order). Manual check [code-trace+agent-check: `tmp/m3-t5-repo.png`, `tmp/m3-t5-shallow.png`]: this repository shows `m3-graph` (dot), `m2-history`, `m1-app-shell` at their commits; `tmp/m3-probe/shallow` shows `master` + `origin/master`, dashed stubs on the two commits of its shallow file and "End of available history (shallow clone)". Agent.
 - Branch `m3-graph` from `m2-history`; merging M1 and M2 into `master` waits for the user. Agent.
 - Codex second round (chat-003 msg-006): approve, with the snapshot rule (metadata from the handle that is read) and two text corrections, applied by agent.
 - Codex plan review (chat-003 msg-004), all six findings accepted by agent: (Major) lanes past the cut were not reachable → "Show all lanes" mode with horizontal scroll, a 240 px Message minimum and a width-based `cap`; (Major) a deepen between our read and Git's read gave no mark at all, not only a missing root mark → identity check of the shallow file at each parentless commit, terminal `history_changed`; (Major) Uint16 lane numbers wrap at 65 536 → Uint32; (Major) a `heapUsed` gate misses typed-array memory → gate = allocated `bytes()` + the `GraphRows` JS heap delta (a negative delta counts as 0), `arrayBuffers` reported apart; (Minor) memo by row and session missed width changes → width in the memo; (Minor) the validator could not see a dropped edge → exact out-edge rule and negative tests. Findings 1, 3 and 4 checked by hand [code-trace+agent-check]; finding 2 traced [inferred].

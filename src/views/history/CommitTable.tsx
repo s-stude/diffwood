@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useStore } from "zustand";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsLeftRight, ChevronsRightLeft, TriangleAlert, X } from "lucide-react";
 import { HEAD_REV, type HistoryStore } from "../../app/history";
 import { fullDate, shortDate } from "../../services/format";
 import type { GraphRows } from "../../graph/rows";
+import { refsAt, type Label } from "../../services/refsAt";
 import type { Commit } from "../../services/types";
 import { AUTHOR, columnsFor, DATE, HASH, type Columns } from "./columns";
 import { useDevAutoScroll } from "./devAutoScroll";
 import { GraphCell } from "./GraphCell";
+import { RefBadges } from "./RefBadges";
 
 type Props = { store: HistoryStore };
 
@@ -62,6 +64,9 @@ function Header({ cols, lanes, expanded, onToggle }: HeaderProps) {
         ) : null}
       </div>
       <div className="min-w-0 flex-1 px-4">Message</div>
+      <div className="shrink-0 px-2" style={{ width: cols.refs }}>
+        Refs
+      </div>
       {cols.author ? (
         <div className="shrink-0 px-2" style={{ width: AUTHOR }}>
           Author
@@ -79,9 +84,16 @@ function Header({ cols, lanes, expanded, onToggle }: HeaderProps) {
   );
 }
 
-type RowProps = { c: Commit; cols: Columns; rows: GraphRows; index: number; lanes: number };
+type RowProps = {
+  c: Commit;
+  cols: Columns;
+  rows: GraphRows;
+  index: number;
+  lanes: number;
+  labels: readonly Label[] | undefined;
+};
 
-function CommitRow({ c, cols, rows, index, lanes }: RowProps) {
+function CommitRow({ c, cols, rows, index, lanes, labels }: RowProps) {
   return (
     <>
       <div className="shrink-0 overflow-hidden" style={{ width: cols.graph }}>
@@ -92,6 +104,9 @@ function CommitRow({ c, cols, rows, index, lanes }: RowProps) {
         title={c.subject}
       >
         {c.subject}
+      </div>
+      <div className="shrink-0 px-2" style={{ width: cols.refs }}>
+        {labels ? <RefBadges labels={labels} /> : null}
       </div>
       {cols.author ? (
         <div
@@ -162,6 +177,7 @@ export default function CommitTable({ store }: Props) {
   const lanes = Math.max(1, list.state.width);
   const cols = columnsFor(tableWidth, lanes, expanded);
   const shown = Math.min(lanes, cols.cap);
+  const labels = useMemo(() => refsAt(refs, head), [refs, head]);
   const footer = done || loadingMore || error ? 1 : 0;
   const count = rows + footer;
   // TanStack Virtual returns functions that the React Compiler cannot memoize; this component
@@ -240,7 +256,14 @@ export default function CommitTable({ store }: Props) {
                   style={style}
                   className="absolute top-0 left-0 flex h-7 w-full items-center border-b border-[#f3f3f5] hover:bg-[#f6f8fc]"
                 >
-                  <CommitRow c={c} cols={cols} rows={list.rows} index={item.index} lanes={shown} />
+                  <CommitRow
+                    c={c}
+                    cols={cols}
+                    rows={list.rows}
+                    index={item.index}
+                    lanes={shown}
+                    labels={labels.get(c.oid)}
+                  />
                 </div>
               );
             }
