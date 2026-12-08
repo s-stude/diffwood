@@ -6,7 +6,7 @@ import { devDiff } from "../../diff/devDiff";
 import { DIFF_OPTIONS, FOLD_MAX_CHANGES } from "../../diff/options";
 import { toLF } from "../../services/diffText";
 
-// `owner` is the commit tab the pair belongs to (docs/plans/m5b-tabs.md, Design → Shared editor).
+// `owner` is the commit tab the pair belongs to (docs/plans/completed/m5b-tabs.md, Design → Shared editor).
 export type DiffInput = {
   key: string;
   owner: string;
@@ -93,10 +93,10 @@ function quitEarly(editor: MonacoEditor.IStandaloneDiffEditor): boolean {
 // view is hidden, its view state is saved into the pair's owner tab, unless the pair's restore is
 // still pending. A new pair whose key equals the owner's saved view is restored in order C: the
 // diff editor state after the first diff, then both editor states again in the next frame, after a
-// re-check (docs/plans/m5b-tabs.md, Research). Unmount disposes the editor, the view model and the
+// re-check (docs/plans/completed/m5b-tabs.md, Research). Unmount disposes the editor, the view model and the
 // models; a load that ends after the unmount creates nothing. Unchanged regions are hidden only
 // after the first diff of a pair, and only up to FOLD_MAX_CHANGES changes; a new pair starts with
-// them shown, so no region of the old pair is folded again (docs/plans/m5b-tabs.md, Decisions).
+// them shown, so no region of the old pair is folded again (docs/plans/completed/m5b-tabs.md, Decisions).
 export default function DiffViewer({
   input,
   sides = null,

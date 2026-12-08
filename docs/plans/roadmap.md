@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0–M5a done). Updated: 2026-12-08.
+Status: in progress (M0–M5b done). Updated: 2026-12-08.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -100,7 +100,7 @@ Plan: [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch 
 
 ### M5b — Commit tabs and saved view state
 
-Plan: [m5b-tabs.md](m5b-tabs.md) (approved 2026-12-08; branch `m5b-tabs`).
+Plan: [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m5b-tabs`.
 
 - Tab manager (Zustand): History tab is permanent; one tab per commit (repository + full OID); activate an open tab instead of a duplicate; ⌘W, ⌘1…9.
 - Merge commits: parent selector (comparison base from M4).
@@ -154,9 +154,9 @@ See [completed/m4-details.md](completed/m4-details.md). Done 2026-12-08 on branc
 
 See [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`; Codex approved both review batches; packaged checks and user checks passed; three gate misses accepted by the user (300 000 lines → M5b, memory heap check → M5b, main chunk +8.6 %).
 
-### [ ] M5b: Commit tabs and saved view state
+### [x] M5b: Commit tabs and saved view state
 
-See [m5b-tabs.md](m5b-tabs.md). In progress on branch `m5b-tabs`: Tasks 1–6 committed; Codex approved both review batches and the fixes from the user checks; all packaged measurements and the Chromium heap check pass; the Safari heap result is inconclusive (the exports at 200 loads and after the close have conflicting node IDs; see the plan); the user did User checks 1–5. The user accepted it as a limit (backlog `safari-heap-check-inconclusive.md`). Open: the merge (user). The M5b Deferred items are in `docs/backlog/` (user's choice, 2026-12-08).
+See [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m5b-tabs`; Codex approved both review batches and the fixes from the user checks; packaged checks and the Chromium heap check passed; user checks passed; the Safari heap result is inconclusive (conflicting node IDs in two exports), accepted by the user as a limit (backlog `safari-heap-check-inconclusive.md`). The M5b Deferred items are in `docs/backlog/`.
 
 ### [ ] M6
 

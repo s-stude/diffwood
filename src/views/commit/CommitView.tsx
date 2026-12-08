@@ -28,7 +28,7 @@ type Props = { tabs: TabsStore; details: DetailsStore; fileDiff: FileDiffStore }
 const LIMIT_TEXT = "8 MB";
 export const MAX_SIDE_LINES = 200_000;
 
-// The reader target (docs/plans/m5b-tabs.md, Design → Requests): the active commit tab, or the
+// The reader target (docs/plans/completed/m5b-tabs.md, Design → Requests): the active commit tab, or the
 // retained one while History is active. Only its keys are read.
 export type Target = { tabId: string; tab: CommitTab; base: string | null };
 

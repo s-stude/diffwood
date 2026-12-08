@@ -25,7 +25,7 @@ function place() {
   return `line ${m.getVisibleRanges()[0]?.startLineNumber ?? -1}, scrollTop ${m.getScrollTop()}`;
 }
 
-// Debug builds only (docs/plans/m5b-tabs.md, Dev modes). GITVIEW_AUTOSCROLL=tabs:R1,R2,R3[:F][:L]
+// Debug builds only (docs/plans/completed/m5b-tabs.md, Dev modes). GITVIEW_AUTOSCROLL=tabs:R1,R2,R3[:F][:L]
 // opens the rows in commit tabs, selects file F in each and scrolls its diff so line L is the
 // first visible line, then switches A → B → C → A → History → A and logs, per switch, the time to
 // the restored view and the place before leaving and after coming back. `:close` then sends the "Close Tab" menu event from Rust three

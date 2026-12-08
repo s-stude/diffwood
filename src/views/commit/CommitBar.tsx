@@ -1,6 +1,6 @@
 import type { CommitTab, TabsStore } from "../../app/tabs";
 
-// The commit bar of a merge commit tab (docs/plans/m5b-tabs.md, Design → Merge parent selector):
+// The commit bar of a merge commit tab (docs/plans/completed/m5b-tabs.md, Design → Merge parent selector):
 // mounted whatever the file, details or diff state, so the parent can always be changed back.
 export default function CommitBar({ tab, tabs }: { tab: CommitTab; tabs: TabsStore }) {
   const parents = tab.commit.parents;

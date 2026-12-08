@@ -1,8 +1,8 @@
 # Plan: M5b — Commit tabs and saved view state
 
-Status: in progress — approved by Codex (chat-009 msg-008) and the user (recommended answers to Open questions 1–7). Updated: 2026-12-08.
+Status: done — Tasks 1–6, Codex approved both batches (chat-010 msg-005, chat-011 msg-009) and the fixes from the user checks (msg-013, msg-017); packaged checks 2026-12-08; user checks passed 2026-12-08; the Safari heap result is inconclusive, accepted by the user as a limit. Updated: 2026-12-08.
 
-Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Builds on [completed/m5a-diff.md](completed/m5a-diff.md). Mock: `docs/mocks/index.html` (`S.tabs`, `openCommit()` ~336, `closeTab()` ~343, `tabbarHtml()` ~459, the parent `<select>` ~734, the keydown handler ~865; presets "Commit tab: side by side" (two commit tabs), "Merge commit: parent 2"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Monaco: [ADR-004](../adr/004-monaco-and-style-csp.md). Branch: `m5b-tabs` (made from `m5a-diff`; M1–M5a are not merged into `master` yet).
+Part of [roadmap](../roadmap.md), phase 3 (Inspect changes). Builds on [completed/m5a-diff.md](m5a-diff.md). Mock: `docs/mocks/index.html` (`S.tabs`, `openCommit()` ~336, `closeTab()` ~343, `tabbarHtml()` ~459, the parent `<select>` ~734, the keydown handler ~865; presets "Commit tab: side by side" (two commit tabs), "Merge commit: parent 2"). Git access: [ADR-002](../../adr/002-git-cli-backend.md). Monaco: [ADR-004](../../adr/004-monaco-and-style-csp.md). Branch: `m5b-tabs` (made from `m5a-diff`; M1–M5a are not merged into `master` yet).
 
 ## Validation Commands
 
@@ -375,11 +375,11 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass, measurements recorded.
 - User checks:
-  - [ ] 1. Measurement bundle started with `GITVIEW_KEYLOG=1` (the agent starts it): in a commit tab press ⌥↓, ⌥↑, ↓ in the file tree and inside the diff; then ⌘W on a commit tab, ⌘W on History, ⌘1, ⌘2, and last ⇧⌘W (the window closes). Tell the agent when done; the agent reads the key log.
-  - [ ] 2. Open three commits in tabs (double-click, Enter, a drawer file). In each, select another file and scroll the diff. Switch with clicks and ⌘1…⌘4: every tab shows its own file and scroll. Close tabs with ✕ and ⌘W. Go to History: branch, selection, drawer and scroll are as before.
-  - [ ] 3. Open a merge commit, switch to parent 2 and back; open another tab and come back: the parent stays.
-  - [ ] 4. In the History list, use Page Down / Page Up / Home / End. In a commit tab, read a long commit message in the sidebar.
-  - [ ] 5. Safari → Develop → GitView (measurement bundle, `diffs:0:200:slow:pause` started by the agent): at each of the three "paused" points the agent names, take a JavaScript Allocations snapshot and export it into `tmp/m5b-heap/safari/`.
+  - [x] 1. Measurement bundle started with `GITVIEW_KEYLOG=1` (the agent starts it): in a commit tab press ⌥↓, ⌥↑, ↓ in the file tree and inside the diff; then ⌘W on a commit tab, ⌘W on History, ⌘1, ⌘2, and last ⇧⌘W (the window closes). Tell the agent when done; the agent reads the key log.
+  - [x] 2. Open three commits in tabs (double-click, Enter, a drawer file). In each, select another file and scroll the diff. Switch with clicks and ⌘1…⌘4: every tab shows its own file and scroll. Close tabs with ✕ and ⌘W. Go to History: branch, selection, drawer and scroll are as before.
+  - [x] 3. Open a merge commit, switch to parent 2 and back; open another tab and come back: the parent stays.
+  - [x] 4. In the History list, use Page Down / Page Up / Home / End. In a commit tab, read a long commit message in the sidebar.
+  - [x] 5. Safari → Develop → GitView (measurement bundle, `diffs:0:200:slow:pause` started by the agent): at each of the three "paused" points the agent names, take a JavaScript Allocations snapshot and export it into `tmp/m5b-heap/safari/`.
 
 — Review batch 2 (Codex): Tasks 4–6. —
 

@@ -1,7 +1,7 @@
 use tauri::menu::{AboutMetadata, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-// The whole app menu is ours, so that ⌘W has exactly one owner, "Close Tab" (docs/plans/m5b-tabs.md,
+// The whole app menu is ours, so that ⌘W has exactly one owner, "Close Tab" (docs/plans/completed/m5b-tabs.md,
 // Design → ⌘W). Tauri's default menu has a predefined Close Window on ⌘W in File and in Window, and a
 // predefined item cannot take another accelerator. `Predefined` has no Close Window on purpose.
 

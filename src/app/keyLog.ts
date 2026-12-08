@@ -1,6 +1,6 @@
 import { devKeyLog, devLog } from "../services/git";
 
-// GITVIEW_KEYLOG=1 (debug and dev-options builds; docs/plans/m5b-tabs.md, Design → ⌥↑ / ⌥↓): each
+// GITVIEW_KEYLOG=1 (debug and dev-options builds; docs/plans/completed/m5b-tabs.md, Design → ⌥↑ / ⌥↓): each
 // keydown the commit view's window capture handler sees goes to stderr with its target, the
 // default-prevented flag before and after the handler, and the handler's decision.
 export const keyLog = { on: false, write: devLog as (line: string) => void };

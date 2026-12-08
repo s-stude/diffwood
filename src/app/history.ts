@@ -433,7 +433,7 @@ export function createHistoryStore(
         selectAt(Math.max(0, Math.min(count - 1, next)));
       },
 
-      // Page Up / Page Down move the selection by one page of the table (docs/plans/m5b-tabs.md).
+      // Page Up / Page Down move the selection by one page of the table (docs/plans/completed/m5b-tabs.md).
       page: (direction) => get().move(direction * pageRows),
 
       // Home / End: the first or the last loaded row.

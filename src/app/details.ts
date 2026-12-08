@@ -38,7 +38,7 @@ const sameKey = (a: DetailsKey | null, b: DetailsKey) =>
 
 const cacheKey = (k: DetailsKey) => `${k.oid}\u0000${k.base ?? ""}`;
 
-// The commit tab cache (docs/plans/m5b-tabs.md, Design → Requests): results of open tabs, kept
+// The commit tab cache (docs/plans/completed/m5b-tabs.md, Design → Requests): results of open tabs, kept
 // under an estimated byte budget. The estimate counts UTF-16 strings and an object overhead per
 // file; it is not a measurement of the JS heap.
 export const DETAILS_CACHE_BUDGET = 32 * 1024 * 1024;

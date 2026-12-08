@@ -1,7 +1,7 @@
 import { createStore, type StoreApi } from "zustand";
 import type { Commit } from "../services/types";
 
-// History plus up to MAX_TABS commit tabs (docs/plans/m5b-tabs.md, Design → Tab model). A commit
+// History plus up to MAX_TABS commit tabs (docs/plans/completed/m5b-tabs.md, Design → Tab model). A commit
 // tab id is the full OID; the store is per repository open, so the repository is part of the id.
 export type TabId = "history" | string;
 export type DiffMode = "split" | "inline";
