@@ -3,7 +3,7 @@
 - **Date:** 2026-12-08
 - **Status:** accepted
 - **Who decided:** user (recommended answer to M5a Open question 1, accepted 2026-12-08)
-- **Related:** `docs/plans/m5a-diff.md` (Design → Monaco, CSP; Open question 1), roadmap M5a and Open question 5
+- **Related:** `docs/plans/completed/m5a-diff.md` (Design → Monaco, CSP; Open question 1), roadmap M5a and Open question 5
 
 ## Context
 

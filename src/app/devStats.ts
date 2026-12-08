@@ -23,7 +23,7 @@ export function countedDetails(
   };
 }
 
-// The same counts for get_file_diff (docs/plans/m5a-diff.md, Measurements).
+// The same counts for get_file_diff (docs/plans/completed/m5a-diff.md, Measurements).
 export const fileDiffCalls = { started: 0, finished: 0, cancelled: 0, failed: 0 };
 
 export function countedFileDiff(get: FileDiffDeps["getFileDiff"]): FileDiffDeps["getFileDiff"] {

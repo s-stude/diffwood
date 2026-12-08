@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0–M4 done; M5a implemented, waits for user checks). Updated: 2026-12-08.
+Status: in progress (M0–M5a done). Updated: 2026-12-08.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -90,7 +90,7 @@ Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
 
 ### M5a — One commit view with a text diff
 
-Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user; implemented on branch `m5a-diff`; packaged checks done; waits for the user checks). Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
+Plan: [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`. Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
 
 - Commit tab for one commit: open by double-click on a commit, on a drawer file, or Enter. Changed files sidebar with filter; a click changes the diff.
 - Rust: `get_file_diff(oid, parent, path)` — the path as M4 gives it (`pathBytes` hex for a name that is not UTF-8); old and new blob content as bytes, read with `cat-file` (no checkout filters). States: text, binary, too large, object not available (partial clone).
@@ -148,7 +148,11 @@ See [completed/m3-graph.md](completed/m3-graph.md). Done 2026-12-07 on branch `m
 
 See [completed/m4-details.md](completed/m4-details.md). Done 2026-12-08 on branch `m4-details`; Codex approved both review batches; user checks passed.
 
-### [ ] M5a–M6
+### [x] M5a: One commit view with a text diff
+
+See [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`; Codex approved both review batches; packaged checks and user checks passed; three gate misses accepted by the user (300 000 lines → M5b, memory heap check → M5b, main chunk +8.6 %).
+
+### [ ] M5b–M6
 
 Each gets its plan file when it starts.
 

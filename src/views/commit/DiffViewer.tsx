@@ -40,7 +40,7 @@ function release(vm: MonacoEditor.IDiffEditorViewModel | null, models: MonacoEdi
   for (const m of models) m.dispose();
 }
 
-// `quitEarly` is not in the public type of the widget (docs/plans/m5a-diff.md, Monaco wrapper).
+// `quitEarly` is not in the public type of the widget (docs/plans/completed/m5a-diff.md, Monaco wrapper).
 function quitEarly(editor: MonacoEditor.IStandaloneDiffEditor): boolean {
   const e = editor as unknown as {
     getDiffComputationResult?: () => { quitEarly?: boolean } | null;

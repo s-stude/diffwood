@@ -1,8 +1,8 @@
 # Plan: M5a — One commit view with a text diff
 
-Status: implemented (Tasks 1–6 code and checks; Codex approved both batches at `abb7099` and `16d9893`, and `f2295d7`; packaged checks done 2026-12-08; the user accepted the gate misses); open: the User checks. Updated: 2026-12-08.
+Status: done — Tasks 1–6, Codex approved both batches (`abb7099`, `16d9893`) and `f2295d7`; packaged checks 2026-12-08; user checks passed 2026-12-08. Updated: 2026-12-08.
 
-Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Mock: `docs/mocks/index.html` (`openCommit()`, `tabbarHtml()`, `filesSidebarHtml()`, `commitMainHtml()`, the keydown handler; presets "Commit tab: side by side", "Commit tab: inline", "Rename and delete"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m5a-diff` (made from `m4-details`; M1–M4 are not merged into `master` yet).
+Part of [roadmap](../roadmap.md), phase 3 (Inspect changes). Mock: `docs/mocks/index.html` (`openCommit()`, `tabbarHtml()`, `filesSidebarHtml()`, `commitMainHtml()`, the keydown handler; presets "Commit tab: side by side", "Commit tab: inline", "Rename and delete"). Git access: [ADR-002](../../adr/002-git-cli-backend.md). Branch: `m5a-diff` (made from `m4-details`; M1–M4 are not merged into `master` yet).
 
 ## Validation Commands
 
@@ -495,7 +495,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - All validation commands pass. Dev app screenshots (`tab:N:F`) of the probe commit: CRLF, whitespace, UTF-16, Latin-1, mode, rename, submodule, symlink, binary, too large (`big.txt` at 18 MB), deleted, added; `partial` → unavailable. Compare with the mock presets "Commit tab: side by side" and "Commit tab: inline".
 - Status (2026-12-08): done in the packaged measurement bundle: all 15 probe files in side-by-side mode (`tmp/m5a-pkg/probe/`), and `tmp/m5a-probe/partial` `tab:0:12` → "The file content is not in this partial clone." (`tmp/m5a-pkg/partial.png`, 0 `csp:` lines). Inline mode was checked only headless (`tmp/m5a-t5/inline.png`); the user check switches modes in the packaged app.
 
-### [ ] Task 6: Measurements, user checks, roadmap
+### [x] Task 6: Measurements, user checks, roadmap
 
 #### Steps:
 
@@ -508,8 +508,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass, measurements recorded.
 - User checks:
-  - [ ] Open a repository with merges and renames. Open a commit by double-click, by Enter, and by a double-click on a drawer file. Click through its files, use the filter, ↑ / ↓, ⌥↑ / ⌥↓ and the counter buttons, and switch side by side / inline. Go back to History: branch, selection, drawer and scroll are as before.
-  - [ ] Packaged `.app` (normal build) with Wi-Fi off: open a commit and read the diff of each of its files. Select text in the diff and copy it with ⌘C.
+  - [x] Open a repository with merges and renames. Open a commit by double-click, by Enter, and by a double-click on a drawer file. Click through its files, use the filter, ↑ / ↓, ⌥↑ / ⌥↓ and the counter buttons, and switch side by side / inline. Go back to History: branch, selection, drawer and scroll are as before.
+  - [x] Packaged `.app` (normal build) with Wi-Fi off: open a commit and read the diff of each of its files. Select text in the diff and copy it with ⌘C.
 
 — Review batch 2 (Codex): Tasks 4–6. —
 
@@ -573,6 +573,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - **`diffs:0:100`** (2 runs): 0 `get_file_diff` calls during the moves, 1 after; frame p95 17–18 ms idle, 18–19 ms moving (≤ +2 ms: pass); no Git process 1 s later; models, diff editors and workers 0 after the close (pass). The 33 ms timer runs at about 45 ms.
   - **Memory** (`diffs:0:200:slow`, the one `com.apple.WebKit.WebContent` process that appeared after the launch and was gone after the quit): 10 → 200 loads +157 MB (205 → 362 MB) and +121 MB (226 → 347 MB) in a 400-load run (**miss**, gate ≤ 60 MB). The 400-load run: 226, 320, 366, 435, 347, 371, 359, 381, 396 MB at 10, 50 … 400 loads; after a collection near 150 loads it rises about 50 MB over the next 200 loads. Monaco holds 0 models after the close.
 - The user accepted the two gate misses (2026-12-08, "yes"): the 300 000-line file (3.6 s against 3 s) goes to M5b editor limits, and the main chunk +8.6 % (own UI code) is accepted. User.
+- User checks passed (2026-12-08, "i checked. all ok"); M5a closed, plan moved to `completed/`. User.
 - The user accepted the memory gate miss (2026-12-08, "ok"): M5a may close with +121–157 MB over 190 file loads; a heap check (Web Inspector snapshots) is planned for M5b. User.
 - The user reported during the user checks: "⌥↑ / ⌥↓ does not work or I do not understand how to use", and asked for Page Up / Page Down in the commit list; both filed in the backlog at the user's request (`docs/backlog/commit-tab-option-arrows-change-navigation-unclear.md`, `docs/backlog/commit-list-page-up-page-down.md`). User.
 - Task 6 decisions on the misses (agent, awaiting user confirmation): (1) 300 000 short lines take about 4 s to diff while the main thread stays responsive (frames ≤ 195 ms) and the text shows at once; the decorations and the counter come when the worker ends. `MAX_SIDE_BYTES` does not help (the file is 2 MB); a line-count or time limit goes to M5b "editor limits". (`MAX_SIDE_BYTES` is 8 MiB after the packaged 9.9 MB frame miss, entry above.) (2) The view gates are now measured in the packaged app (entry above). The 9.9 MB frame miss is fixed by the 8 MiB cap. (4) Memory: the packaged app grows 121–157 MB from 10 to 200 loads (gate 60 MB) and still about 50 MB over loads 200–400. No leak was found in our code (Monaco models, view models, editors and workers are 0 after the close), but a slow growth in WebKit or Monaco is not ruled out. It goes to M5b with a Web Inspector heap snapshot comparison; the user decides whether M5a may close with it. (3) The bundle gate meant "Monaco stays out of the main chunk"; that holds, so the +8.6 % of own code is accepted.

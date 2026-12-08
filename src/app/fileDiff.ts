@@ -42,7 +42,7 @@ export const diffKey = (oid: string, base: string | null, fileKey: string) =>
 // A held arrow key in the files sidebar repeats every ~33 ms; only the file where it stops is read.
 export const FILE_DIFF_DELAY = 50;
 
-// The diff of the selected file of the commit tab (docs/plans/m5a-diff.md, Design → Diff store),
+// The diff of the selected file of the commit tab (docs/plans/completed/m5a-diff.md, Design → Diff store),
 // with the rules of the M4 details store: a new generation per key, only the newest read writes,
 // a key change while a read is active closes it at once, `cancelled` is silent.
 export function createFileDiffStore(root: string, deps: FileDiffDeps): FileDiffStore {

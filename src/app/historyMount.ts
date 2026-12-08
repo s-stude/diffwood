@@ -77,7 +77,7 @@ export function useDetailsStore(history: HistoryStore | null): DetailsStore | nu
 }
 
 // The tab store and the details store of the commit tab, made and disposed with the history
-// store (docs/plans/m5a-diff.md, Design → Tabs).
+// store (docs/plans/completed/m5a-diff.md, Design → Tabs).
 export function useTabsStore(history: HistoryStore | null): TabsStore | null {
   return history ? (tabsOf.get(history) ?? null) : null;
 }

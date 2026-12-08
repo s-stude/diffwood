@@ -27,7 +27,7 @@ type ViewsProps = {
   fileDiff: FileDiffStore;
 };
 
-// Both views stay mounted (docs/plans/m5a-diff.md, Design → Tabs): they overlap, and the inactive
+// Both views stay mounted (docs/plans/completed/m5a-diff.md, Design → Tabs): they overlap, and the inactive
 // one is invisible (it keeps its layout box and scroll position) and inert.
 export function Views({ store, details, tabs, tabDetails, fileDiff }: ViewsProps) {
   useDevTab(store, tabs, tabDetails, fileDiff);

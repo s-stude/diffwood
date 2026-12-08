@@ -19,7 +19,7 @@ const stats = (xs: number[]) =>
   `p50 ${pct(xs, 0.5).toFixed(1)} ms, p95 ${pct(xs, 0.95).toFixed(1)} ms, ` +
   `max ${Math.max(0, ...xs).toFixed(1)} ms (${xs.length} frames)`;
 
-// Debug builds only (docs/plans/m5a-diff.md, Measurements): GITVIEW_AUTOSCROLL=diffs:N[:K]
+// Debug builds only (docs/plans/completed/m5a-diff.md, Measurements): GITVIEW_AUTOSCROLL=diffs:N[:K]
 // opens row N in the commit tab and moves the file selection K times (100) at 33 ms over the
 // files in tree order, then logs the get_file_diff calls, the frame times against an idle
 // reference, and Monaco's models, editors and workers after the mode closes the tab.

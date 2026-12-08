@@ -1,6 +1,6 @@
 import type { editor as MonacoEditor } from "monaco-editor/editor";
 
-// Diff editor options (docs/plans/m5a-diff.md, Design → Monaco wrapper).
+// Diff editor options (docs/plans/completed/m5a-diff.md, Design → Monaco wrapper).
 export const DIFF_OPTIONS: MonacoEditor.IStandaloneDiffEditorConstructionOptions = {
   readOnly: true,
   originalEditable: false,

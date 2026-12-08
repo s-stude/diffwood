@@ -824,7 +824,7 @@ fn dump_commit_diffs() {
     std::fs::write(out, serde_json::to_vec(&json).unwrap()).unwrap();
 }
 
-// The large-diff fixture of Task 6 (docs/plans/m5a-diff.md, Measurements): 1, 5 and 9.9 MB text
+// The large-diff fixture of Task 6 (docs/plans/completed/m5a-diff.md, Measurements): 1, 5 and 9.9 MB text
 // files changed in about 1.5 % of lines, an 11 MB file, 300 000 short lines, one 2 MB line, a
 // binary and a CRLF file, and a commit that changes 1 000 small files. It prints the reader
 // timings and, with DUMP_DIR set, writes the details and each file diff as JSON for the

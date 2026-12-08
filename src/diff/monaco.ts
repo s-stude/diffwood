@@ -1,4 +1,4 @@
-// The lazy Monaco loader (docs/plans/m5a-diff.md, Design → Monaco wrapper; ADR-004). The first
+// The lazy Monaco loader (docs/plans/completed/m5a-diff.md, Design → Monaco wrapper; ADR-004). The first
 // commit tab loads the chunk; the main bundle does not hold Monaco.
 export type MonacoApi = typeof import("monaco-editor/editor");
 

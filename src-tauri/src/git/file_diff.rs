@@ -1,4 +1,4 @@
-// One file of one commit, old and new content (docs/plans/m5a-diff.md, Design → Rust): the
+// One file of one commit, old and new content (docs/plans/completed/m5a-diff.md, Design → Rust): the
 // commit and base check of M4, one exact `ls-tree` entry per side, then the blobs through
 // `cat-file --batch-check` / `--batch` with object IDs on stdin (no path, no filters).
 

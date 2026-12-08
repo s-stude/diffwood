@@ -96,7 +96,7 @@ pub async fn close_history(history: State<'_, HistoryState>, epoch: u64, seq: u6
 }
 
 // Two details slots: the drawer and the commit tab read their details without cancelling each
-// other (docs/plans/m5a-diff.md, Request slots).
+// other (docs/plans/completed/m5a-diff.md, Request slots).
 #[derive(Default)]
 pub struct DetailsSlots {
     drawer: Details,

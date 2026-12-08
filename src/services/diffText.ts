@@ -1,6 +1,6 @@
 import type { DiffSide, FileDiff, FileKind, FileStatus, TextEncoding } from "./types";
 
-// Text helpers of the diff view (docs/plans/m5a-diff.md, Design → Commit view).
+// Text helpers of the diff view (docs/plans/completed/m5a-diff.md, Design → Commit view).
 
 // Monaco picks one EOL per model by majority, so both sides go in as LF.
 export function toLF(text: string): string {
@@ -47,7 +47,7 @@ const KIND_NAME: Record<FileKind, string> = {
   submodule: "submodule",
 };
 
-// The notice rows above the editor (docs/plans/m5a-diff.md, Design → Commit view). Monaco gets LF
+// The notice rows above the editor (docs/plans/completed/m5a-diff.md, Design → Commit view). Monaco gets LF
 // text and compares line contents, so line endings, encodings, modes and "no change" are said here.
 export function diffNotices(diff: FileDiff, status: FileStatus): string[] {
   if (diff.state !== "text") return [];

@@ -1,7 +1,7 @@
 import { createStore, type StoreApi } from "zustand";
 import type { Commit } from "../services/types";
 
-// History plus at most one commit tab (docs/plans/m5a-diff.md, Design → Tabs). M5b adds more
+// History plus at most one commit tab (docs/plans/completed/m5a-diff.md, Design → Tabs). M5b adds more
 // tabs, deduplication, ⌘W and ⌘1…9.
 export type TabId = "history" | "commit";
 export type DiffMode = "split" | "inline";

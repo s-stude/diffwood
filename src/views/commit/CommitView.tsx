@@ -221,7 +221,7 @@ function DiffArea({ tab, file, tabs, fileDiff, onStep }: AreaProps) {
   );
 }
 
-// Keys of the commit tab (docs/plans/m5a-diff.md, Keyboard): ↑ ↓ move the file selection over
+// Keys of the commit tab (docs/plans/completed/m5a-diff.md, Keyboard): ↑ ↓ move the file selection over
 // the visible rows (not from a text field or the editor); ⌥↑ ⌥↓ go to the previous or next
 // change, also from inside the editor. Capture phase, so Monaco does not take ⌥↑ ⌥↓ first.
 function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<Step | null>) {

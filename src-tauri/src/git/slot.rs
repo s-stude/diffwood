@@ -1,5 +1,5 @@
 // The request slot of M4 (docs/plans/m4-details.md, Design → Request order and cancel), shared
-// by the drawer details, the tab details and the file diff (docs/plans/m5a-diff.md, Request
+// by the drawer details, the tab details and the file diff (docs/plans/completed/m5a-diff.md, Request
 // slots). Only an intent newer than every intent seen so far claims a slot; it cancels the
 // current read at once.
 
