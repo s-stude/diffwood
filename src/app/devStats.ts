@@ -1,4 +1,5 @@
 import type { DetailsDeps } from "./details";
+import type { FileDiffDeps } from "./fileDiff";
 
 // Counts of get_commit_details calls, for the dev step measurement (docs/plans/m4-details.md,
 // Measurements). A call is "cancelled" when the backend answered `cancelled`.
@@ -17,6 +18,25 @@ export function countedDetails(
       const code = (err as { code?: string } | null)?.code;
       if (code === "cancelled") detailsCalls.cancelled++;
       else detailsCalls.failed++;
+      throw err;
+    }
+  };
+}
+
+// The same counts for get_file_diff (docs/plans/m5a-diff.md, Measurements).
+export const fileDiffCalls = { started: 0, finished: 0, cancelled: 0, failed: 0 };
+
+export function countedFileDiff(get: FileDiffDeps["getFileDiff"]): FileDiffDeps["getFileDiff"] {
+  return async (...args) => {
+    fileDiffCalls.started++;
+    try {
+      const d = await get(...args);
+      fileDiffCalls.finished++;
+      return d;
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code === "cancelled") fileDiffCalls.cancelled++;
+      else fileDiffCalls.failed++;
       throw err;
     }
   };

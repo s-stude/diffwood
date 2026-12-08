@@ -2,6 +2,7 @@ import { useStore } from "zustand";
 import TabBar from "../components/TabBar";
 import type { RepositoryInfo } from "../services/types";
 import CommitView from "../views/commit/CommitView";
+import { useDevDiffs } from "../views/commit/devDiffs";
 import { useDevTab } from "../views/commit/devTab";
 import HistoryView from "../views/history/HistoryView";
 import type { DetailsStore } from "./details";
@@ -30,6 +31,7 @@ type ViewsProps = {
 // one is invisible (it keeps its layout box and scroll position) and inert.
 export function Views({ store, details, tabs, tabDetails, fileDiff }: ViewsProps) {
   useDevTab(store, tabs, tabDetails, fileDiff);
+  useDevDiffs(store, tabs, tabDetails, fileDiff);
   const active = useStore(tabs, (s) => s.active);
   const history = active === "history";
   return (

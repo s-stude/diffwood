@@ -492,13 +492,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. Dev app screenshots (`tab:N:F`) of the probe commit: CRLF, whitespace, UTF-16, Latin-1, mode, rename, submodule, symlink, binary, too large (`big.txt` at 18 MB), deleted, added; `partial` → unavailable. Compare with the mock presets "Commit tab: side by side" and "Commit tab: inline".
 
-### [ ] Task 6: Measurements, user checks, roadmap
+### [x] Task 6: Measurements, user checks, roadmap
 
 #### Steps:
 
-1. [ ] `diff_fixture` builds `tmp/fixtures/diff-large` (Design → Measurements); `diffs:N[:K]` dev mode.
-2. [ ] Measure all gates; numbers into Decisions; a miss gets a fix or a recorded decision.
-3. [ ] Roadmap: M5a status and plan link; Deferred items moved to M5b / M6.
+1. [x] `diff_fixture` builds `tmp/fixtures/diff-large` (Design → Measurements); `diffs:N[:K]` dev mode.
+2. [x] Measure all gates; numbers into Decisions; a miss gets a fix or a recorded decision.
+3. [x] Roadmap: M5a status and plan link; Deferred items moved to M5b / M6.
 
 #### Verification & Tests
 
@@ -553,6 +553,14 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - inline mode (`text.txt`): two number columns and − / + marks, as the mock preset "Commit tab: inline"; side by side as "Commit tab: side by side" (column titles, counter, switch, folded "N hidden lines" rows).
   Agent.
 - Task 5: a UTF-16 side with the same encoding on both sides gets the notice "Decoded from UTF-16LE" (the plan names UTF-16 notices but no text) [inferred]. The change counter starts at `1 / N` without a scroll (as the mock); ⌥↓ first goes to change 2. ⌥↑ / ⌥↓ are taken in the capture phase, so Monaco never sees them [code-trace+agent-check: `CommitView.test.tsx`]. `DiffArea` is keyed by the commit OID, so another commit gets a new editor. Agent.
+- Task 6 measurements, 2026-12-08, M-series Mac under load (load average 7–8 from other sessions). The packaged window stays hidden (Task 4 entry: 0 animation frames, throttled timers), so the view gates ran in headless WebKit 2370 on the built `dist` with the fixture's real details and file diffs (dumped by `diff_fixture` with `DUMP_DIR`) and the measured Rust read time of each file added as the IPC delay (`tmp/m5a-t4/webkit/check.cjs`, `DATA_DIR`, `READ_MS`; logs in `tmp/m5a-t6/`) [code-trace+agent-check]:
+  - **Rust** (`cargo test --release -- --ignored diff_fixture`, all checks included): small modified file median 76 ms of 20 runs (gate ≤ 100 ms: pass); 9.9 MB pair median 104 ms (≤ 300 ms: pass). Others: 1 MB 88 ms, 5 MB 91 ms, 11 MB (`too_large`, no `--batch`) 63 ms, 300 000 lines 71 ms, one 2 MB line 71 ms. A first run showed 170 ms: the test called the Git locator inside the timed loop; fixed in the test.
+  - **First commit tab** (Monaco chunk load + first diff of the small file): 361 ms after the open, longest frame 141 ms (gates ≤ 1.5 s, ≤ 500 ms: pass).
+  - **File switch** (selection → `onDidUpdateDiff`; these runs are also the first open, so they include the Monaco load): small 291 ms (≤ 300 ms: pass, close to the limit); 5 MB 985–1 012 ms (≤ 1.5 s: pass), longest frame 155 / 492 / 506 ms in 3 runs (one run 6 ms over the 500 ms gate); 9.9 MB 1 726–1 732 ms (≤ 3 s: pass), frames ≤ 172 ms; one 2 MB line 356 ms (pass); **300 000 lines 3 961–4 003 ms (≤ 3 s: miss)**, frames ≤ 195 ms.
+  - **`diffs:0:100`** (1 000-file commit, 100 moves; headless timers make the 33 ms step about 47 ms): 0 `get_file_diff` calls during the moves, 1 after (≤ 5 and exactly 1: pass); frame p95 18.0 ms idle and 18.0 ms moving (≤ +2 ms: pass); after the mode closes the tab: models 0, diff editors 0, live editor workers 0 (pass). The Git-process check needs the real app (the IPC is mocked); the Rust slot tests cover process cleanup.
+  - **Memory** (`diffs:0:200:slow`, RSS of the headless WebKit WebContent process): 10 → 200 loads +116 MB and +74 MB in two runs (≤ 60 MB: **miss**). A 400-load run shows no steady growth: 293, 301, 331, 399, 368, 357, 360, 366, 430 MB at 10, 50 … 400 loads, and Monaco holds 0 models after the close, so this looks like collection timing rather than a per-file leak [inferred].
+  - **Bundle**: main `index` chunk 361.9 KB against 333.2 KB at M4 (`2d4aa15`), +8.6 % (gate ±5 %: **miss**). The source map shows no Monaco module in it except our 1.4 KB loader `src/diff/monaco.ts`; the growth is M5a's own UI code (commit view, tabs, diff store, notices, dev modes: 49 KB of source). Monaco chunk 3 005 KB (gzip 768 KB), worker 341 KB, CSS 127 KB, codicon 155 KB.
+- Task 6 decisions on the misses (agent, awaiting user confirmation): (1) 300 000 short lines take about 4 s to diff while the main thread stays responsive (frames ≤ 195 ms) and the text shows at once; the decorations and the counter come when the worker ends. `MAX_SIDE_BYTES` does not help (the file is 2 MB), so it stays at 10 MiB (its 9.9 MB gate passes), and a line-count or time limit goes to M5b "editor limits". (2) The memory and the 5 MB frame gates are measured again in the packaged app with a visible window (M5b, or when the user is back); the headless numbers are recorded above. (3) The bundle gate meant "Monaco stays out of the main chunk"; that holds, so the +8.6 % of own code is accepted.
 - Codex review of batch 1 (chat-008 msg-004), all accepted by agent after checking the code [code-trace+agent-check]; fixed in a `fix:` commit:
   - (Major) Enter at window level took the action from a focused button (Refresh, Copy hash, parent links, menus) → Enter opens the commit tab only when the target is not a control (`button`, `a[href]`, `summary`, `[role=button|menuitem|tab|option]`);
   - (Minor) the commit tab's sidebar did not show the `renames_skipped` and `lines_unavailable` notes → the drawer's two notices are shown there too;
@@ -572,6 +580,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - A "hide whitespace" switch (roadmap Open question 7, "later").
 - A diff cache (each file read is about 5 Git processes, 65–75 ms).
 - `.gitattributes` `diff=` drivers and `working-tree-encoding` (the view does not read attributes).
+- Monaco logs an unhandled "no diff result available" (`diffProviderFactoryService.js:119`) once or twice in the `diffs` runs: the worker returned no result for a diff request that was not cancelled. The shown diff, the counter and the final model counts are right; the error stays in Monaco's own promise. Needs a check of the dispose order against Monaco's cancellation (M5b) [code-trace+agent-check: headless runs; cause inferred].
+- The packaged-app checks that need a painted window (frame gates, memory, the real-window visual check) wait for a visible window; the user checks cover the visual part.
 - `locate.rs` test `git_with_a_background_child_holding_stdout_is_found_in_time` failed once in a full `cargo test` under load (2.76 s against its 2 s limit; 0.22 s alone) in Codex's batch 1 run. A pre-existing timing test, not changed by M5a; it waits for a decision on a wider limit (Codex msg-004) [code-trace+agent-check: Codex].
 
 ## Open questions

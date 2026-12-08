@@ -17,7 +17,7 @@ import type { DetailsSlot, RepositoryInfo } from "../services/types";
 import { currentHistory, registerHistory, unregisterHistory } from "./currentHistory";
 import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./details";
 import { createFileDiffStore, type FileDiffDeps, type FileDiffStore } from "./fileDiff";
-import { countedDetails } from "./devStats";
+import { countedDetails, countedFileDiff } from "./devStats";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
 import { appStore } from "./store";
 import { createTabsStore, type TabsStore } from "./tabs";
@@ -61,7 +61,7 @@ export const detailsDeps: DetailsDeps = {
 export const tabDetailsDeps = detailsDepsFor("tab");
 
 export const fileDiffDeps: FileDiffDeps = {
-  getFileDiff,
+  getFileDiff: countedFileDiff(getFileDiff),
   closeFileDiff,
   nextIntent: intents.next,
 };

@@ -823,3 +823,184 @@ fn dump_commit_diffs() {
     let json = serde_json::json!({ "details": details, "diffs": diffs });
     std::fs::write(out, serde_json::to_vec(&json).unwrap()).unwrap();
 }
+
+// The large-diff fixture of Task 6 (docs/plans/m5a-diff.md, Measurements): 1, 5 and 9.9 MB text
+// files changed in about 1.5 % of lines, an 11 MB file, 300 000 short lines, one 2 MB line, a
+// binary and a CRLF file, and a commit that changes 1 000 small files. It prints the reader
+// timings and, with DUMP_DIR set, writes the details and each file diff as JSON for the
+// headless view measurements. Run:
+// cargo test --release -- --ignored diff_fixture --nocapture
+#[test]
+#[ignore]
+fn diff_fixture() {
+    let dir = test_root().join("../fixtures/diff-large");
+    if !dir.join(".git/refs/heads/main").exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        sh(&dir, &["init", "-q"]);
+        let text = |bytes: usize, edit: bool| -> String {
+            let mut s = String::new();
+            let mut i = 0;
+            while s.len() < bytes {
+                let mut l = format!("line {i} const value_{i} = compute({i}, \"some text to make the line longer\");");
+                if edit && i % 67 == 13 {
+                    l.push_str(" // edit");
+                }
+                s.push_str(&l);
+                s.push('\n');
+                i += 1;
+            }
+            s
+        };
+        let short = |edit: bool| -> String {
+            (0..300_000)
+                .map(|i| {
+                    if edit && i % 67 == 13 {
+                        format!("x{i}\n")
+                    } else {
+                        format!("{i}\n")
+                    }
+                })
+                .collect()
+        };
+        let long = |edit: bool| -> String {
+            let mut s: String = (0..200_000).map(|i| format!("{:09}", i)).collect::<Vec<_>>().join(",");
+            if edit {
+                s.replace_range(1_000_000..1_000_009, "EDITEDXXX");
+            }
+            s.push('\n');
+            s
+        };
+        let mut script = String::new();
+        let m = |s: &mut String, path: &str, data: &[u8]| {
+            s.push_str(&format!("M 100644 inline {path}\ndata {}\n", data.len()));
+            s.push_str(&String::from_utf8_lossy(data));
+            s.push('\n');
+        };
+        let commit = |s: &mut String, msg: &str, mark: usize| {
+            s.push_str(&format!(
+                "commit refs/heads/main\nmark :{mark}\ncommitter A <a@x> {} +0000\ndata {}\n{msg}\n",
+                1_767_250_800 + mark,
+                msg.len()
+            ));
+            if mark > 1 {
+                s.push_str(&format!("from :{}\n", mark - 1));
+            }
+        };
+        let small = |edit: bool| -> String {
+            (0..200)
+                .map(|i| {
+                    if edit && i == 50 {
+                        "changed line\n".to_string()
+                    } else {
+                        format!("small line {i}\n")
+                    }
+                })
+                .collect()
+        };
+        commit(&mut script, "base", 1);
+        {
+            let edit = false;
+            m(&mut script, "small.txt", small(edit).as_bytes());
+            m(&mut script, "m1.txt", text(1 << 20, edit).as_bytes());
+            m(&mut script, "m5.txt", text(5 << 20, edit).as_bytes());
+            m(&mut script, "m99.txt", text(9_900_000, edit).as_bytes());
+            m(&mut script, "big11.txt", text(11 << 20, edit).as_bytes());
+            m(&mut script, "lines300k.txt", short(edit).as_bytes());
+            m(&mut script, "longline.txt", long(edit).as_bytes());
+            m(&mut script, "crlf.txt", b"a\r\nb\r\nc\r\n");
+            m(&mut script, "bin.dat", b"bin\0ary");
+        }
+        commit(&mut script, "change large files", 2);
+        m(&mut script, "small.txt", small(true).as_bytes());
+        m(&mut script, "m1.txt", text(1 << 20, true).as_bytes());
+        m(&mut script, "m5.txt", text(5 << 20, true).as_bytes());
+        m(&mut script, "m99.txt", text(9_900_000, true).as_bytes());
+        m(&mut script, "big11.txt", text(11 << 20, true).as_bytes());
+        m(&mut script, "lines300k.txt", short(true).as_bytes());
+        m(&mut script, "longline.txt", long(true).as_bytes());
+        m(&mut script, "crlf.txt", b"a\nb\nc\n");
+        m(&mut script, "bin.dat", b"bin\0ary2");
+        commit(&mut script, "add 1000 files", 3);
+        for i in 0..1000 {
+            m(
+                &mut script,
+                &format!("many/d{:02}/f{i:04}.txt", i / 50),
+                small(false).as_bytes(),
+            );
+        }
+        commit(&mut script, "change 1000 files", 4);
+        for i in 0..1000 {
+            m(
+                &mut script,
+                &format!("many/d{:02}/f{i:04}.txt", i / 50),
+                small(true).as_bytes(),
+            );
+        }
+        let mut cmd = std::process::Command::new("git");
+        cmd.args(["fast-import", "--quiet"])
+            .current_dir(&dir)
+            .env("GIT_CEILING_DIRECTORIES", test_root().join(".."))
+            .stdin(std::process::Stdio::piped());
+        let mut child = crate::git::process::spawn(&mut cmd).unwrap();
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+    let dir = canon(&dir);
+    let reader = Reader::default();
+    let large = sh(&dir, &["rev-parse", "main~2"]);
+    let large_parent = sh(&dir, &["rev-parse", "main~3"]);
+    let g = git();
+    let time = |path: &str, runs: usize| -> (Vec<Duration>, FileDiff) {
+        let mut times = Vec::new();
+        let mut last = None;
+        for _ in 0..runs {
+            let start = Instant::now();
+            let d = reader
+                .read(&g, &req(), &dir, &large, Some(&large_parent), &p(path), None)
+                .unwrap();
+            times.push(start.elapsed());
+            last = Some(d);
+        }
+        times.sort();
+        (times, last.unwrap())
+    };
+    for (path, runs) in [
+        ("small.txt", 20),
+        ("m1.txt", 5),
+        ("m5.txt", 5),
+        ("m99.txt", 5),
+        ("big11.txt", 5),
+        ("lines300k.txt", 5),
+        ("longline.txt", 5),
+    ] {
+        let (t, d) = time(path, runs);
+        println!(
+            "{path:<14} {:?}: median {:?}, min {:?}, max {:?} ({runs} runs)",
+            d.state,
+            t[t.len() / 2],
+            t[0],
+            t[t.len() - 1]
+        );
+    }
+    if let Ok(out) = std::env::var("DUMP_DIR") {
+        let out = Path::new(&out);
+        std::fs::create_dir_all(out.join("diffs")).unwrap();
+        for (name, rev) in [("large", "main~2"), ("many", "main")] {
+            let oid = sh(&dir, &["rev-parse", rev]);
+            let parent = sh(&dir, &["rev-parse", &format!("{rev}^")]);
+            let details = crate::git::details::Reader::default()
+                .read(&git(), &req(), &dir, &oid, Some(&parent))
+                .unwrap();
+            std::fs::write(out.join(format!("{name}.json")), serde_json::to_vec(&details).unwrap()).unwrap();
+            for f in &details.files {
+                let d = reader
+                    .read(&git(), &req(), &dir, &oid, Some(&parent), &p(&f.path), None)
+                    .unwrap();
+                let file = format!("{}-{}.json", &oid[..7], f.path.replace('/', "_"));
+                std::fs::write(out.join("diffs").join(file), serde_json::to_vec(&d).unwrap()).unwrap();
+            }
+        }
+    }
+}

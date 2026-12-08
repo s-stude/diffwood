@@ -7,10 +7,30 @@ import { devDiff } from "../../diff/devDiff";
 import { visibleFileRows } from "../../services/fileTree";
 import { devAutoScroll, devLog } from "../../services/git";
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Frame times from rAF timestamps.
+export function frameGaps() {
+  const times: number[] = [];
+  let last = 0;
+  let on = true;
+  const tick = (t: number) => {
+    if (last > 0) times.push(t - last);
+    last = t;
+    if (on) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return {
+    times,
+    longest: () => Math.max(0, ...times),
+    stop: () => {
+      on = false;
+    },
+  };
+}
 const BACK_SCROLL = 20_000;
 
-async function until(alive: () => boolean, ok: () => boolean, limit = 30_000) {
+export async function until(alive: () => boolean, ok: () => boolean, limit = 30_000) {
   const end = performance.now() + limit;
   while (alive() && !ok() && performance.now() < end) await sleep(20);
   return alive() && ok();
@@ -63,6 +83,7 @@ export function useDevTab(
         devLog(`tab: history scrollTop before ${scroller.scrollTop}`);
       }
       const start = performance.now();
+      const opening = frameGaps();
       tabs.getState().open(commit);
       const loaded = await until(alive, () => details.getState().details?.oid === commit.oid);
       if (!loaded) {
@@ -98,6 +119,11 @@ export function useDevTab(
       const s = fileDiff.getState();
       if (s.diff?.state === "text") {
         await until(alive, () => devDiff.key === s.key, 30_000);
+        opening.stop();
+        devLog(
+          `tab: first diff ${(devDiff.at - start).toFixed(0)} ms after the open; longest frame ` +
+            `${opening.longest().toFixed(0)} ms`,
+        );
         await sleep(300);
         devLog(
           `diff shown: ${path}, ${devDiff.changes} changes after ${(devDiff.at - picked).toFixed(0)} ms; ` +

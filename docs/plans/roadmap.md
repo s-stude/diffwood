@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0–M4 done; M5a plan approved). Updated: 2026-12-08.
+Status: in progress (M0–M4 done; M5a implemented, waits for user checks). Updated: 2026-12-08.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -90,7 +90,7 @@ Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
 
 ### M5a — One commit view with a text diff
 
-Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user).
+Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user; implemented on branch `m5a-diff`, waits for the user checks). Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
 
 - Commit tab for one commit: open by double-click on a commit, on a drawer file, or Enter. Changed files sidebar with filter; a click changes the diff.
 - Rust: `get_file_diff(oid, parent, path)` — the path as M4 gives it (`pathBytes` hex for a name that is not UTF-8); old and new blob content as bytes, read with `cat-file` (no checkout filters). States: text, binary, too large, object not available (partial clone).
@@ -102,14 +102,15 @@ Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user).
 
 - Tab manager (Zustand): History tab is permanent; one tab per commit (repository + full OID); activate an open tab instead of a duplicate; ⌘W, ⌘1…9.
 - Merge commits: parent selector (comparison base from M4).
-- Limits: maximum open tabs and file size for the editor; a message instead of a freeze.
+- Limits: maximum open tabs and file size for the editor; a message instead of a freeze. From M5a: a line-count or time limit (a 300 000-line file with 4 478 changes takes about 4 s to compute, the main thread stays responsive), and a decision on `MAX_SIDE_BYTES` (10 MiB passed its gate).
+- From M5a: measure the frame and memory gates again in the packaged app with a visible window (M5a measured them in headless WebKit; see the M5a plan, Decisions); more commit tabs, deduplication, ⌘W, ⌘1…9; per-tab saved file, parent and scroll.
 - History tab keeps branch, selection, drawer and scroll position when I come back. Each commit tab keeps its file, parent and scroll.
 - Done when: I can open three commits in tabs, switch between them, and every tab keeps its own selected file and scroll.
 
 ### M6 — Desktop polish and packaging
 
 - All keyboard shortcuts (see the mock key list).
-- Saved preferences: panel widths, diff mode, collapsed folders.
+- Saved preferences: panel widths, diff mode, collapsed folders (M5a keeps the diff mode for the app session).
 - Product name, app icon, final bundle identifier (with a settings migration if the identifier changes).
 - `.app` and `.dmg` build. Code signing and notarization are a separate decision; an unsigned build needs the "Open anyway" step, and the release notes must say so.
 - Release notes state the Git prerequisite (Command Line Tools or Homebrew Git, version 2.39+).
@@ -156,6 +157,7 @@ Each gets its plan file when it starts.
 - Frontend language: TypeScript, not JavaScript. User, 2026-12-07. [ADR-001](../adr/001-typescript-frontend.md)
 - Git access: Git command line from Rust, not `gix` / `git2`. User, 2026-12-07. [ADR-002](../adr/002-git-cli-backend.md)
 - Commit graph layout: computed in the frontend, page by page. User, 2026-12-07. [ADR-003](../adr/003-graph-layout-in-frontend.md)
+- Diff view: Monaco bundled locally, with `style-src-elem` / `style-src-attr` `'unsafe-inline'`. User, 2026-12-08. [ADR-004](../adr/004-monaco-and-style-csp.md)
 - Codex review of roadmap, M1 plan and ADRs (chat-000 msg-002), applied by agent 2026-12-07: M1 Git isolation and error handling; M2 history session contract, timeouts, refresh moved from M6; M3 incremental `layoutPage`; M4 shared comparison base; M5 split into M5a/M5b; M6 Git prerequisite and unsigned build notes. Two claims checked by hand [code-trace+agent-check].
 - Mock adds items that are not in `idea.md`. Each is a proposal, decided by agent, to confirm by user:
   - A **Tags** section in the branch explorer, and tag labels in the refs column [inferred: the refs column already shows tags].

@@ -151,11 +151,21 @@ export type DevAutoScroll =
   | { mode: "end" | "sweep" | "details" }
   | { mode: "step"; steps: number; open: boolean }
   | { mode: "tab"; row: number; file: number; then: "back" | "close" | null }
+  | { mode: "diffs"; row: number; moves: number; slow: boolean }
   | null;
 
 export async function devAutoScroll(): Promise<DevAutoScroll> {
   const mode = await devCall<string | null>("dev_autoscroll", {}, null);
   if (mode === "end" || mode === "sweep" || mode === "details") return { mode };
+  const diffs = /^diffs:(\d+)(?::(\d+))?(:slow)?$/.exec(mode ?? "");
+  if (diffs) {
+    return {
+      mode: "diffs",
+      row: Number(diffs[1]),
+      moves: Number(diffs[2] ?? 100),
+      slow: !!diffs[3],
+    };
+  }
   const tab = /^tab:(\d+)(?::(\d+))?(?::(back|close))?$/.exec(mode ?? "");
   if (tab) {
     const then = tab[3] === "back" || tab[3] === "close" ? tab[3] : null;
