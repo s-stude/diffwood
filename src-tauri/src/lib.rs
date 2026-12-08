@@ -64,7 +64,8 @@ pub fn run() {
             commands::dev_keylog,
             commands::dev_prefs_mode,
             commands::dev_exit,
-            menu::dev_close_tab
+            menu::dev_close_tab,
+            menu::dev_menu_event
         ])
         .build(context)
         .expect("error while building tauri application")

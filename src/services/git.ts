@@ -156,6 +156,7 @@ export type DevAutoScroll =
   | { mode: "tabs-max"; count: number }
   | { mode: "parent"; row: number; parent: number | null }
   | { mode: "limit"; row: number; file: number }
+  | { mode: "menu"; event: string }
   | null;
 
 export async function devAutoScroll(): Promise<DevAutoScroll> {
@@ -171,6 +172,8 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
       pause: !!diffs[4],
     };
   }
+  const menu = /^menu:([a-z-]+)$/.exec(mode ?? "");
+  if (menu) return { mode: "menu", event: menu[1] };
   const limit = /^limit:(\d+):(\d+)$/.exec(mode ?? "");
   if (limit) return { mode: "limit", row: Number(limit[1]), file: Number(limit[2]) };
   const parent = /^parent:(\d+)(?::(\d+))?$/.exec(mode ?? "");
@@ -202,6 +205,11 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
 // Sends the event of the "Close Tab" menu item from Rust (dev mode `tabs:…:close`).
 export function devCloseTab(): Promise<null> {
   return devCall("dev_close_tab", {}, null);
+}
+
+// Sends the event of a menu item from Rust (dev mode `menu:<event>`).
+export function devMenuEvent(event: string): Promise<null> {
+  return devCall("dev_menu_event", { event }, null);
 }
 
 // GITVIEW_KEYLOG=1: the key log of the commit view (dev options only).

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { HistoryStore } from "../../app/history";
+import { isModalOpen } from "../../app/modal";
 import type { TabsStore } from "../../app/tabs";
 
 // A focused control (a button, a link, a tab, a menu item) handles Enter itself.
@@ -23,6 +24,7 @@ export function editable(t: EventTarget | null): t is HTMLElement {
 // while the commit tab is active. ⌘ keys stay in shortcuts.ts. In a text field Esc only leaves it.
 export function onHistoryKey(e: KeyboardEvent, store: HistoryStore, tabs?: TabsStore | null) {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (isModalOpen()) return;
   if (tabs && tabs.getState().active !== "history") return;
   if (editable(e.target)) {
     if (e.key === "Escape") e.target.blur();

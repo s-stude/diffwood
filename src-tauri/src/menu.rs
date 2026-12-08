@@ -7,6 +7,12 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 pub const CLOSE_TAB: &str = "close-tab";
 pub const CLOSE_WINDOW: &str = "close-window";
+// M6: the menu owns ⌘O, ⌘R and ⌘/ (docs/plans/m6-desktop.md, Design → Shortcuts); each item sends
+// the event of the same name to the page.
+pub const OPEN_REPOSITORY: &str = "open-repository";
+pub const REFRESH: &str = "refresh";
+pub const SHOW_SHORTCUTS: &str = "show-shortcuts";
+pub const PAGE_EVENTS: &[&str] = &[CLOSE_TAB, OPEN_REPOSITORY, REFRESH, SHOW_SHORTCUTS];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Predefined {
@@ -94,6 +100,12 @@ pub fn spec(app_name: &'static str) -> Vec<SubmenuSpec> {
             text: "File",
             items: vec![
                 Item::Custom {
+                    id: OPEN_REPOSITORY,
+                    text: "Open Repository…",
+                    accelerator: "CmdOrCtrl+O",
+                },
+                p(Separator),
+                Item::Custom {
                     id: CLOSE_TAB,
                     text: "Close Tab",
                     accelerator: "CmdOrCtrl+W",
@@ -111,11 +123,27 @@ pub fn spec(app_name: &'static str) -> Vec<SubmenuSpec> {
         },
         SubmenuSpec {
             text: "View",
-            items: vec![p(Fullscreen)],
+            items: vec![
+                Item::Custom {
+                    id: REFRESH,
+                    text: "Refresh",
+                    accelerator: "CmdOrCtrl+R",
+                },
+                p(Separator),
+                p(Fullscreen),
+            ],
         },
         SubmenuSpec {
             text: "Window",
             items: vec![p(Minimize), p(Zoom)],
+        },
+        SubmenuSpec {
+            text: "Help",
+            items: vec![Item::Custom {
+                id: SHOW_SHORTCUTS,
+                text: "Keyboard Shortcuts",
+                accelerator: "CmdOrCtrl+/",
+            }],
         },
     ]
 }
@@ -179,15 +207,26 @@ pub fn dev_close_tab<R: Runtime>(app: AppHandle<R>) {
     }
 }
 
+// Debug builds only: the dev mode `menu:<event>` sends the event of a menu item from Rust.
+#[tauri::command]
+pub fn dev_menu_event<R: Runtime>(app: AppHandle<R>, event: String) {
+    if crate::commands::DEV_OPTIONS
+        && let Some(name) = PAGE_EVENTS.iter().find(|e| **e == event)
+    {
+        let _ = app.emit_to("main", name, ());
+    }
+}
+
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
-    match event.id().as_ref() {
-        CLOSE_TAB => emit_close_tab(app),
-        CLOSE_WINDOW => {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.close();
-            }
-        }
-        _ => {}
+    let id = event.id().as_ref();
+    if let Some(name) = PAGE_EVENTS.iter().find(|e| **e == id) {
+        let _ = app.emit_to("main", name, ());
+        return;
+    }
+    if id == CLOSE_WINDOW
+        && let Some(window) = app.get_webview_window("main")
+    {
+        let _ = window.close();
     }
 }
 
@@ -217,12 +256,15 @@ pub fn describe<R: Runtime>(menu: &Menu<R>) -> String {
             .filter(|i| i.accelerator() == Some(a))
             .count()
     };
-    format!(
-        "menu: {}; owners of CmdOrCtrl+W {}, of CmdOrCtrl+Shift+W {}",
-        out.join(" "),
-        owners("CmdOrCtrl+W"),
-        owners("CmdOrCtrl+Shift+W")
-    )
+    let keys = [
+        "CmdOrCtrl+W",
+        "CmdOrCtrl+Shift+W",
+        "CmdOrCtrl+O",
+        "CmdOrCtrl+R",
+        "CmdOrCtrl+/",
+    ];
+    let owners: Vec<String> = keys.iter().map(|k| format!("{k} {}", owners(k))).collect();
+    format!("menu: {}; owners: {}", out.join(" "), owners.join(", "))
 }
 
 #[cfg(test)]
@@ -255,6 +297,45 @@ mod tests {
                 accelerator: "CmdOrCtrl+Shift+W"
             }]
         );
+    }
+
+    #[test]
+    fn one_owner_for_the_m6_keys() {
+        for (accelerator, id, text) in [
+            ("CmdOrCtrl+O", OPEN_REPOSITORY, "Open Repository…"),
+            ("CmdOrCtrl+R", REFRESH, "Refresh"),
+            ("CmdOrCtrl+/", SHOW_SHORTCUTS, "Keyboard Shortcuts"),
+        ] {
+            assert_eq!(
+                owners(accelerator),
+                vec![Item::Custom { id, text, accelerator }],
+                "{accelerator}"
+            );
+        }
+        assert!(owners("CmdOrCtrl+Shift+R").is_empty());
+    }
+
+    #[test]
+    fn file_starts_with_open_repository_and_view_with_refresh() {
+        let first = |name: &str| spec("GitView").into_iter().find(|s| s.text == name).map(|s| s.items[0]);
+        assert!(matches!(
+            first("File"),
+            Some(Item::Custom {
+                id: OPEN_REPOSITORY,
+                ..
+            })
+        ));
+        assert!(matches!(first("View"), Some(Item::Custom { id: REFRESH, .. })));
+        assert!(matches!(first("Help"), Some(Item::Custom { id: SHOW_SHORTCUTS, .. })));
+    }
+
+    #[test]
+    fn every_custom_item_but_close_window_sends_a_page_event() {
+        for item in spec("GitView").into_iter().flat_map(|s| s.items) {
+            if let Item::Custom { id, .. } = item {
+                assert_eq!(PAGE_EVENTS.contains(&id), id != CLOSE_WINDOW, "{id}");
+            }
+        }
     }
 
     #[test]

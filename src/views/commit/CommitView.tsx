@@ -10,6 +10,7 @@ import { comparisonBase } from "../../services/compare";
 import { diffNotices, formatSize } from "../../services/diffText";
 import { fileKey, firstFileKey, visibleFileRows } from "../../services/fileTree";
 import { logKey } from "../../app/keyLog";
+import { isModalOpen } from "../../app/modal";
 import { editable } from "../history/useHistoryKeys";
 import type { ChangedFile, CommitDetails, FileDiff } from "../../services/types";
 import SidebarHandle from "../../components/SidebarHandle";
@@ -397,6 +398,7 @@ function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<S
   useEffect(() => {
     // The decision is returned for the key log (GITVIEW_KEYLOG=1).
     const handle = (e: KeyboardEvent): string => {
+      if (isModalOpen()) return "ignored: panel open";
       const { active, tabs: open, selectFile } = tabs.getState();
       const tab = open.get(active);
       if (!tab) return "ignored: not a commit tab";

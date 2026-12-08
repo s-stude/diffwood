@@ -93,6 +93,9 @@ export function createAppStore(deps: Deps) {
     // The preflight did not allow the store: changes live in memory for this session.
     let memoryOnly = false;
     let startupStarted = false;
+    // Only an open folder dialog blocks another one; a pending repository open does not
+    // (docs/plans/m6-desktop.md, Design → Shortcuts, dialog lock).
+    let choosing = false;
     const pending: Change[] = [];
 
     // Preferences written by a later app version: never set, so the plugin keeps that value.
@@ -254,12 +257,16 @@ export function createAppStore(deps: Deps) {
       },
 
       chooseAndOpen: async () => {
+        if (choosing) return;
+        choosing = true;
         let path: string | null;
         try {
           path = await deps.chooseFolder();
         } catch (err) {
           showError(toAppError(err));
           return;
+        } finally {
+          choosing = false;
         }
         if (path) await get().openPath(path);
       },

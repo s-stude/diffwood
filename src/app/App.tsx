@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { homeDir } from "@tauri-apps/api/path";
 import Notice from "../components/Notice";
+import ShortcutsHelp from "../components/ShortcutsHelp";
 import TitleBar from "../components/TitleBar";
-import { devRefreshSeconds } from "../services/git";
+import { devAutoScroll, devLog, devMenuEvent, devRefreshSeconds } from "../services/git";
 import { displayPath } from "../services/paths";
 import OpeningView from "../views/welcome/OpeningView";
 import WelcomeView from "../views/welcome/WelcomeView";
@@ -12,6 +13,9 @@ import { useCloseTabEvent } from "./closeTabEvent";
 import { startKeyLog } from "./keyLog";
 import { runDevPrefs } from "./devPrefs";
 import { claimHistoryEpoch, currentTabs } from "./historyMount";
+import { menuHandlers } from "./menuActions";
+import { useMenuEvents } from "./menuEvents";
+import { modalStore, useModal } from "./modal";
 import { onAppKey } from "./shortcuts";
 import { appStore, useApp } from "./store";
 
@@ -55,16 +59,41 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) =>
-      onAppKey(e, {
-        chooseAndOpen: () => void appStore.getState().chooseAndOpen(),
-        tabs: currentTabs,
-      });
+    const onKey = (e: KeyboardEvent) => onAppKey(e, { tabs: currentTabs });
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useCloseTabEvent(currentTabs);
+  const handlers = useMemo(
+    () =>
+      menuHandlers({
+        chooseAndOpen: () => appStore.getState().chooseAndOpen(),
+        history: () => currentHistory.getState().store,
+      }),
+    [],
+  );
+  useMenuEvents(handlers);
+  const modal = useModal();
+
+  // Dev mode `menu:<event>` (GITVIEW_AUTOSCROLL): Rust sends the event of a menu item 2 s after the
+  // start, as the menu item does.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void devAutoScroll().then((m) => {
+      if (m?.mode !== "menu") return;
+      const state = () => {
+        const h = currentHistory.getState().store?.getState();
+        return `modal ${modalStore.getState().kind ?? "none"}; history session ${h?.session?.session.seq ?? "none"}`;
+      };
+      timer = setTimeout(() => {
+        devLog(`menu: before ${m.event}: ${state()}`);
+        void devMenuEvent(m.event);
+        timer = setTimeout(() => devLog(`menu: after ${m.event}: ${state()}`), 1500);
+      }, 2000);
+    });
+    return () => clearTimeout(timer);
+  }, []);
 
   let screen;
   if (repository) screen = <AppShell repository={repository} />;
@@ -92,6 +121,9 @@ export default function App() {
     <>
       {screen}
       {notice ? <Notice text={notice} onDismiss={dismissNotice} /> : null}
+      {modal === "shortcuts" ? (
+        <ShortcutsHelp onClose={() => modalStore.getState().close()} />
+      ) : null}
     </>
   );
 }

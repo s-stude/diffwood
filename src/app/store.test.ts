@@ -732,3 +732,59 @@ describe("preferences", () => {
     expect(prefsOf(settings)).toMatchObject({ diffMode: "inline", sidebarWidth: 300 });
   });
 });
+
+describe("dialog lock", () => {
+  it("a second open while the dialog is up shows no second dialog", async () => {
+    const dialog = deferred<string | null>();
+    const chooseFolder = vi.fn(() => dialog.promise);
+    const s = await started({ chooseFolder });
+    const first = s.getState().chooseAndOpen();
+    const second = s.getState().chooseAndOpen();
+    await second;
+    expect(chooseFolder).toHaveBeenCalledTimes(1);
+    dialog.resolve("/r/a");
+    await first;
+    expect(s.getState().repository?.root).toBe("/r/a");
+  });
+
+  it("the lock is released when the dialog settles, before the open finishes, also after an error", async () => {
+    const slow = deferred<RepositoryInfo>();
+    let n = 0;
+    const chooseFolder = vi.fn(async () => {
+      n++;
+      if (n === 1) throw err("git_failed", "dialog failed");
+      return n === 2 ? "/r/slow" : "/r/fast";
+    });
+    const s = await started({
+      chooseFolder,
+      openRepository: (p) => (p === "/r/slow" ? slow.promise : Promise.resolve(repo(p))),
+    });
+    await s.getState().chooseAndOpen();
+    expect(s.getState().welcomeError?.message).toBe("dialog failed");
+    const pending = s.getState().chooseAndOpen();
+    await vi.waitFor(() => expect(s.getState().opening).toBe("/r/slow"));
+    await s.getState().chooseAndOpen();
+    expect(chooseFolder).toHaveBeenCalledTimes(3);
+    expect(s.getState().repository?.root).toBe("/r/fast");
+    slow.resolve(repo("/r/slow"));
+    await pending;
+    expect(s.getState().repository?.root).toBe("/r/fast");
+  });
+
+  it("an open during the pending startup reopen shows a new dialog; the late reopen is dropped", async () => {
+    const slow = deferred<RepositoryInfo>();
+    const chooseFolder = vi.fn(async () => "/r/other");
+    const s = store({
+      settings: memory({ recentRepositories: ["/slow"], lastRepository: "/slow" }),
+      openRepository: (p) => (p === "/slow" ? slow.promise : Promise.resolve(repo(p))),
+      chooseFolder,
+    });
+    const boot = s.getState().startup();
+    await vi.waitFor(() => expect(s.getState().opening).toBe("/slow"));
+    await s.getState().chooseAndOpen();
+    expect(chooseFolder).toHaveBeenCalledTimes(1);
+    slow.resolve(repo("/slow"));
+    await boot;
+    expect(s.getState().repository?.root).toBe("/r/other");
+  });
+});

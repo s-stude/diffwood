@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createDetailsStore, type DetailsDeps } from "../../app/details";
 import { createFileDiffStore, type FileDiffDeps } from "../../app/fileDiff";
 import { activeTab, createTabsStore, targetTab } from "../../app/tabs";
+import { modalStore } from "../../app/modal";
 import { change, fakeMonaco } from "../../test/fakeMonaco";
 import type {
   ChangedFile,
@@ -436,6 +437,22 @@ describe("CommitView", () => {
       key("ArrowUp", { altKey: true });
       expect(counter()).toBe("1 / 2");
       key("ArrowDown", { altKey: true }, screen.getByLabelText("Filter files"));
+      expect(counter()).toBe("1 / 2");
+    });
+
+    it("⌥↓ and ↓ do not act behind an open panel", async () => {
+      const { tabs } = await shown(commit([P1]), "u:src/u:a.ts");
+      fire([change(2, 2), change(5, 5)]);
+      modalStore.getState().open("shortcuts");
+      try {
+        key("ArrowDown", { altKey: true });
+        expect(counter()).toBe("– / 2");
+        key("ArrowDown");
+        expect(targetTab(tabs.getState())?.fileKey).toBe("u:src/u:a.ts");
+      } finally {
+        modalStore.getState().close();
+      }
+      key("ArrowDown", { altKey: true });
       expect(counter()).toBe("1 / 2");
     });
 

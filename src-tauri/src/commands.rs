@@ -298,7 +298,13 @@ pub fn dev_autoscroll() -> Option<String> {
     match v.as_str() {
         "1" => Some("end".into()),
         "sweep" | "step" | "step-closed" | "details" => Some(v),
-        _ if is_tab_mode(&v) || is_diffs_mode(&v) || is_tabs_mode(&v) || is_parent_mode(&v) || is_limit_mode(&v) => {
+        _ if is_tab_mode(&v)
+            || is_diffs_mode(&v)
+            || is_tabs_mode(&v)
+            || is_parent_mode(&v)
+            || is_limit_mode(&v)
+            || is_menu_mode(&v) =>
+        {
             Some(v)
         }
         _ => v
@@ -335,6 +341,12 @@ fn is_tabs_mode(v: &str) -> bool {
     let parts: Vec<&str> = rest.split(':').collect();
     let rows: Vec<&str> = parts[0].split(',').collect();
     parts.len() <= 3 && !rows.is_empty() && rows.iter().all(|p| num(p)) && parts[1..].iter().all(|p| num(p))
+}
+
+// menu:<event> (M6): send the event of a menu item from Rust after the start.
+fn is_menu_mode(v: &str) -> bool {
+    v.strip_prefix("menu:")
+        .is_some_and(|e| crate::menu::PAGE_EVENTS.contains(&e))
 }
 
 // limit:N:F (M5b): open row N and file F, log the state and the time.
@@ -453,6 +465,21 @@ mod tests {
         assert_eq!(parse_window("960x640@552,30"), place(960.0, 640.0, Some((552.0, 30.0))));
         for bad in ["1280", "x800", "960x640@552", "960x640@a,1", "960x640@"] {
             assert_eq!(parse_window(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn menu_modes() {
+        for ok in [
+            "menu:open-repository",
+            "menu:refresh",
+            "menu:show-shortcuts",
+            "menu:close-tab",
+        ] {
+            assert!(super::is_menu_mode(ok), "{ok}");
+        }
+        for bad in ["menu", "menu:", "menu:close-window", "menu:quit"] {
+            assert!(!super::is_menu_mode(bad), "{bad}");
         }
     }
 

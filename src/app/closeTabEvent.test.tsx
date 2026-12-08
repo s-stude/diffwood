@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { createTabsStore, type TabsStore } from "./tabs";
 import { CLOSE_TAB_EVENT, useCloseTabEvent } from "./closeTabEvent";
+import { modalStore } from "./modal";
 
 type Handler = () => void;
 const listeners = vi.hoisted(() => ({
@@ -66,6 +67,18 @@ describe("close-tab event", () => {
     tabs.getState().activate("history");
     emit();
     expect(tabs.getState()).toMatchObject({ active: "history" });
+    expect(tabs.getState().order).toHaveLength(1);
+  });
+
+  it("does nothing while a panel is open", async () => {
+    const tabs = withTabs(2);
+    render(<Probe tabs={() => tabs} />);
+    await flush();
+    modalStore.getState().open("shortcuts");
+    emit();
+    modalStore.getState().close();
+    expect(tabs.getState().order).toHaveLength(2);
+    emit();
     expect(tabs.getState().order).toHaveLength(1);
   });
 
