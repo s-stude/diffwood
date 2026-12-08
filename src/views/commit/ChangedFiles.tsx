@@ -96,7 +96,11 @@ export default function ChangedFiles({ tab, tabs, details, mine }: Props) {
         </label>
       </div>
       {c.parents.length > 1 ? (
-        <Notice>{`Compared with first parent ${c.parents[0].slice(0, 7)}`}</Notice>
+        <Notice>
+          {tab.parent === 0
+            ? `Compared with first parent ${c.parents[0].slice(0, 7)}`
+            : `Compared with parent ${tab.parent + 1} ${c.parents[tab.parent].slice(0, 7)}`}
+        </Notice>
       ) : null}
       {mine?.notes.includes("renames_skipped") ? (
         <Notice tone="warn">

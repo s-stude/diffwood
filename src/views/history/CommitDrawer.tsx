@@ -223,7 +223,7 @@ export default function CommitDrawer({ store, details, width, onOpen }: Props) {
         {c.parents.length > 1 ? (
           <Notice>
             Compared with first parent <span className="font-mono">{c.parents[0].slice(0, 7)}</span>
-            . Other parents: in the commit tab (later).
+            . Select another parent in the commit tab.
           </Notice>
         ) : null}
         {finding ? <Notice>Looking for the parent in the history…</Notice> : null}

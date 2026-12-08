@@ -176,6 +176,7 @@ describe("Views", () => {
     fireEvent.doubleClick(await screen.findByText("f.txt"));
     expect(tabs.getState().active).toBe(commit(3).oid);
     expect(activeTab(tabs.getState())?.fileKey).toBe("u:f.txt");
+    expect(activeTab(tabs.getState())?.parent).toBe(0);
     act(() => tabs.getState().activate("history"));
     act(() => store.getState().selectAt(1));
     await waitFor(() => expect(screen.getByRole("button", { name: "Open in tab" })).toBeTruthy());

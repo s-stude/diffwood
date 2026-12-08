@@ -50,10 +50,12 @@ function Main({
   store,
   details,
   onOpen,
+  onOpenDrawer,
 }: {
   store: HistoryStore;
   details: DetailsStore | null;
   onOpen: Open;
+  onOpenDrawer: Open;
 }) {
   useDrawerDetails(store, details);
   useDevSteps(store, details);
@@ -71,7 +73,7 @@ function Main({
             clamp={(w) => drawerWidthFor(w, main)}
             onResize={store.getState().setDrawerWidth}
           />
-          <CommitDrawer store={store} details={details} width={width} onOpen={onOpen} />
+          <CommitDrawer store={store} details={details} width={width} onOpen={onOpenDrawer} />
         </>
       ) : null}
     </div>
@@ -84,10 +86,16 @@ export default function HistoryView({ store, details, tabs }: Props) {
     (c, key) => tabs.getState().open(c, key === undefined ? undefined : { fileKey: key }),
     [tabs],
   );
+  // The drawer's files come from the first-parent comparison, so its opens use parent 1.
+  const onOpenDrawer = useCallback<Open>(
+    (c, key) =>
+      tabs.getState().open(c, key === undefined ? { parent: 0 } : { fileKey: key, parent: 0 }),
+    [tabs],
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <BranchExplorer store={store} />
-      <Main store={store} details={details} onOpen={onOpen} />
+      <Main store={store} details={details} onOpen={onOpen} onOpenDrawer={onOpenDrawer} />
     </div>
   );
 }

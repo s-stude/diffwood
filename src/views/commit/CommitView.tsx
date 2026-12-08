@@ -11,6 +11,7 @@ import { fileKey, firstFileKey, visibleFileRows } from "../../services/fileTree"
 import { editable } from "../history/useHistoryKeys";
 import type { ChangedFile, CommitDetails, FileDiff } from "../../services/types";
 import ChangedFiles from "./ChangedFiles";
+import CommitBar from "./CommitBar";
 import DiffHeader from "./DiffHeader";
 import DiffViewer, {
   type DiffInput,
@@ -66,12 +67,15 @@ export function detailsFor(d: CommitDetails | null, target: Target | null): Comm
 }
 
 // A tab opened without a file (double-click on a commit, Enter, "Open in tab") selects the
-// first file of the tree once its details are there.
+// first file of the tree once its details are there; so does a tab whose file is not in a new
+// comparison (another parent). An empty comparison selects nothing.
 function useFirstFile(tabs: TabsStore, mine: CommitDetails | null, target: Target | null) {
   useEffect(() => {
-    if (!target || target.tab.fileKey !== null || !mine) return;
+    if (!target || !mine) return;
+    const key = target.tab.fileKey;
+    if (key !== null && mine.files.some((f) => fileKey(f) === key)) return;
     const first = firstFileKey(mine.files);
-    if (first) tabs.getState().selectFile(first, target.tabId);
+    if (first !== key) tabs.getState().selectFile(first, target.tabId);
   }, [tabs, target, mine]);
 }
 
@@ -366,6 +370,7 @@ export default function CommitView({ tabs, details, fileDiff }: Props) {
     <div className="flex min-h-0 min-w-0 flex-1">
       {target ? <ChangedFiles tab={target.tab} tabs={tabs} details={details} mine={mine} /> : null}
       <main className="flex min-w-0 flex-1 flex-col" aria-label="Diff">
+        {target ? <CommitBar tab={target.tab} tabs={tabs} /> : null}
         <DiffArea
           target={target}
           file={file}

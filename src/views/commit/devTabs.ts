@@ -46,6 +46,35 @@ export function useDevTabs(
       return commit;
     };
     void devAutoScroll().then(async (dev) => {
+      if (dev?.mode === "parent") {
+        if (!(await until(alive, () => store.getState().count > dev.row))) return;
+        await sleep(500);
+        const commit = openRow(dev.row);
+        if (!commit) return;
+        const shownFor = (base: string | null) => () => {
+          const f = fileDiff.getState();
+          if (!f.key?.startsWith(`${commit.oid}\u0000${base ?? ""}\u0000`)) return false;
+          if (f.error || (f.diff && f.diff.state !== "text")) return true;
+          return f.diff !== null && devDiff.key === f.key;
+        };
+        await until(alive, shownFor(commit.parents[0] ?? null));
+        devLog(
+          `parent 1 shown: ${commit.oid.slice(0, 7)}, file ${tabs.getState().tabs.get(commit.oid)?.fileKey}`,
+        );
+        if (dev.parent === null) return;
+        await sleep(2000);
+        const start = performance.now();
+        tabs.getState().setParent(dev.parent);
+        const ok = await until(alive, shownFor(commit.parents[dev.parent] ?? null), 10_000);
+        const at =
+          (fileDiff.getState().diff?.state === "text" ? devDiff.at : performance.now()) - start;
+        await sleep(300);
+        devLog(
+          `parent ${dev.parent + 1} shown${ok ? "" : " (timeout)"} after ${at.toFixed(0)} ms, ` +
+            `file ${tabs.getState().tabs.get(commit.oid)?.fileKey}`,
+        );
+        return;
+      }
       if (!dev || (dev.mode !== "tabs" && dev.mode !== "tabs-max")) return;
       const rows = dev.mode === "tabs" ? dev.rows : [...Array(dev.count).keys()];
       const last = Math.max(...rows);

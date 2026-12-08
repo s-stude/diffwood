@@ -30,7 +30,8 @@ export type TabsState = {
   close: (id?: string) => void;
   activate: (id: TabId) => void;
   activateIndex: (n: number) => boolean;
-  selectFile: (key: string, id?: string) => void;
+  selectFile: (key: string | null, id?: string) => void;
+  setParent: (parent: number) => void;
   saveView: (id: string, view: SavedView) => void;
   setFilter: (filter: string) => void;
   toggleFolder: (key: string) => void;
@@ -145,6 +146,14 @@ export function createTabsStore(session: TabsSession = tabsSession): TabsStore {
         if (tab && tab.fileKey !== key) patch(id, { fileKey: key, view: null });
       },
       saveView: (id, view) => patch(id, { view }),
+      // The file stays when the new comparison has it (checked by the commit view when the new
+      // details arrive), else the first file is selected; the saved view is dropped.
+      setParent: (parent) => {
+        const tab = activeTab(get());
+        if (!tab || parent === tab.parent || parent < 0 || parent >= tab.commit.parents.length)
+          return;
+        patchActive({ parent, view: null });
+      },
       setFilter: (filter) => patchActive({ filter }),
       toggleFolder: (key) => {
         const tab = activeTab(get());

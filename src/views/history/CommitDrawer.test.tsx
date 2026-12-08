@@ -141,7 +141,9 @@ describe("CommitDrawer", () => {
     const { selectOid } = setup(commit([P1, P2]), null);
     fireEvent.click(screen.getByRole("button", { name: P2.slice(0, 7) }));
     expect(selectOid).toHaveBeenCalledWith(P2);
-    expect(screen.getByText(/Compared with first parent/)).toBeTruthy();
+    expect(screen.getByTestId("drawer-notices").textContent).toBe(
+      `Compared with first parent ${P1.slice(0, 7)}. Select another parent in the commit tab.`,
+    );
     cleanup();
     setup(commit([]), details(commit([])));
     expect(screen.getByText("none")).toBeTruthy();

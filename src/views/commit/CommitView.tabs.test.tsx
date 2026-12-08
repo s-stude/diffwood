@@ -107,11 +107,13 @@ const detailsOf = (
 type Deferred<T> = { resolve: (v: T) => void; reject: (e: unknown) => void };
 
 // Slow fakes: a read waits until the test answers it, unless `auto` is on.
-function setup(opts: { auto?: boolean; files?: (oid: string) => string[] } = {}) {
+function setup(
+  opts: { auto?: boolean; files?: (oid: string, base: string | null) => string[] } = {},
+) {
   const auto = opts.auto ?? true;
   const reads: ({ oid: string; base: string | null } & Deferred<CommitDetails>)[] = [];
   const closes: SessionId[] = [];
-  const diffReads: ({ oid: string; path: string } & Deferred<FileDiff>)[] = [];
+  const diffReads: ({ oid: string; base: string | null; path: string } & Deferred<FileDiff>)[] = [];
   const diffCloses: SessionId[] = [];
   let seq = 0;
   const files = opts.files ?? (() => ["f.txt", "g.txt"]);
@@ -119,7 +121,7 @@ function setup(opts: { auto?: boolean; files?: (oid: string) => string[] } = {})
     getCommitDetails: (_i, _r, oid, base) =>
       new Promise((resolve, reject) => {
         reads.push({ oid, base, resolve, reject });
-        if (auto) resolve(detailsOf(oid, base, files(oid)));
+        if (auto) resolve(detailsOf(oid, base, files(oid, base)));
       }),
     closeDetails: async (i) => {
       closes.push(i);
@@ -128,9 +130,9 @@ function setup(opts: { auto?: boolean; files?: (oid: string) => string[] } = {})
     delayMs: 0,
   };
   const diffDeps: FileDiffDeps = {
-    getFileDiff: (_i, _r, oid, _base, path) =>
+    getFileDiff: (_i, _r, oid, base, path) =>
       new Promise((resolve, reject) => {
-        diffReads.push({ oid, path: path.text, resolve, reject });
+        diffReads.push({ oid, base, path: path.text, resolve, reject });
         const text = `${oid.slice(0, 1)}:${path.text}`;
         if (auto) resolve({ state: "text", old: side(text), new: side(`${text}!`) });
       }),
@@ -485,5 +487,121 @@ describe("CommitView with several tabs: the viewer's life", () => {
     });
     await settle();
     expect(monaco.fake.editors).toHaveLength(0);
+  });
+});
+
+describe("merge parent selector (Task 3)", () => {
+  const M = mk("m", [P1, P2]);
+  const byBase = (_oid: string, base: string | null) =>
+    base === P2 ? ["f.txt", "only2.txt"] : ["f.txt", "only1.txt"];
+  const select = () => screen.getByRole("combobox", { name: "Compare with" }) as HTMLSelectElement;
+  const choose = (i: number) => fireEvent.change(select(), { target: { value: String(i) } });
+
+  it("lists the parents; parent 2 reads details and the file diff with base parents[1]", async () => {
+    const { tabs, reads, diffReads } = setup({ files: byBase });
+    open(tabs, M);
+    await showing("m:f.txt");
+    expect([...select().options].map((o) => o.textContent)).toEqual([
+      "Parent 1 · 1111111",
+      "Parent 2 · 2222222",
+    ]);
+    expect(screen.getByText("Compared with first parent 1111111")).toBeTruthy();
+    choose(1);
+    await waitFor(() => expect(reads.at(-1)).toMatchObject({ oid: M.oid, base: P2 }));
+    await waitFor(() => expect(diffReads.at(-1)).toMatchObject({ base: P2, path: "f.txt" }));
+    expect(tabs.getState().tabs.get(M.oid)).toMatchObject({ parent: 1, fileKey: "u:f.txt" });
+    expect(screen.getByText("Compared with parent 2 2222222")).toBeTruthy();
+  });
+
+  it("a file only in parent 1's comparison → the first file of the new tree", async () => {
+    const { tabs, diffReads } = setup({ files: byBase });
+    open(tabs, M, "u:only1.txt");
+    await showing("m:only1.txt");
+    choose(1);
+    await waitFor(() => expect(tabs.getState().tabs.get(M.oid)?.fileKey).toBe("u:f.txt"));
+    await waitFor(() => expect(diffReads.at(-1)).toMatchObject({ base: P2, path: "f.txt" }));
+  });
+
+  it("details of parent 1 that arrive after the switch to parent 2 are dropped", async () => {
+    const { tabs, reads, details } = setup({ auto: false });
+    open(tabs, M);
+    await waitFor(() => expect(reads).toHaveLength(1));
+    choose(1);
+    await waitFor(() => expect(reads).toHaveLength(2));
+    act(() => reads[0].resolve(detailsOf(M.oid, P1, ["one.txt"])));
+    await settle();
+    expect(details.getState().details).toBeNull();
+    expect(screen.queryByText("one.txt")).toBeNull();
+    act(() => reads[1].resolve(detailsOf(M.oid, P2, ["two.txt"])));
+    expect((await screen.findAllByText("two.txt")).length).toBeGreaterThan(0);
+  });
+
+  it("an open with parent 1 and a file (drawer) on a tab that shows parent 2 → parent 1 and that file", async () => {
+    const { tabs, diffReads } = setup({ files: byBase });
+    open(tabs, M);
+    await showing("m:f.txt");
+    choose(1);
+    await waitFor(() => expect(diffReads.at(-1)?.base).toBe(P2));
+    act(() => tabs.getState().activate("history"));
+    act(() => tabs.getState().open(M, { fileKey: "u:only1.txt", parent: 0 }));
+    await showing("m:only1.txt");
+    expect(diffReads.at(-1)).toMatchObject({ base: P1, path: "only1.txt" });
+    expect(select().value).toBe("0");
+  });
+
+  it("no commit bar for a normal or a root commit", async () => {
+    const { tabs } = setup();
+    open(tabs, A);
+    await showing("a:f.txt");
+    expect(screen.queryByTestId("commit-bar")).toBeNull();
+    open(tabs, mk("r", []));
+    await settle();
+    expect(screen.queryByTestId("commit-bar")).toBeNull();
+  });
+
+  it("empty against parent 1, files against parent 2: empty → non-empty → empty, the select stays", async () => {
+    const { tabs } = setup({ files: (_o, base) => (base === P2 ? ["x.txt"] : []) });
+    open(tabs, M);
+    expect(await screen.findByText("No changed files")).toBeTruthy();
+    expect(select()).toBeTruthy();
+    choose(1);
+    await showing("m:x.txt");
+    choose(0);
+    expect(await screen.findByText("No changed files")).toBeTruthy();
+    expect(select().value).toBe("0");
+    expect(tabs.getState().tabs.get(M.oid)?.fileKey).toBeNull();
+  });
+
+  it("the select stays usable while details load, after an error, and for a shallow boundary", async () => {
+    const { tabs, reads } = setup({ auto: false });
+    open(tabs, M);
+    await waitFor(() => expect(reads).toHaveLength(1));
+    expect(select().disabled).toBe(false);
+    choose(1);
+    await waitFor(() => expect(reads).toHaveLength(2));
+    act(() => reads[1].reject({ code: "git_failed", message: "boom" }));
+    expect(await screen.findByText("boom")).toBeTruthy();
+    choose(0);
+    await waitFor(() => expect(reads).toHaveLength(3));
+    act(() => reads[2].resolve({ ...detailsOf(M.oid, P1, []), boundary: true }));
+    expect(await screen.findByText(/not in this shallow clone/)).toBeTruthy();
+    choose(1);
+    await waitFor(() => expect(reads.at(-1)?.base).toBe(P2));
+  });
+
+  it("each tab keeps its own parent through tab switches", async () => {
+    const N = mk("n", [P1, P2]);
+    const { tabs } = setup({ files: byBase });
+    open(tabs, M);
+    await showing("m:f.txt");
+    choose(1);
+    open(tabs, N);
+    await showing("n:f.txt");
+    expect(select().value).toBe("0");
+    act(() => tabs.getState().activate(M.oid));
+    await waitFor(() => expect(select().value).toBe("1"));
+    act(() => tabs.getState().activate(N.oid));
+    await waitFor(() => expect(select().value).toBe("0"));
+    expect(tabs.getState().tabs.get(M.oid)?.parent).toBe(1);
   });
 });
