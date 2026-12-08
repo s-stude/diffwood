@@ -66,3 +66,9 @@
   background: rgba(47, 111, 219, 0.07);
   box-shadow: inset 3px 0 0 #2f6fdb;
 }
+
+/* Monaco sets an inline `visibility: visible` on each side of the diff editor, which overrides the
+   `invisible` of the hidden view; the shared editor stays mounted while History is active (M5b). */
+[inert] .monaco-diff-editor .editor {
+  visibility: hidden !important;
+}
