@@ -43,7 +43,7 @@ Help → Keyboard Shortcuts (⌘/) shows the list in the app.
 
 ### Saved settings
 
-The recent repositories and the preferences (sidebar and details widths, diff mode, collapsed folders, "all lanes") are in `~/Library/Application Support/com.diffwood.diffwood/settings.json`. At its first start, the app copies the settings of the earlier codename build from `~/Library/Application Support/dev.gitview.app/` once. It leaves that folder in place; you can delete it. If the settings file cannot be read, the app keeps a copy (`settings.damaged-<date>.json`) next to it and starts with defaults.
+The recent repositories and the preferences (sidebar and details widths, diff mode, collapsed folders, "all lanes") are in `~/Library/Application Support/com.diffwood.diffwood/settings.json`. At its first start, the app copies the settings of the earlier codename build from `~/Library/Application Support/dev.gitview.app/` once. It leaves that folder in place; you can delete it. If the settings file has content the app cannot use (for example after a crash during a save), the app keeps a copy of it (`settings.damaged-<date>.json`) next to it and starts with default settings. If the file cannot be read at all (for example no permission) or the copy cannot be made, the app shows a notice, uses default settings and saves no changes in that session; the file stays as it is.
 
 ### Known limits
 

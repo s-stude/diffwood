@@ -1,7 +1,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildNotices, FALLBACKS, jsPackages, packageDirOf } from "./third-party-notices.mjs";
+import {
+  buildNotices,
+  FALLBACKS,
+  jsPackages,
+  packageDirOf,
+  scanSources,
+} from "./third-party-notices.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const made = [];
@@ -65,6 +71,45 @@ describe("third-party notices", () => {
     expect(fallbackFree).toContain("a 1.0.0 (npm) — MIT — text");
   });
 
+  it("keeps a package's third-party notices file", () => {
+    const nm = fixture({
+      lib: { LICENSE: "own MIT", "ThirdPartyNotices.txt": "embedded marked notice" },
+    });
+    const js = jsPackages([join(nm, "lib/a.js")], nm);
+    expect(buildNoticesWithoutFallbackCheck(js)).toContain("embedded marked notice");
+  });
+
+  it("a fallback stops on another version or license expression", () => {
+    const nm = fixture({ x: { "README.md": "no license" } });
+    const pkg = (version, license) => ({
+      key: "crate:objc2",
+      name: "objc2",
+      version,
+      license,
+      dir: join(nm, "x"),
+      authors: [],
+    });
+    expect(() =>
+      buildNotices({ productName: "X", js: [], rust: [pkg("0.6.5", "GPL-3.0-only")] }),
+    ).toThrow(/reviewed 0\.6\.5 "MIT", build has 0\.6\.5 "GPL-3\.0-only"/);
+    expect(() => buildNotices({ productName: "X", js: [], rust: [pkg("0.7.0", "MIT")] })).toThrow(
+      /reviewed 0\.6\.5/,
+    );
+  });
+
+  it("an @license header of another project without a notice stops the script", () => {
+    const nm = fixture({ host: { LICENSE: "host MIT" } });
+    mkdirSync(join(nm, "host/vendor"), { recursive: true });
+    writeFileSync(join(nm, "host/vendor/x.js"), "/*! @license OtherLib 1.0 | (c) Someone */\n");
+    const ids = [join(nm, "host/vendor/x.js")];
+    const sources = scanSources(ids, nm);
+    expect(sources.map((x) => x.line)).toEqual(["@license OtherLib 1.0 | (c) Someone"]);
+    const js = jsPackages(ids, nm);
+    expect(() => buildNotices({ productName: "X", js, rust: [], sources })).toThrow(
+      /embedded code without a notice: host\/vendor\/x\.js/,
+    );
+  });
+
   it("the tracked file has the font, Monaco, React and Rust texts", () => {
     const text = readFileSync(join(root, "src-tauri/resources/THIRD-PARTY-NOTICES.txt"), "utf8");
     expect(text).toMatch(/SIL OPEN FONT LICENSE/i);
@@ -74,6 +119,12 @@ describe("third-party notices", () => {
     expect(text).toMatch(/^tauri .*\(crate\)/m);
     expect(text).toMatch(/^serde .*\(crate\)/m);
     expect(text).toContain("Permission is hereby granted");
+    // Monaco's embedded libraries (batch 2 review)
+    expect(text).toMatch(/markedjs NOTICES AND INFORMATION/);
+    expect(text).toContain("Joyent");
+    expect(text).toMatch(/^dompurify 3\.4\.17 \(npm\) — \(MPL-2\.0 OR Apache-2\.0\) — text/m);
+    expect(text).toContain("@license DOMPurify 3.4.17 | (c) Cure53 and other contributors");
+    expect(text).not.toMatch(/^Copyright \(c\) Mads Marquart/m);
   });
 
   it("every fallback names a source", () => {

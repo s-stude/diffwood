@@ -14,54 +14,143 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const LICENSE_FILE = /^(licen[cs]e|copying|notice|unlicense)([-._].*)?$/i;
+const LICENSE_FILE =
+  /^(licen[cs]e|copying|notices?|unlicense|third[-_ ]?party[-_ ]?notices?)([-._].*)?$/i;
 
-// Packages that publish no license file. `from` names another package of the same build whose
-// license file has the same license text (same project or the standard text); `copyright` comes
-// from the package's own metadata. An entry for a package that is no longer used is an error, so
-// the table stays checked.
+// Packages that publish no license file. Each entry is bound to the reviewed version and the exact
+// `license` expression of the package, so an update or a license change stops the script for a new
+// review. `from` names a package of the same build whose file (`file`) has the text used; the text
+// must contain `marker`. `upstream` is where the package declares its license (for the reader).
+// An entry for a package that is no longer in the build is an error.
+const MIT = {
+  license: "MIT",
+  from: "crate:serde",
+  file: /^LICENSE-MIT$/,
+  marker: "Permission is hereby granted",
+};
+const OBJC2 =
+  "https://github.com/madsmtm/objc2 (LICENSE.md: Zlib OR Apache-2.0 OR MIT, MIT for some crates)";
+const TAURI_PLUGINS = "https://github.com/tauri-apps/plugins-workspace (MIT OR Apache-2.0)";
 export const FALLBACKS = {
   "crate:alloc-stdlib": {
+    version: "0.3.0",
+    spdx: "BSD-3-Clause",
     license: "BSD-3-Clause",
     from: "crate:alloc-no-stdlib",
     file: /^LICENSE$/,
+    marker: "Redistribution and use in source and binary forms",
+    upstream: "https://github.com/dropbox/rust-alloc-no-stdlib (same author and repository)",
   },
-  "crate:block2": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:dispatch2": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-app-kit": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-core-foundation": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-core-graphics": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-encode": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-exception-helper": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-foundation": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-io-surface": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:objc2-quartz-core": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
+  "crate:block2": { ...MIT, version: "0.6.2", spdx: "MIT", upstream: OBJC2 },
+  "crate:dispatch2": {
+    ...MIT,
+    version: "0.3.1",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
+  "crate:objc2": { ...MIT, version: "0.6.5", spdx: "MIT", upstream: OBJC2 },
+  "crate:objc2-app-kit": {
+    ...MIT,
+    version: "0.3.2",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
+  "crate:objc2-core-foundation": {
+    ...MIT,
+    version: "0.3.2",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
+  "crate:objc2-core-graphics": {
+    ...MIT,
+    version: "0.3.2",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
+  "crate:objc2-encode": { ...MIT, version: "4.1.0", spdx: "MIT", upstream: OBJC2 },
+  "crate:objc2-exception-helper": {
+    ...MIT,
+    version: "0.1.1",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
+  "crate:objc2-foundation": { ...MIT, version: "0.3.2", spdx: "MIT", upstream: OBJC2 },
+  "crate:objc2-io-surface": {
+    ...MIT,
+    version: "0.3.2",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
+  "crate:objc2-quartz-core": {
+    ...MIT,
+    version: "0.3.2",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
   "crate:objc2-uniform-type-identifiers": {
-    license: "MIT",
-    from: "crate:serde",
-    file: /^LICENSE-MIT$/,
+    ...MIT,
+    version: "0.3.2",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
   },
-  "crate:objc2-web-kit": { license: "MIT", from: "crate:serde", file: /^LICENSE-MIT$/ },
-  "crate:selectors": { license: "MPL-2.0", from: "crate:cssparser", file: /^LICENSE$/ },
+  "crate:objc2-web-kit": {
+    ...MIT,
+    version: "0.3.2",
+    spdx: "Zlib OR Apache-2.0 OR MIT",
+    upstream: OBJC2,
+  },
+  "crate:selectors": {
+    version: "0.41.0",
+    spdx: "MPL-2.0",
+    license: "MPL-2.0",
+    from: "crate:cssparser",
+    file: /^LICENSE$/,
+    marker: "Mozilla Public License Version 2.0",
+    upstream: "https://github.com/servo/stylo (same project as cssparser)",
+  },
   // The npm packages of the Tauri plugins ship only LICENSE.spdx; their Rust crates (same
   // repository, same "MIT OR Apache-2.0") have the texts.
   "npm:@tauri-apps/plugin-clipboard-manager": {
+    version: "2.5.0",
+    spdx: "MIT OR Apache-2.0",
     license: "MIT",
     from: "crate:tauri-plugin-clipboard-manager",
     file: /^LICENSE[_-]MIT$/,
+    marker: "Permission is hereby granted",
+    upstream: TAURI_PLUGINS,
   },
   "npm:@tauri-apps/plugin-dialog": {
+    version: "2.9.0",
+    spdx: "MIT OR Apache-2.0",
     license: "MIT",
     from: "crate:tauri-plugin-dialog",
     file: /^LICENSE[_-]MIT$/,
+    marker: "Permission is hereby granted",
+    upstream: TAURI_PLUGINS,
   },
   "npm:@tauri-apps/plugin-store": {
+    version: "2.5.1",
+    spdx: "MIT OR Apache-2.0",
     license: "MIT",
     from: "crate:tauri-plugin-store",
     file: /^LICENSE[_-]MIT$/,
+    marker: "Permission is hereby granted",
+    upstream: TAURI_PLUGINS,
   },
 };
+
+// Libraries copied into another package's files. The module path pattern maps to the installed
+// package with the same code, bound to its version; that package is then listed with its own files.
+export const EMBEDDED = [
+  {
+    module: /\/monaco-editor\/esm\/vs\/base\/browser\/dompurify\//,
+    name: "dompurify",
+    version: "3.4.17",
+  },
+];
+
+// `@license <Name>` headers whose name is not the package's own name, accepted after review.
+const SAME_PROJECT = { scheduler: ["React"] };
 
 // Module ids of Vite's own helpers, which have no node_modules path.
 const BUILD_HELPERS = { "vite/": "vite", "rolldown/": "rolldown" };
@@ -86,6 +175,15 @@ export function jsPackages(moduleIds, nodeModules) {
   for (const id of moduleIds) {
     const p = packageDirOf(id, nodeModules);
     if (p && !byDir.has(p.dir)) byDir.set(p.dir, p);
+    for (const e of EMBEDDED) {
+      if (!e.module.test(id)) continue;
+      const dir = join(nodeModules, e.name);
+      const version = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version;
+      if (version !== e.version) {
+        throw new Error(`embedded ${e.name}: installed ${version}, reviewed ${e.version}`);
+      }
+      if (!byDir.has(dir)) byDir.set(dir, { name: e.name, dir });
+    }
   }
   return [...byDir.values()].map(({ dir }) => {
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -133,7 +231,28 @@ export function rustPackages(metadata) {
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
 
 // Returns the notices text; throws on a package without a license file and without a fallback.
-export function buildNotices({ productName, js, rust }) {
+// License and copyright header lines of the bundled source files that are not Microsoft's own
+// (Monaco's own files) and not covered by their package's name: they show embedded code.
+export function scanSources(moduleIds, nodeModules) {
+  const lines = new Map();
+  for (const id of moduleIds) {
+    const p = packageDirOf(id, nodeModules);
+    if (!p) continue;
+    const path = id.split("?")[0];
+    if (!existsSync(path)) continue;
+    const head = readFileSync(path, "utf8").slice(0, 6000);
+    for (const m of head.matchAll(/(@license[^\n]*|Copyright[^\n]*)/g)) {
+      const line = m[1].replace(/\s*\*\/.*$/, "").trim();
+      if (/Microsoft Corporation/.test(line)) continue;
+      const key = `${p.name}: ${line}`;
+      if (!lines.has(key))
+        lines.set(key, { pkg: p.name, line, module: path.slice(path.indexOf(p.name)) });
+    }
+  }
+  return [...lines.values()];
+}
+
+export function buildNotices({ productName, js, rust, sources = [] }) {
   const all = [...js, ...rust].sort(
     (a, b) => a.key.localeCompare(b.key) || a.version.localeCompare(b.version),
   );
@@ -147,6 +266,11 @@ export function buildNotices({ productName, js, rust }) {
     let license = p.license;
     if (parts.length === 0) {
       const fb = FALLBACKS[p.key];
+      if (fb && (fb.version !== p.version || fb.spdx !== p.license)) {
+        throw new Error(
+          `FALLBACKS ${p.key}: reviewed ${fb.version} "${fb.spdx}", build has ${p.version} "${p.license}"`,
+        );
+      }
       const found = fb
         ? all
             .filter((x) => x.key === fb.from)
@@ -159,12 +283,18 @@ export function buildNotices({ productName, js, rust }) {
         missing.push(`${p.key}@${p.version}`);
         continue;
       }
+      const donor = readFileSync(join(source.dir, file), "utf8").trim();
+      if (!donor.includes(fb.marker)) {
+        throw new Error(`FALLBACKS ${p.key}: ${source.name}/${file} has no "${fb.marker}"`);
+      }
       used.add(p.key);
       license = `${p.license} (used: ${fb.license})`;
-      const owners = p.authors.length > 0 ? p.authors.join(", ") : `the ${p.name} authors`;
+      const authors = p.authors.length > 0 ? p.authors.join(", ") : "none listed";
       parts = [
-        `Copyright (c) ${owners}\n(the package publishes no license file; the ${fb.license} text below is the one of ${source.name})\n\n` +
-          readFileSync(join(source.dir, file), "utf8").trim(),
+        `${p.name} ${p.version} publishes no license file. License declared by the package: ${p.license}; used: ${fb.license}.\n` +
+          `Upstream: ${fb.upstream}\nAuthors (package metadata): ${authors}\n` +
+          `The ${fb.license} text below is the file ${file} of ${source.name} ${source.version}.\n\n` +
+          donor,
       ];
     }
     const text = parts.join("\n\n-----\n\n");
@@ -176,6 +306,29 @@ export function buildNotices({ productName, js, rust }) {
   if (missing.length > 0) {
     throw new Error(`no license file for: ${missing.join(", ")}`);
   }
+  // An `@license <Name>` header of another project must be covered: by an EMBEDDED package of
+  // that name, by the package's own notice files, or by SAME_PROJECT.
+  const norm = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const listed = new Set(all.map((p) => norm(p.name)));
+  const uncovered = [];
+  for (const src of sources) {
+    const m = /^@license\s+(\S+)/.exec(src.line);
+    if (!m) continue;
+    const name = norm(m[1]);
+    const pkg = all.find((p) => p.name === src.pkg);
+    const own = norm(src.pkg).includes(name) || name.includes(norm(src.pkg));
+    const files = pkg
+      ? licenseFiles(pkg.dir).map((f) => norm(readFileSync(join(pkg.dir, f), "utf8")))
+      : [];
+    const ok =
+      own ||
+      listed.has(name) ||
+      files.some((t) => t.includes(name)) ||
+      (SAME_PROJECT[src.pkg] ?? []).some((n) => norm(n) === name);
+    if (!ok) uncovered.push(`${src.module}: ${src.line}`);
+  }
+  if (uncovered.length > 0)
+    throw new Error(`embedded code without a notice: ${uncovered.join("; ")}`);
   const unused = Object.keys(FALLBACKS).filter((k) => !used.has(k) && byKey.has(k) === false);
   if (unused.length > 0)
     throw new Error(`FALLBACKS has packages that are not in the build: ${unused.join(", ")}`);
@@ -188,6 +341,10 @@ export function buildNotices({ productName, js, rust }) {
     `== Packages (${rows.length}) ==`,
     "",
     ...rows,
+    "",
+    `== Notices in the bundled source files (${sources.length}) ==`,
+    "",
+    ...sources.map((x) => `${x.module}: ${x.line}`).sort(),
     "",
     "== License texts ==",
   ];
@@ -222,10 +379,13 @@ function main() {
       { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
     ),
   );
+  const moduleIds = JSON.parse(readFileSync(modulesFile, "utf8"));
+  const nodeModules = join(root, "node_modules");
   const notices = buildNotices({
     productName: conf.productName,
-    js: jsPackages(JSON.parse(readFileSync(modulesFile, "utf8")), join(root, "node_modules")),
+    js: jsPackages(moduleIds, nodeModules),
     rust: rustPackages(metadata),
+    sources: scanSources(moduleIds, nodeModules),
   });
   const target = join(root, "src-tauri/resources/THIRD-PARTY-NOTICES.txt");
   if (!check) {
