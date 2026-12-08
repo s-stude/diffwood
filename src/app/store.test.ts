@@ -512,3 +512,78 @@ describe("dev open path", () => {
     expect(s.getState().repository?.root).toBe("/r/x");
   });
 });
+
+describe("settings preflight", () => {
+  function counting(data: Record<string, unknown> = {}) {
+    const calls = { get: 0, set: 0, save: 0 };
+    const b: SettingsBackend = {
+      get: async (k) => {
+        calls.get++;
+        return data[k];
+      },
+      set: async (k, v) => {
+        calls.set++;
+        data[k] = v;
+      },
+      save: async () => {
+        calls.save++;
+      },
+    };
+    return { b, calls };
+  }
+
+  const NOT_ALLOWED = {
+    storeAllowed: false,
+    storePath: "",
+    notice:
+      "Saved settings could not be moved to the new app folder. Changes will not be saved in this session.",
+    damagedCopy: null,
+  };
+
+  it("a store that is not allowed is never read or written", async () => {
+    const { b, calls } = counting({ recentRepositories: ["/r/x"], lastRepository: "/r/x" });
+    const openRepository = vi.fn(async (p: string) =>
+      p === "/gone" ? Promise.reject(err("path_not_found")) : repo(p),
+    );
+    const s = store({ settings: b, settingsStatus: async () => NOT_ALLOWED, openRepository });
+    const early = s.getState().openPath("/r/early");
+    await s.getState().startup();
+    await early;
+    expect(s.getState().starting).toBe(false);
+    expect(s.getState().notice).toBe(NOT_ALLOWED.notice);
+    await s.getState().openPath("/r/a");
+    await s.getState().openPath("/gone");
+    await s.getState().clearRecentRepositories();
+    expect(s.getState().recent).toEqual(["/r/a"]);
+    expect(calls).toEqual({ get: 0, set: 0, save: 0 });
+    expect(openRepository).not.toHaveBeenCalledWith("/r/x");
+  });
+
+  it("a damaged file: the notice names the copy, and saves work", async () => {
+    const { b, calls } = counting();
+    const notice = "Saved settings could not be read. A copy is in /s/settings.damaged-1.json.";
+    const s = await started({
+      settings: b,
+      settingsStatus: async () => ({
+        storeAllowed: true,
+        storePath: "/s/settings.json",
+        notice,
+        damagedCopy: "/s/settings.damaged-1.json",
+      }),
+    });
+    expect(s.getState().notice).toBe(notice);
+    await s.getState().openPath("/r/a");
+    expect(calls.save).toBe(1);
+    expect(s.getState().notice).toBe(notice);
+  });
+
+  it("GITVIEW_OPEN skips the status and the store", async () => {
+    const { b, calls } = counting();
+    const settingsStatus = vi.fn(async () => NOT_ALLOWED);
+    const s = store({ settings: b, settingsStatus, devOpenPath: async () => "/r/fixture" });
+    await s.getState().startup();
+    expect(s.getState().repository?.root).toBe("/r/fixture");
+    expect(settingsStatus).not.toHaveBeenCalled();
+    expect(calls).toEqual({ get: 0, set: 0, save: 0 });
+  });
+});

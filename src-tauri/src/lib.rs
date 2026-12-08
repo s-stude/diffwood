@@ -2,6 +2,7 @@ mod commands;
 mod error;
 mod git;
 mod menu;
+mod settings_file;
 #[cfg(test)]
 mod test_support;
 
@@ -9,6 +10,12 @@ use tauri::{Manager, RunEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    let preflight = commands::settings_preflight(&context.config().identifier);
+    if commands::dev_preflight_only() {
+        commands::dev_log(format!("settings preflight: {preflight:?}"));
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -17,6 +24,7 @@ pub fn run() {
         .manage(commands::HistoryState::default())
         .manage(commands::DetailsState::default())
         .manage(commands::FileDiffsState::default())
+        .manage(commands::SettingsState(preflight))
         .menu(menu::build)
         .on_menu_event(menu::on_event)
         .setup(|app| {
@@ -24,6 +32,9 @@ pub fn run() {
                 && let Some(menu) = app.menu()
             {
                 commands::dev_log(menu::describe(&menu));
+            }
+            if commands::DEV_OPTIONS {
+                commands::dev_log(commands::describe_settings_paths(app));
             }
             if let (Some(place), Some(window)) = (commands::dev_window_size(), app.get_webview_window("main")) {
                 window.set_size(tauri::LogicalSize::new(place.width, place.height))?;
@@ -45,6 +56,7 @@ pub fn run() {
             commands::close_details,
             commands::get_file_diff,
             commands::close_file_diff,
+            commands::settings_status,
             commands::dev_open_path,
             commands::dev_autoscroll,
             commands::dev_log,
@@ -52,7 +64,7 @@ pub fn run() {
             commands::dev_keylog,
             menu::dev_close_tab
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             if let RunEvent::Exit = event {

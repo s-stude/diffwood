@@ -5,8 +5,10 @@ import { addRecent, clearRecent, removeRecent } from "../services/recent";
 import {
   loadSettings,
   saveSettings,
+  settingsStatus,
   storeBackend,
   type SettingsBackend,
+  type SettingsStatus,
 } from "../services/settings";
 import type { AppError, RepositoryInfo } from "../services/types";
 
@@ -14,6 +16,8 @@ export type Deps = {
   openRepository: (path: string) => Promise<RepositoryInfo>;
   chooseFolder: () => Promise<string | null>;
   settings: SettingsBackend;
+  // The Rust preflight result. Without it (tests) the store is allowed.
+  settingsStatus?: () => Promise<SettingsStatus>;
   // Debug builds only: a path from GITVIEW_OPEN. The app opens it and never loads or saves
   // settings, so a check on a test fixture does not change the user's recent list.
   devOpenPath?: () => Promise<string | null>;
@@ -66,6 +70,8 @@ function apply(s: Saved, c: Change): Saved {
 export function createAppStore(deps: Deps) {
   return createStore<AppState>()((set, get) => {
     let loaded = false;
+    // The preflight did not allow the store: changes live in memory for this session.
+    let memoryOnly = false;
     let startupStarted = false;
     const pending: Change[] = [];
 
@@ -76,7 +82,7 @@ export function createAppStore(deps: Deps) {
     const SAVE_ERROR = "Could not save recent repositories.";
 
     const persist = (): Promise<void> => {
-      if (!loaded) return Promise.resolve();
+      if (!loaded || memoryOnly) return Promise.resolve();
       const rev = ++writeRev;
       queue = queue.then(async () => {
         if (rev !== writeRev) return;
@@ -132,6 +138,14 @@ export function createAppStore(deps: Deps) {
           await open;
           return;
         }
+        const status = deps.settingsStatus ? await deps.settingsStatus() : null;
+        if (status && !status.storeAllowed) {
+          memoryOnly = true;
+          loaded = true;
+          pending.length = 0;
+          set((s) => ({ notice: status.notice ?? s.notice, starting: false }));
+          return;
+        }
         const { settings, error } = await loadSettings(deps.settings);
         const merged = pending.reduce(apply, {
           recent: settings.recentRepositories,
@@ -143,7 +157,7 @@ export function createAppStore(deps: Deps) {
         set((s) => ({
           recent: merged.recent,
           lastRepository: merged.last,
-          notice: error ?? s.notice,
+          notice: error ?? status?.notice ?? s.notice,
         }));
         if (changedDuringLoad) await persist();
         const last = settings.lastRepository;
@@ -226,6 +240,7 @@ export const appStore = createAppStore({
   openRepository,
   chooseFolder,
   settings: storeBackend,
+  settingsStatus,
   devOpenPath,
 });
 

@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadSettings, parseSettings, saveSettings, type SettingsBackend } from "./settings";
+import { LazyStore } from "@tauri-apps/plugin-store";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  loadSettings,
+  parseSettings,
+  parseStatus,
+  saveSettings,
+  settingsStatus,
+  STATUS_FAILED,
+  storeBackend,
+  type SettingsBackend,
+} from "./settings";
 
 vi.mock("@tauri-apps/plugin-store", () => ({ LazyStore: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 function backend(data: Record<string, unknown> = {}, fail: { get?: boolean; save?: boolean } = {}) {
   const saved: Record<string, unknown>[] = [];
@@ -57,5 +69,66 @@ describe("settings", () => {
     expect(await saveSettings(b, { recentRepositories: [], lastRepository: null })).toMatch(
       /Could not save/,
     );
+  });
+});
+
+describe("settings status", () => {
+  it("parses the preflight result", () => {
+    expect(
+      parseStatus({
+        storeAllowed: true,
+        storePath: "/s/settings.json",
+        notice: null,
+        damagedCopy: null,
+      }),
+    ).toEqual({
+      storeAllowed: true,
+      storePath: "/s/settings.json",
+      notice: null,
+      damagedCopy: null,
+    });
+    expect(
+      parseStatus({ storeAllowed: false, storePath: "", notice: "N", damagedCopy: null }),
+    ).toEqual({
+      storeAllowed: false,
+      storePath: "",
+      notice: "N",
+      damagedCopy: null,
+    });
+    expect(parseStatus({ storeAllowed: false })).toEqual(STATUS_FAILED);
+    for (const bad of [null, "x", {}, { storeAllowed: true, storePath: "settings.json" }]) {
+      expect(parseStatus(bad)).toEqual(STATUS_FAILED);
+    }
+  });
+
+  it("never constructs the plugin store before an allowed status", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("no command"));
+    expect(await settingsStatus()).toEqual(STATUS_FAILED);
+    await expect(storeBackend.get("recentRepositories")).rejects.toThrow(/not allowed/);
+    expect(LazyStore).not.toHaveBeenCalled();
+
+    vi.mocked(invoke).mockResolvedValueOnce({ storeAllowed: false, storePath: "", notice: "N" });
+    await settingsStatus();
+    await expect(storeBackend.save()).rejects.toThrow(/not allowed/);
+    expect(LazyStore).not.toHaveBeenCalled();
+  });
+
+  it("opens the plugin store with the absolute path from the preflight", async () => {
+    const get = vi.fn(async () => ["/r"]);
+    vi.mocked(LazyStore).mockImplementation(function (this: unknown) {
+      return { get } as unknown as LazyStore;
+    } as unknown as typeof LazyStore);
+    vi.mocked(invoke).mockResolvedValueOnce({
+      storeAllowed: true,
+      storePath: "/s/com.example/settings.json",
+      notice: null,
+      damagedCopy: null,
+    });
+    await settingsStatus();
+    expect(await storeBackend.get("recentRepositories")).toEqual(["/r"]);
+    expect(LazyStore).toHaveBeenCalledWith("/s/com.example/settings.json", {
+      autoSave: false,
+      defaults: {},
+    });
   });
 });

@@ -1,6 +1,6 @@
 # Plan: M6 — Desktop polish and packaging
 
-Status: approved — Codex (chat-012 msg-006) and the user (Open questions decided 2026-12-08). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. Updated: 2026-12-08.
+Status: in progress — approved by Codex (chat-012 msg-006) and the user (Open questions decided 2026-12-08). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 4 (Ship). Builds on [completed/m5b-tabs.md](completed/m5b-tabs.md) and [completed/m1-app-shell.md](completed/m1-app-shell.md) (Git prerequisite, settings store, macOS 13.3+). Mock: `docs/mocks/index.html` (key list line 54, keydown handler ~865, panel resize ~894, `switchRepo()` ~350 keeps `sidebarW`, `drawerW`, `diffMode`). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m6-desktop` (made from `m5b-tabs`; M1–M5b are not merged into `master` yet).
 
@@ -260,13 +260,13 @@ A gate is checked only after the numbers are in Decisions; a miss gets a fix or 
 
 One task = one commit; each commit keeps the app working and the checks green. Review batches (option B): Tasks 1–3, then Tasks 4–6.
 
-### [ ] Task 1: Settings file guard and identifier migration (Rust)
+### [x] Task 1: Settings file guard and identifier migration (Rust)
 
 #### Steps:
 
-1. [ ] `settings_file.rs`: `preflight(base, identifier, old_identifiers) -> Preflight` with the migration and the guard (Design → Settings file), pure over a base directory; `run()` calls it before the Builder with the Tauri data directory and the context identifier; the dev-run skip and `GITVIEW_SETTINGS_BASE`; the result in managed state; command `settings_status`. `OLD_IDENTIFIERS = ["dev.gitview.app"]` (no effect while the identifier is still `dev.gitview.app`: `new` exists).
-2. [ ] Page: `startup()` calls `settings_status` first; with `storeAllowed` false it uses a memory backend and never constructs the `LazyStore`; the notice texts.
-3. [ ] Tests (Rust, `tempfile`):
+1. [x] `settings_file.rs`: `preflight(base, identifier, old_identifiers) -> Preflight` with the migration and the guard (Design → Settings file), pure over a base directory; `run()` calls it before the Builder with the Tauri data directory and the context identifier; the dev-run skip and `GITVIEW_SETTINGS_BASE`; the result in managed state; command `settings_status`. `OLD_IDENTIFIERS = ["dev.gitview.app"]` (no effect while the identifier is still `dev.gitview.app`: `new` exists).
+2. [x] Page: `startup()` calls `settings_status` first; with `storeAllowed` false it uses a memory backend and never constructs the `LazyStore`; the notice texts.
+3. [x] Tests (Rust, `tempfile`):
    - new missing, old present → new is byte-equal to old; old bytes, mode and mtime unchanged; no `.migrating` left;
    - new present (also `{}`), old present → nothing written anywhere;
    - neither present → nothing created;
@@ -386,6 +386,14 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - ⌘O and ⌘R move to the menu, ⌘1…9 and plain keys stay page keys [inferred from M5b ⌘W; M5b user checks]. Agent.
 - The Cargo package and executable stay `gitview`: not shown in the UI, and a rename touches the crate name, the library name and the dev scripts [inferred]. Agent.
 - Codex plan review round 1 (chat-012 msg-004), all accepted after checking them [code-trace+agent-check: plugin `lib.rs:476–495`; M1 Decisions ⌘O during an open, `store.test.ts:477–494`; `Info.plist:6–14`, `index.html:6`, `README.md`]: (Major) a preflight failure must stop the store from loading → `store_allowed`, memory-only session, retry next start; (Major) the open guard must not block ⌘O during a pending open → a dialog lock released when the dialog settles; (Major) the commit tab file tree folders were not saved → `commitFolders` as the default for new tabs; (Major) the artifact needs the third-party notices → generated notices file in the bundle and a Help panel; (Minor) settings size claims → byte budget with an eviction rule and a fixture; (Minor) rename list → `Info.plist`, `index.html`, README; (Minor) the panel's focus and key rules → modal frame; ⇧⌘R no-reload kept; (Minor) dev runs and preflight → skip with `GITVIEW_OPEN`, `GITVIEW_SETTINGS_BASE`, `GITVIEW_PREFLIGHT_ONLY`. Peer.
+- Task 1 implementation (agent, 2026-12-08):
+  - The preflight computes the folder with our own copy of the `dirs` rule (`settings_file::support_dir`: `$HOME/Library/Application Support`, passwd home when `HOME` is missing or empty), because Tauri does not re-export `dirs` and the path resolver exists only after the Builder [code-trace: `tauri-2.13.0/src/path/desktop.rs:251–257`, `dirs-7.0.0/src/mac.rs:12`, `dirs-sys-0.5.0/src/lib.rs:33–37`]. Our config has no `appDirectoriesOverride` [code-trace+agent-check: `tauri.conf.json`]. The measurement bundle logs both values at start: "preflight folder …/Application Support/dev.gitview.app; tauri app data …/Application Support/dev.gitview.app; same true" [agent-check: `tmp/m6-t1/run-open.log`]. Agent.
+  - An absolute store path replaces the plugin base: Tauri's `resolve_path` uses `PathBuf::push` (`path/mod.rs:396–411`), which replaces the base with an absolute path (Rust test `an_absolute_store_path_replaces_the_plugin_base`) [code-trace+agent-check]. The page passes `storePath` to `LazyStore`, and `getStore()` throws (the backend rejects) when no allowed status was received, so the plugin store is never constructed then (test `never constructs the plugin store before an allowed status`) [agent-check]. Agent.
+  - The existence check of the destination uses `symlink_metadata` (any entry, also a dangling symlink, counts as "exists", so it is never replaced); the old file uses `metadata` (a symlink to a missing file is skipped; a folder is skipped). The old file is read into memory before the new folder is created, so an unreadable old file leaves no new folder or file [code-trace+agent-check: tests]. Agent.
+  - The damaged-copy name is `settings.damaged-<UTC yyyyMMdd-HHmmss>.json`, then `-1`, `-2`, … (at most 1 000 tries); the UTC stamp uses Howard Hinnant's days-to-civil algorithm (no new crate; tests against `date -u`) [agent-check]. Agent.
+  - With `GITVIEW_OPEN` (dev options) the preflight returns `storeAllowed: false` with no notice and the page does not ask for the status (the `devOpenPath` branch runs first) [code-trace+agent-check: store test `GITVIEW_OPEN skips the status and the store`]. A `settings_status` call that fails or returns a wrong shape counts as "not allowed" with the guard notice [agent-check: `parseStatus` tests]. Agent.
+  - Preflight log lines (`[settings] …`) go to stderr in every build: they carry only paths and error texts. Agent.
+  - Checks: Rust 22 new tests (all plan cases, plus "the same identifier is never its own source", "a migrated damaged file is copied by the guard", "no base folder"); frontend 6 new tests. `npm test` 385 passed / 2 skipped; `cargo test` 201 passed / 5 ignored; lint, typecheck, build (main chunk 379.16 kB), fmt, clippy exit 0. Measurement bundle: `GITVIEW_PREFLIGHT_ONLY=1 GITVIEW_SETTINGS_BASE=tmp/m6-t1/base` with `{ damaged` → one copy `settings.damaged-20261208-190717.json`, `store_allowed: true`, the notice with the path; with a valid object → no copy; `GITVIEW_OPEN` run → the real `settings.json` SHA-256, mtime and size unchanged (`tmp/m6-t1/real-before.txt` = `real-after.txt`) [agent-check]. Agent.
 - Codex round 2 (chat-012 msg-006): approved, no Critical or Major finding; three Minor corrections applied: the notices check runs after the frontend build inside `beforeBuildCommand` and the resource maps to a leaf path; ⌘R / ⇧⌘R `preventDefault` before the modal return; the isolated real-plugin check with `GITVIEW_SETTINGS_BASE` scheduled in Task 2. Peer.
 - `.dmg` built with `CI=true` (no Finder AppleScript, no TCC prompt) [code-trace: bundler strings; agent-check: probe built without a prompt]. Agent.
 

@@ -12,6 +12,7 @@ use crate::git::locate::{LocateEnv, locate};
 use crate::git::refs::{self, Ref};
 use crate::git::repo::{self, RepositoryInfo};
 use crate::git::slot::{Shutdown, shutdown_all};
+use crate::settings_file::{self, Preflight};
 
 // The located Git. Only a success is cached, so installing Git while the app runs works on the next open.
 #[derive(Default, Clone)]
@@ -193,6 +194,74 @@ pub async fn close_file_diff(diffs: State<'_, FileDiffsState>, epoch: u64, seq: 
 pub fn shutdown(history: &History, details: &DetailsSlots, diffs: &FileDiffs) {
     let parts: [&dyn Shutdown; 4] = [history, &details.drawer, &details.tab, diffs];
     shutdown_all(&parts);
+}
+
+pub struct SettingsState(pub Preflight);
+
+#[tauri::command]
+pub fn settings_status(state: State<'_, SettingsState>) -> Preflight {
+    state.0.clone()
+}
+
+// Runs before the Builder (settings_file.rs). Dev options: GITVIEW_OPEN skips it (the page loads no
+// settings then), and GITVIEW_SETTINGS_BASE=<dir> replaces the Application Support folder.
+pub fn settings_preflight(identifier: &str) -> Preflight {
+    let open = std::env::var("GITVIEW_OPEN").ok();
+    if settings_file::skip_preflight(DEV_OPTIONS, open.as_deref()) {
+        return Preflight {
+            store_allowed: false,
+            store_path: PathBuf::new(),
+            notice: None,
+            damaged_copy: None,
+        };
+    }
+    let base = dev_settings_base().or_else(settings_file::support_dir);
+    settings_file::preflight(
+        base.as_deref(),
+        identifier,
+        settings_file::OLD_IDENTIFIERS,
+        std::time::SystemTime::now(),
+    )
+}
+
+fn dev_settings_base() -> Option<PathBuf> {
+    if !DEV_OPTIONS {
+        return None;
+    }
+    let v = std::env::var_os("GITVIEW_SETTINGS_BASE").filter(|v| !v.is_empty())?;
+    let p = PathBuf::from(v);
+    if p.is_absolute() {
+        Some(p)
+    } else {
+        std::env::current_dir().ok().map(|d| d.join(p))
+    }
+}
+
+// Dev options only: GITVIEW_PREFLIGHT_ONLY=1 runs the preflight, logs it and exits before the
+// Builder, so no store is loaded and nothing is saved at exit (M6 Task 5 migration check).
+pub fn dev_preflight_only() -> bool {
+    DEV_OPTIONS && std::env::var("GITVIEW_PREFLIGHT_ONLY").is_ok_and(|v| v == "1")
+}
+
+pub fn describe_settings_paths<R: tauri::Runtime>(app: &tauri::App<R>) -> String {
+    use tauri::Manager;
+    let preflight = &app.state::<SettingsState>().0;
+    let tauri_dir = app
+        .path()
+        .app_data_dir()
+        .map(|d| d.display().to_string())
+        .unwrap_or_default();
+    let ours = settings_file::support_dir()
+        .map(|d| d.join(&app.config().identifier).display().to_string())
+        .unwrap_or_default();
+    format!(
+        "settings: store {} (allowed {}); preflight folder {}; tauri app data {}; same {}",
+        preflight.store_path.display(),
+        preflight.store_allowed,
+        ours,
+        tauri_dir,
+        !ours.is_empty() && ours == tauri_dir
+    )
 }
 
 // The debug start options also work in a release build made with `--features dev-options`
