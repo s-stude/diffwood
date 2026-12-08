@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -110,7 +110,7 @@ impl Git {
         self
     }
 
-    pub fn command(&self, dir: &Path, args: &[&str]) -> Command {
+    pub fn command<S: AsRef<OsStr>>(&self, dir: &Path, args: &[S]) -> Command {
         let mut cmd = Command::new(&self.exe);
         cmd.env_clear().envs(isolated_env(self.env.vars()));
         // Test builds only: fixtures live inside this repository (see test_support).
@@ -159,6 +159,8 @@ impl Git {
                 format!("The output of git {what} is too large to show."),
             ),
             Limited::Io(e) => AppError::new(ErrorCode::GitFailed, format!("Cannot read the output of git {what}."))
+                .with_detail(e.to_string()),
+            Limited::Input(e) => AppError::new(ErrorCode::GitFailed, format!("Cannot write the input of git {what}."))
                 .with_detail(e.to_string()),
             Limited::Cancelled => AppError::new(ErrorCode::GitFailed, format!("git {what} was stopped.")),
         }

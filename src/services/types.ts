@@ -87,3 +87,26 @@ export type CommitDetails = {
   deletions: number | null;
   notes: DetailsNote[];
 };
+
+// `bytes` = `ChangedFile.pathBytes` (hex) for a path that is not UTF-8.
+export type PathArg = { text: string; bytes?: string };
+
+export type TextEncoding = "utf-8" | "utf-8-bom" | "utf-16le" | "utf-16be" | "windows-1252";
+
+export type DiffSide = {
+  oid: string;
+  kind: FileKind;
+  // null: submodule, or object missing
+  size: number | null;
+  text?: string;
+  encoding?: TextEncoding;
+};
+
+export type FileDiffState = "text" | "binary" | "too_large" | "unavailable";
+
+// `old` null: the side does not exist (added file, root commit); `new` null: deleted file.
+export type FileDiff = {
+  state: FileDiffState;
+  old: DiffSide | null;
+  new: DiffSide | null;
+};

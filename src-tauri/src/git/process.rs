@@ -1,4 +1,4 @@
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,6 +94,43 @@ pub fn spawn_in_group(mut cmd: Command) -> io::Result<(Child, libc::pid_t)> {
     Ok((child, pgid))
 }
 
+#[cfg(test)]
+thread_local! {
+    pub static FAIL_INPUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// `spawn_in_group` with bytes on stdin. The input is small (below the pipe buffer), so it is
+// written and stdin closed before the caller collects the output. A write error (the child
+// closed stdin early) kills the group and reaps the child.
+pub fn spawn_with_input(mut cmd: Command, input: &[u8]) -> Result<(Child, libc::pid_t), Limited> {
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let mut child = spawn(&mut cmd).map_err(Limited::Spawn)?;
+    let pgid = child.id() as libc::pid_t;
+    let mut stdin = child.stdin.take();
+    let written = match stdin.as_mut() {
+        Some(w) => w.write_all(input),
+        None => Err(io::Error::other("stdin is not a pipe")),
+    };
+    #[cfg(test)]
+    let written = written.and_then(|()| {
+        if FAIL_INPUT.with(|f| f.get()) {
+            Err(io::Error::other("forced input failure (test)"))
+        } else {
+            Ok(())
+        }
+    });
+    drop(stdin);
+    if let Err(e) = written {
+        kill_group(pgid);
+        let _ = child.wait();
+        return Err(Limited::Input(e));
+    }
+    Ok((child, pgid))
+}
+
 pub fn kill_group(pgid: libc::pid_t) {
     // SAFETY: killpg only sends a signal; ESRCH (group already gone) is fine.
     unsafe {
@@ -107,6 +144,7 @@ pub enum Limited {
     Timeout,
     TooLarge,
     Io(io::Error),
+    Input(io::Error),
     Cancelled,
 }
 

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use super::history::{SessionId, changed, is_oid, read_shallow};
-use super::process::{Limited, collect_limited, kill_group, spawn_in_group};
+use super::process::{Limited, collect_limited, kill_group, spawn_in_group, spawn_with_input};
 use super::runner::{Git, GitOutput, spawn_error};
 use crate::error::{AppError, AppResult, ErrorCode};
 
@@ -146,7 +146,7 @@ struct ReqState {
 pub struct Request {
     // Read by the test hook only.
     #[cfg_attr(not(test), allow(dead_code))]
-    id: SessionId,
+    pub(crate) id: SessionId,
     flag: AtomicBool,
     state: Mutex<ReqState>,
     changed: Condvar,
@@ -346,13 +346,6 @@ impl Reader {
         self
     }
 
-    #[cfg(test)]
-    fn at(&self, stage: Stage, req: &Request) {
-        if let Some(h) = &self.hook {
-            h(stage, req.id);
-        }
-    }
-
     pub fn read(
         &self,
         git: &Git,
@@ -368,17 +361,8 @@ impl Reader {
         if meta.oid != oid {
             return Err(bad_format());
         }
-        let base_ok = match parent {
-            Some(p) => meta.parents.iter().any(|x| x == p),
-            None => meta.parents.is_empty(),
-        };
-        if !base_ok {
-            return Err(AppError::new(
-                ErrorCode::GitFailed,
-                "The comparison base is not a parent of this commit.",
-            ));
-        }
-        let boundary = meta.parents.is_empty() && self.is_boundary(git, req, root, oid)?;
+        check_base(&meta.parents, parent)?;
+        let boundary = meta.parents.is_empty() && self.steps(git, req, root).is_boundary(oid)?;
         let mut details = CommitDetails {
             oid: meta.oid,
             parents: meta.parents,
@@ -397,7 +381,7 @@ impl Reader {
             return Ok(details);
         }
         #[cfg(test)]
-        self.at(Stage::BeforeDiff, req);
+        self.steps(git, req, root).at(Stage::BeforeDiff);
         let (files, notes) = self.diff(git, req, root, oid, parent)?;
         let unavailable = notes.contains(&Note::LinesUnavailable);
         details.total_files = files.len();
@@ -408,121 +392,21 @@ impl Reader {
         Ok(details)
     }
 
-    // Spawns under the request lock, so a cancel either comes first (no spawn) or finds the group
-    // and kills it. A cancel that comes while or after the output is collected wins too.
-    fn run(
-        &self,
-        git: &Git,
-        req: &Request,
-        root: &Path,
-        args: &[&str],
-        timeout: Duration,
-        max: usize,
-    ) -> AppResult<Result<GitOutput, Limited>> {
-        let cmd = git.command(root, args);
-        let (child, pgid) = {
-            let mut g = req.lock();
-            if g.cancelled {
-                return Err(cancelled());
-            }
-            let (child, pgid) = spawn_in_group(cmd).map_err(|e| spawn_error(&e, &git.exe))?;
-            g.pid = Some(pgid);
-            g.running = true;
-            (child, pgid)
-        };
-        let collected = collect_limited(child, pgid, timeout, max, Some(&req.flag));
-        {
-            let mut g = req.lock();
-            g.pid = None;
-            g.running = false;
+    fn steps<'a>(&'a self, git: &'a Git, req: &'a Request, root: &'a Path) -> Steps<'a> {
+        Steps {
+            git,
+            req,
+            root,
+            show_timeout: self.limits.show_timeout,
+            show_bytes: self.limits.show_bytes,
+            #[cfg(test)]
+            hook: self.hook.as_ref(),
         }
-        req.changed.notify_all();
-        #[cfg(test)]
-        self.at(Stage::Collected, req);
-        if req.is_cancelled() || matches!(collected, Err(Limited::Cancelled)) {
-            return Err(cancelled());
-        }
-        Ok(collected.map(GitOutput::from))
-    }
-
-    fn show(&self, git: &Git, req: &Request, root: &Path, oid: &str, format: &str) -> AppResult<GitOutput> {
-        let spec = format!("{oid}^{{commit}}");
-        let timeout = self.limits.show_timeout;
-        let out = self
-            .run(
-                git,
-                req,
-                root,
-                &[
-                    "show",
-                    "-s",
-                    "--no-show-signature",
-                    "--no-notes",
-                    "--encoding=UTF-8",
-                    format,
-                    "--end-of-options",
-                    &spec,
-                    "--",
-                ],
-                timeout,
-                self.limits.show_bytes,
-            )?
-            .map_err(|e| git.limited_error(e, "show", timeout))?;
-        if out.status != 0 {
-            let missing = ["bad object", "bad revision", "unknown revision", "expected commit type"];
-            if missing.iter().any(|m| out.stderr.contains(m)) {
-                return Err(not_found());
-            }
-            return Err(AppError::new(ErrorCode::GitFailed, "Git cannot read this commit.").with_detail(out.stderr));
-        }
-        Ok(out)
     }
 
     fn metadata(&self, git: &Git, req: &Request, root: &Path, oid: &str) -> AppResult<Meta> {
-        let out = self.show(git, req, root, oid, SHOW_FORMAT)?;
+        let out = self.steps(git, req, root).show(oid, SHOW_FORMAT)?;
         parse_meta(&out.stdout)
-    }
-
-    fn parents(&self, git: &Git, req: &Request, root: &Path, oid: &str) -> AppResult<Vec<String>> {
-        let out = self.show(git, req, root, oid, "--format=%P")?;
-        let text = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
-        parse_parents(text)
-    }
-
-    // A commit without parents is a root, or a shallow boundary whose parents are not in the
-    // clone. The shallow file is read between two parent reads; a deepen in between (parents
-    // appear, or the file changes) is `history_changed`, never a false root.
-    fn is_boundary(&self, git: &Git, req: &Request, root: &Path, oid: &str) -> AppResult<bool> {
-        let timeout = self.limits.show_timeout;
-        let out = self
-            .run(
-                git,
-                req,
-                root,
-                &["rev-parse", "--git-path", "shallow"],
-                timeout,
-                SHALLOW_PATH_BYTES,
-            )?
-            .map_err(|e| git.limited_error(e, "rev-parse", timeout))?;
-        let text = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
-        if out.status != 0 || text.is_empty() || text.contains(&b'\n') {
-            return Err(AppError::new(
-                ErrorCode::GitFailed,
-                "Git cannot find the shallow file of the repository.",
-            )
-            .with_detail(out.stderr));
-        }
-        let shallow = read_shallow(
-            root.join(PathBuf::from(OsStr::from_bytes(text))),
-            #[cfg(test)]
-            || {},
-        )?;
-        #[cfg(test)]
-        self.at(Stage::ShallowRead, req);
-        if !self.parents(git, req, root, oid)?.is_empty() {
-            return Err(changed());
-        }
-        shallow.boundary(oid)
     }
 
     fn diff(
@@ -542,7 +426,8 @@ impl Reader {
                 Some(p) => args.extend(["--end-of-options", p, oid, "--"]),
                 None => args.extend(["--root", "--no-commit-id", "--end-of-options", oid, "--"]),
             }
-            self.run(git, req, root, &args, timeout, self.limits.diff_bytes)?
+            self.steps(git, req, root)
+                .run(&args, None, timeout, self.limits.diff_bytes)?
                 .map_err(|e| match e {
                     Limited::TooLarge => {
                         AppError::new(ErrorCode::OutputTooLarge, "This commit changes too many files to show.")
@@ -572,6 +457,176 @@ impl Reader {
             notes.push(Note::LinesUnavailable);
         }
         Ok((files, notes))
+    }
+}
+
+pub(crate) fn check_base(parents: &[String], parent: Option<&str>) -> AppResult<()> {
+    let ok = match parent {
+        Some(p) => parents.iter().any(|x| x == p),
+        None => parents.is_empty(),
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            ErrorCode::GitFailed,
+            "The comparison base is not a parent of this commit.",
+        ))
+    }
+}
+
+// The Git steps of one request that the drawer details and the file diff share: spawn under the
+// request lock, the commit read, and the commit and base check.
+pub(crate) struct Steps<'a> {
+    pub git: &'a Git,
+    pub req: &'a Request,
+    pub root: &'a Path,
+    pub show_timeout: Duration,
+    pub show_bytes: usize,
+    #[cfg(test)]
+    pub hook: Option<&'a Hook>,
+}
+
+impl Steps<'_> {
+    #[cfg(test)]
+    pub fn at(&self, stage: Stage) {
+        if let Some(h) = self.hook {
+            h(stage, self.req.id);
+        }
+    }
+
+    // Spawns under the request lock, so a cancel either comes first (no spawn) or finds the group
+    // and kills it. A cancel that comes while or after the output is collected wins too.
+    pub fn run<S: AsRef<OsStr>>(
+        &self,
+        args: &[S],
+        input: Option<&[u8]>,
+        timeout: Duration,
+        max: usize,
+    ) -> AppResult<Result<GitOutput, Limited>> {
+        let (git, req) = (self.git, self.req);
+        let cmd = git.command(self.root, args);
+        let (child, pgid) = {
+            let mut g = req.lock();
+            if g.cancelled {
+                return Err(cancelled());
+            }
+            let spawned = match input {
+                Some(bytes) => spawn_with_input(cmd, bytes),
+                None => spawn_in_group(cmd).map_err(Limited::Spawn),
+            };
+            let (child, pgid) = match spawned {
+                Ok(c) => c,
+                Err(Limited::Spawn(e)) => return Err(spawn_error(&e, &git.exe)),
+                Err(e) => {
+                    let what = args.first().map(|a| a.as_ref().to_string_lossy().into_owned());
+                    return Err(git.limited_error(e, what.as_deref().unwrap_or(""), timeout));
+                }
+            };
+            g.pid = Some(pgid);
+            g.running = true;
+            (child, pgid)
+        };
+        let collected = collect_limited(child, pgid, timeout, max, Some(&req.flag));
+        {
+            let mut g = req.lock();
+            g.pid = None;
+            g.running = false;
+        }
+        req.changed.notify_all();
+        #[cfg(test)]
+        self.at(Stage::Collected);
+        if req.is_cancelled() || matches!(collected, Err(Limited::Cancelled)) {
+            return Err(cancelled());
+        }
+        Ok(collected.map(GitOutput::from))
+    }
+
+    pub fn show(&self, oid: &str, format: &str) -> AppResult<GitOutput> {
+        let spec = format!("{oid}^{{commit}}");
+        let timeout = self.show_timeout;
+        let out = self
+            .run(
+                &[
+                    "show",
+                    "-s",
+                    "--no-show-signature",
+                    "--no-notes",
+                    "--no-renames",
+                    "--encoding=UTF-8",
+                    format,
+                    "--end-of-options",
+                    &spec,
+                    "--",
+                ],
+                None,
+                timeout,
+                self.show_bytes,
+            )?
+            .map_err(|e| self.git.limited_error(e, "show", timeout))?;
+        if out.status != 0 {
+            let missing = ["bad object", "bad revision", "unknown revision", "expected commit type"];
+            if missing.iter().any(|m| out.stderr.contains(m)) {
+                return Err(not_found());
+            }
+            return Err(AppError::new(ErrorCode::GitFailed, "Git cannot read this commit.").with_detail(out.stderr));
+        }
+        Ok(out)
+    }
+
+    pub fn parents(&self, oid: &str) -> AppResult<Vec<String>> {
+        let out = self.show(oid, "--format=%P")?;
+        let text = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
+        parse_parents(text)
+    }
+
+    // A commit without parents is a root, or a shallow boundary whose parents are not in the
+    // clone. The shallow file is read between two parent reads; a deepen in between (parents
+    // appear, or the file changes) is `history_changed`, never a false root.
+    pub fn is_boundary(&self, oid: &str) -> AppResult<bool> {
+        let timeout = self.show_timeout;
+        let out = self
+            .run(
+                &["rev-parse", "--git-path", "shallow"],
+                None,
+                timeout,
+                SHALLOW_PATH_BYTES,
+            )?
+            .map_err(|e| self.git.limited_error(e, "rev-parse", timeout))?;
+        let text = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
+        if out.status != 0 || text.is_empty() || text.contains(&b'\n') {
+            return Err(AppError::new(
+                ErrorCode::GitFailed,
+                "Git cannot find the shallow file of the repository.",
+            )
+            .with_detail(out.stderr));
+        }
+        let shallow = read_shallow(
+            self.root.join(PathBuf::from(OsStr::from_bytes(text))),
+            #[cfg(test)]
+            || {},
+        )?;
+        #[cfg(test)]
+        self.at(Stage::ShallowRead);
+        if !self.parents(oid)?.is_empty() {
+            return Err(changed());
+        }
+        shallow.boundary(oid)
+    }
+
+    // The M4 commit and base check without the message and the file list: `oid` is a commit,
+    // `parent` is one of its parents (or `None` for a root), and a shallow boundary is refused.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn check_commit(&self, oid: &str, parent: Option<&str>) -> AppResult<()> {
+        let parents = self.parents(oid)?;
+        check_base(&parents, parent)?;
+        if parents.is_empty() && self.is_boundary(oid)? {
+            return Err(AppError::new(
+                ErrorCode::GitFailed,
+                "The changes of this commit are not known (shallow clone).",
+            ));
+        }
+        Ok(())
     }
 }
 

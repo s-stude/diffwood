@@ -476,7 +476,7 @@ fn partial_clone_falls_back_to_exact_renames_without_counts() {
 // `show` prints `$dir/meta`; the other subcommands come from the arguments of `fake`.
 fn fake(diff: &str, rev_parse: &str) -> Git {
     let body = format!(
-        "#!/bin/sh\ndir=\"$2\"\nshift 2\necho \"$1\" >> \"$dir/calls\"\ncase \"$1\" in\n  show) if [ \"$6\" = --format=%P ]; then echo; else cat \"$dir/meta\"; fi ;;\n  diff-tree) {diff} ;;\n  rev-parse) {rev_parse} ;;\n  *) exit 2 ;;\nesac\n"
+        "#!/bin/sh\ndir=\"$2\"\nshift 2\necho \"$1\" >> \"$dir/calls\"\ncase \"$1\" in\n  show) if [ \"$7\" = --format=%P ]; then echo; else cat \"$dir/meta\"; fi ;;\n  diff-tree) {diff} ;;\n  rev-parse) {rev_parse} ;;\n  *) exit 2 ;;\nesac\n"
     );
     Git::new(cached_script(&body), Version(2, 50, 0))
 }

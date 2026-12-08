@@ -1,6 +1,6 @@
 # Plan: M5a — One commit view with a text diff
 
-Status: approved — by Codex (chat-007 msg-005) and the user, with the recommended answers to Open questions 1–6. Updated: 2026-12-08.
+Status: in progress — approved by Codex (chat-007 msg-005) and the user, with the recommended answers to Open questions 1–6. Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Mock: `docs/mocks/index.html` (`openCommit()`, `tabbarHtml()`, `filesSidebarHtml()`, `commitMainHtml()`, the keydown handler; presets "Commit tab: side by side", "Commit tab: inline", "Rename and delete"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m5a-diff` (made from `m4-details`; M1–M4 are not merged into `master` yet).
 
@@ -357,13 +357,13 @@ A gate is checked only after the numbers are in Decisions; a miss gets a fix or 
 
 One task = one commit; each commit keeps the app working and the checks green. Review batches (option B): Tasks 1–3, then Tasks 4–6.
 
-### [ ] Task 1: `get_file_diff` in Rust (reader only)
+### [x] Task 1: `get_file_diff` in Rust (reader only)
 
 #### Steps:
 
-1. [ ] `runner.rs`: `Git::command` with `AsRef<OsStr>` arguments. `process.rs`: `spawn_in_group` with optional stdin bytes, written and closed before the output is collected (input ≤ 200 bytes, below the pipe buffer [inferred]); a write error kills and reaps the child. `details.rs`: the commit and base check (`%P`, `is_boundary`) as a shared function, M4 behavior unchanged.
-2. [ ] `file_diff.rs`: checks, the commit and base check, the `ls-tree` side reads and their parser (full OIDs kept), submodule text, `--batch-check`, `--batch` with framing checks, the binary / encoding decode, states (Design → Rust). `FileDiff`, `DiffSide`, `PathArg`, `TextEncoding` in Rust and `types.ts`.
-3. [ ] Fixture: a new versioned `tmp/rust-tests/file-diff-fixture-v1`, built as the probe `build.sh`, plus a `blob:none` partial clone. Tests:
+1. [x] `runner.rs`: `Git::command` with `AsRef<OsStr>` arguments. `process.rs`: `spawn_in_group` with optional stdin bytes, written and closed before the output is collected (input ≤ 200 bytes, below the pipe buffer [inferred]); a write error kills and reaps the child. `details.rs`: the commit and base check (`%P`, `is_boundary`) as a shared function, M4 behavior unchanged.
+2. [x] `file_diff.rs`: checks, the commit and base check, the `ls-tree` side reads and their parser (full OIDs kept), submodule text, `--batch-check`, `--batch` with framing checks, the binary / encoding decode, states (Design → Rust). `FileDiff`, `DiffSide`, `PathArg`, `TextEncoding` in Rust and `types.ts`.
+3. [x] Fixture: a new versioned `tmp/rust-tests/file-diff-fixture-v1`, built as the probe `build.sh`, plus a `blob:none` partial clone. Tests:
    - M text → both texts.
    - A (old `null`), D (new `null`), root commit (`parent` null).
    - Rename by `oldPath` → old text from the old path.
@@ -526,6 +526,12 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - (Minor) `--batch-check` / `--batch` framing checks; one shared exit deadline; stdin write error kills and reaps; overlapping wrappers; tests for late loads and late diff events; precise timing, RSS and worker-count gates; narrower CSP wording.
 
 - Codex approved the plan (chat-007 msg-005) with four Minor corrections, applied by agent: a mixed side alone does not mean an EOL change; the RSS process is found by a controlled launch, not by parent PID; a path absent from both trees is the error, an unchanged path gives equal sides; the stdin write-error test uses a forced failure.
+
+- Task 1: stdin goes through a new `process::spawn_with_input(cmd, input)` (piped stdin, write, close; on a write error kill the group, reap, `Limited::Input` → `git_failed` "Cannot write the input of git …"), not through a new argument of `spawn_in_group`. Same behavior; the five existing `spawn_in_group` callers stay unchanged [code-trace+agent-check: `a_failed_stdin_write_kills_and_reaps_the_child`]. Agent.
+- Task 1: the shared M4 steps are `details::Steps` (spawn under the request lock, `show`, `parents`, `is_boundary`, `check_commit`) plus `check_base`; the M4 `Reader` and the file-diff `Reader` both build one. All M4 tests pass unchanged except the fake Git's argument position (below) [code-trace+agent-check: `cargo test`]. Agent.
+- Task 1 found a pre-existing M4 defect: `git show -s` still runs rename detection, so in a `blob:none` partial clone it needs blobs and fails with "could not fetch … from promisor remote" (exit 128) for a commit with rename candidates (fixture commit "change"). The shared `show` now passes `--no-renames` (the output format does not change). This fixes the M4 drawer in partial clones too. Test `the_commit_read_needs_no_blob_in_a_partial_clone`; positive control: without the flag it fails [code-trace+agent-check]. The M4 fake Git reads the format at `$7` now. Agent.
+- Task 1: a path segment `.` or `..` is refused like an empty segment (no spawn), because Git never stores such entries [inferred]. Windows-1252 bytes 0x81, 0x8D, 0x8F, 0x90, 0x9D (not defined) map to the C1 control of the same value, as the WHATWG encoding table does [docs-trace]. A UTF-8 BOM followed by bytes that are not UTF-8 decodes the whole file as Windows-1252 [inferred]. Agent.
+- Task 1: when `oldPath` is not given, the old side is read at `path` (a rename always sends `oldPath`) [code-trace: `a_rename_reads_the_old_side_from_the_old_path`]. Agent.
 
 ## Deferred
 

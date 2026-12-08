@@ -1,0 +1,793 @@
+use super::*;
+use crate::git::history::SessionId;
+use crate::git::process::FAIL_INPUT;
+use crate::git::runner::Version;
+use crate::test_support::{cached_script, git, sh, sh_input, tempdir, test_root};
+use std::path::PathBuf;
+use std::sync::OnceLock;
+use std::time::Instant;
+
+const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const C: &str = "cccccccccccccccccccccccccccccccccccccccc";
+const SUB1: &str = "1111111111111111111111111111111111111111";
+const SUB2: &str = "2222222222222222222222222222222222222222";
+
+fn canon(p: &Path) -> PathBuf {
+    std::fs::canonicalize(p).unwrap()
+}
+
+fn req() -> Request {
+    Request::new(SessionId { epoch: 1, seq: 1 })
+}
+
+fn p(text: &str) -> PathArg {
+    PathArg {
+        text: text.to_string(),
+        bytes: None,
+    }
+}
+
+fn pb(bytes: &[u8]) -> PathArg {
+    PathArg {
+        text: String::from_utf8_lossy(bytes).into_owned(),
+        bytes: Some(bytes.iter().map(|b| format!("{b:02x}")).collect()),
+    }
+}
+
+fn read_with(
+    git: &Git,
+    dir: &Path,
+    oid: &str,
+    parent: Option<&str>,
+    path: &PathArg,
+    old: Option<&PathArg>,
+) -> AppResult<FileDiff> {
+    Reader::default().read(git, &req(), dir, oid, parent, path, old)
+}
+
+fn read(dir: &Path, oid: &str, parent: Option<&str>, path: &PathArg, old: Option<&PathArg>) -> AppResult<FileDiff> {
+    read_with(&git(), dir, oid, parent, path, old)
+}
+
+fn read_ok(dir: &Path, oid: &str, parent: Option<&str>, path: &PathArg) -> FileDiff {
+    read(dir, oid, parent, path, None).unwrap_or_else(|e| panic!("{e:?} {:?}", e.detail))
+}
+
+fn oid_of(dir: &Path, subject: &str) -> String {
+    let out = sh(
+        dir,
+        &["log", "--all", "--format=%H", "-1", &format!("--grep=^{subject}$")],
+    );
+    assert!(!out.is_empty(), "no commit {subject}");
+    out
+}
+
+fn parent_of(dir: &Path, oid: &str) -> String {
+    sh(dir, &["rev-parse", &format!("{oid}^")])
+}
+
+fn text(side: &Option<DiffSide>) -> &str {
+    side.as_ref().and_then(|s| s.text.as_deref()).expect("side with text")
+}
+
+fn blob(dir: &Path, bytes: &[u8]) -> String {
+    sh_input(dir, &["hash-object", "-w", "--stdin"], Some(bytes))
+}
+
+fn index_set(dir: &Path, entries: &[(&str, &str, &[u8])]) {
+    let mut input = Vec::new();
+    for (mode, oid, path) in entries {
+        input.extend_from_slice(format!("{mode} {oid}\t").as_bytes());
+        input.extend_from_slice(path);
+        input.push(0);
+    }
+    sh_input(dir, &["update-index", "-z", "--index-info"], Some(&input));
+}
+
+fn commit(dir: &Path, subject: &str) {
+    sh(dir, &["commit", "-q", "--allow-empty", "-m", subject]);
+}
+
+// Built once into a fixed folder (as `tmp/m5a-probe/build.sh`); a new version string builds a new
+// folder. All entries go through the index, so names that are not UTF-8 and gitlinks need no
+// worktree. Commits: base (root) → change → file to folder → folder to file → attributes.
+fn fixture() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = test_root().join("file-diff-fixture-v1");
+        if dir.join(".ready").exists() {
+            return canon(&dir);
+        }
+        let build = tempdir();
+        let r = build.path().join("repo");
+        std::fs::create_dir(&r).unwrap();
+        build_fixture(&r);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::rename(&r, &dir).unwrap();
+        std::fs::write(dir.join(".ready"), "").unwrap();
+        canon(&dir)
+    })
+}
+
+fn build_fixture(r: &Path) {
+    sh(r, &["init", "-q"]);
+    sh(r, &["config", "uploadpack.allowFilter", "true"]);
+    let b = |bytes: &[u8]| blob(r, bytes);
+    let mut u16be = b"\xFE\xFF".to_vec();
+    u16be.extend("hi\n".encode_utf16().flat_map(u16::to_be_bytes));
+    let mut u16le = b"\xFF\xFE".to_vec();
+    u16le.extend("h\u{e9}\n".encode_utf16().flat_map(u16::to_le_bytes));
+    let base: Vec<(&str, String, &[u8])> = vec![
+        ("100644", b(b"line one\nline two\nline three\n"), b"text.txt"),
+        ("100644", b(b"a\r\nb\r\nc\r\n"), b"crlf.txt"),
+        ("100644", b(b"bin\0ary"), b"bin.dat"),
+        ("100644", b(b"\xEF\xBB\xBFbom utf8\n"), b"bom8.txt"),
+        ("100644", b(&u16le), b"u16le.txt"),
+        ("100644", b(&u16be), b"u16be.txt"),
+        ("100644", b(b"caf\xe9 \x80\x9f\n"), b"latin1.txt"),
+        (
+            "100644",
+            b(b"version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12\n"),
+            b"lfs.bin",
+        ),
+        ("120000", b(b"tgt.txt"), b"link"),
+        ("100644", b(b"run\n"), b"run.sh"),
+        ("100644", b(b"renamed content\nmore\n"), b"dir/old.txt"),
+        ("100644", b(b""), b"empty.txt"),
+        ("100644", b(b"star\n"), b"st*.txt"),
+        ("100644", b(b"x\n"), b"stX.txt"),
+        ("160000", SUB1.to_string(), b"sub"),
+        ("100644", b(b"aaa\n"), b"a"),
+        ("100644", b(b"nl\n"), b"nl\nname.txt"),
+        ("100644", b(b"e9\n"), b"lat\xe9.txt"),
+        ("100644", b(b"ff\n"), b"lat\xff.txt"),
+        ("100644", b(b"fffd\n"), b"lat\xef\xbf\xbd.txt"),
+    ];
+    let entries: Vec<(&str, &str, &[u8])> = base.iter().map(|(m, o, p)| (*m, o.as_str(), *p)).collect();
+    index_set(r, &entries);
+    commit(r, "base");
+
+    let zero = "0".repeat(40);
+    let change: Vec<(&str, String, &[u8])> = vec![
+        ("100644", b(b"line one\nline 2\nline three\nline four\n"), b"text.txt"),
+        ("100644", b(b"a\nb\nc\n"), b"crlf.txt"),
+        ("100644", b(b"bin\0ary2"), b"bin.dat"),
+        ("120000", b(b"run.sh"), b"link"),
+        ("100755", b(b"run\n"), b"run.sh"),
+        ("0", zero.clone(), b"dir/old.txt"),
+        ("100644", b(b"renamed content\nmore\n"), b"dir/new.txt"),
+        ("0", zero.clone(), b"empty.txt"),
+        ("100644", b(b"added\n"), b"added.txt"),
+        ("160000", SUB2.to_string(), b"sub"),
+        ("100644", b(b"nl 2\n"), b"nl\nname.txt"),
+        ("100644", b(b"e9 2\n"), b"lat\xe9.txt"),
+        ("100644", b(b"ff 2\n"), b"lat\xff.txt"),
+        ("100644", b(b"fffd 2\n"), b"lat\xef\xbf\xbd.txt"),
+    ];
+    let entries: Vec<(&str, &str, &[u8])> = change.iter().map(|(m, o, p)| (*m, o.as_str(), *p)).collect();
+    index_set(r, &entries);
+    commit(r, "change");
+
+    let one = b(b"f\n");
+    let names: Vec<Vec<u8>> = (0..10_000).map(|i| format!("a/f{i:05}.txt").into_bytes()).collect();
+    let mut entries: Vec<(&str, &str, &[u8])> = vec![("0", &zero, b"a")];
+    entries.extend(names.iter().map(|n| ("100644", one.as_str(), n.as_slice())));
+    index_set(r, &entries);
+    commit(r, "file to folder");
+
+    let mut entries: Vec<(&str, &str, &[u8])> = names.iter().map(|n| ("0", zero.as_str(), n.as_slice())).collect();
+    let four = b(b"bbb\n");
+    entries.push(("100644", &four, b"a"));
+    index_set(r, &entries);
+    commit(r, "folder to file");
+
+    let attrs = b(b"*.lf text eol=crlf\nfilt.txt filter=marker diff=marker\n");
+    let lf = b(b"one\ntwo\n");
+    let filt = b(b"filtered\n");
+    index_set(
+        r,
+        &[
+            ("100644", &attrs, b".gitattributes"),
+            ("100644", &lf, b"eol.lf"),
+            ("100644", &filt, b"filt.txt"),
+        ],
+    );
+    commit(r, "attributes");
+}
+
+fn change() -> (&'static Path, String, String) {
+    let r = fixture();
+    let oid = oid_of(r, "change");
+    let parent = parent_of(r, &oid);
+    (r, oid, parent)
+}
+
+#[test]
+fn a_modified_text_file_has_both_texts_and_both_oids() {
+    let (r, oid, parent) = change();
+    let d = read_ok(r, &oid, Some(&parent), &p("text.txt"));
+    assert_eq!(d.state, DiffState::Text);
+    assert_eq!(text(&d.old), "line one\nline two\nline three\n");
+    assert_eq!(text(&d.new), "line one\nline 2\nline three\nline four\n");
+    let (old, new) = (d.old.unwrap(), d.new.unwrap());
+    assert_ne!(old.oid, new.oid);
+    assert_eq!(old.oid, sh(r, &["rev-parse", &format!("{parent}:text.txt")]));
+    assert_eq!(new.oid, sh(r, &["rev-parse", &format!("{oid}:text.txt")]));
+    assert_eq!((old.size, new.size), (Some(29), Some(37)));
+    assert_eq!(
+        (old.encoding, new.encoding),
+        (Some(TextEncoding::Utf8), Some(TextEncoding::Utf8))
+    );
+    assert_eq!((old.kind, new.kind), (FileKind::File, FileKind::File));
+}
+
+#[test]
+fn added_deleted_and_root_files_have_one_side() {
+    let (r, oid, parent) = change();
+    let d = read_ok(r, &oid, Some(&parent), &p("added.txt"));
+    assert!(d.old.is_none());
+    assert_eq!(text(&d.new), "added\n");
+
+    let d = read_ok(r, &oid, Some(&parent), &p("empty.txt"));
+    assert!(d.new.is_none());
+    assert_eq!(text(&d.old), "");
+    assert_eq!(d.old.unwrap().size, Some(0));
+
+    let root = oid_of(r, "base");
+    let d = read_ok(r, &root, None, &p("text.txt"));
+    assert!(d.old.is_none());
+    assert_eq!(text(&d.new), "line one\nline two\nline three\n");
+}
+
+#[test]
+fn a_rename_reads_the_old_side_from_the_old_path() {
+    let (r, oid, parent) = change();
+    let d = read(r, &oid, Some(&parent), &p("dir/new.txt"), Some(&p("dir/old.txt"))).unwrap();
+    assert_eq!(text(&d.old), text(&d.new));
+    assert_eq!(
+        d.old.unwrap().oid,
+        sh(r, &["rev-parse", &format!("{parent}:dir/old.txt")])
+    );
+    let d = read_ok(r, &oid, Some(&parent), &p("dir/new.txt"));
+    assert!(
+        d.old.is_none(),
+        "without oldPath the old side is the new path, which did not exist"
+    );
+}
+
+#[test]
+fn mode_type_symlink_and_submodule_sides() {
+    let (r, oid, parent) = change();
+    let d = read_ok(r, &oid, Some(&parent), &p("run.sh"));
+    let (old, new) = (d.old.clone().unwrap(), d.new.clone().unwrap());
+    assert_eq!((old.kind, new.kind), (FileKind::File, FileKind::Exec));
+    assert_eq!(old.oid, new.oid);
+    assert_eq!(text(&d.old), text(&d.new));
+
+    let d = read_ok(r, &oid, Some(&parent), &p("link"));
+    assert_eq!(d.new.as_ref().unwrap().kind, FileKind::Symlink);
+    assert_eq!((text(&d.old), text(&d.new)), ("tgt.txt", "run.sh"));
+
+    let d = read_ok(r, &oid, Some(&parent), &p("sub"));
+    assert_eq!(d.state, DiffState::Text);
+    let (old, new) = (d.old.clone().unwrap(), d.new.clone().unwrap());
+    assert_eq!((old.oid.as_str(), new.oid.as_str()), (SUB1, SUB2));
+    assert_eq!((old.kind, old.size), (FileKind::Submodule, None));
+    assert_eq!(text(&d.new), format!("Subproject commit {SUB2}\n"));
+}
+
+#[test]
+fn a_file_replaced_by_a_large_folder_and_back_opens_with_small_output() {
+    let r = fixture();
+    let oid = oid_of(r, "file to folder");
+    let d = read_ok(r, &oid, Some(&parent_of(r, &oid)), &p("a"));
+    assert_eq!(text(&d.old), "aaa\n");
+    assert!(d.new.is_none());
+    let oid = oid_of(r, "folder to file");
+    let d = read_ok(r, &oid, Some(&parent_of(r, &oid)), &p("a"));
+    assert!(d.old.is_none());
+    assert_eq!(text(&d.new), "bbb\n");
+    let out = std::process::Command::new("git")
+        .args([
+            "-C",
+            r.to_str().unwrap(),
+            "--literal-pathspecs",
+            "ls-tree",
+            "-z",
+            "--full-tree",
+        ])
+        .args([&parent_of(r, &oid), "--", "a"])
+        .output()
+        .unwrap();
+    assert!(out.stdout.len() < 200, "{} bytes", out.stdout.len());
+}
+
+#[test]
+fn odd_names_are_read_by_their_bytes() {
+    let (r, oid, parent) = change();
+    let d = read_ok(r, &oid, Some(&parent), &p("nl\nname.txt"));
+    assert_eq!((text(&d.old), text(&d.new)), ("nl\n", "nl 2\n"));
+    for (name, old, new) in [
+        (&b"lat\xe9.txt"[..], "e9\n", "e9 2\n"),
+        (b"lat\xff.txt", "ff\n", "ff 2\n"),
+        (b"lat\xef\xbf\xbd.txt", "fffd\n", "fffd 2\n"),
+    ] {
+        let d = read(r, &oid, Some(&parent), &pb(name), None).unwrap();
+        assert_eq!((text(&d.old), text(&d.new)), (old, new), "{name:?}");
+    }
+}
+
+#[test]
+fn a_star_in_a_path_is_literal() {
+    let r = fixture();
+    let root = oid_of(r, "base");
+    assert_eq!(text(&read_ok(r, &root, None, &p("st*.txt")).new), "star\n");
+    assert_eq!(text(&read_ok(r, &root, None, &p("stX.txt")).new), "x\n");
+}
+
+#[test]
+fn binary_content_has_no_text() {
+    let (r, oid, parent) = change();
+    let d = read_ok(r, &oid, Some(&parent), &p("bin.dat"));
+    assert_eq!(d.state, DiffState::Binary);
+    let (old, new) = (d.old.unwrap(), d.new.unwrap());
+    assert!(old.text.is_none() && new.text.is_none() && new.encoding.is_none());
+    assert_eq!((old.size, new.size), (Some(7), Some(8)));
+}
+
+#[test]
+fn boms_utf16_and_windows_1252_decode() {
+    let r = fixture();
+    let root = oid_of(r, "base");
+    let side = |name: &str| read_ok(r, &root, None, &p(name)).new.unwrap();
+    let s = side("bom8.txt");
+    assert_eq!(
+        (s.text.as_deref(), s.encoding),
+        (Some("bom utf8\n"), Some(TextEncoding::Utf8Bom))
+    );
+    let s = side("u16le.txt");
+    assert_eq!(
+        (s.text.as_deref(), s.encoding),
+        (Some("h\u{e9}\n"), Some(TextEncoding::Utf16Le))
+    );
+    let s = side("u16be.txt");
+    assert_eq!(
+        (s.text.as_deref(), s.encoding),
+        (Some("hi\n"), Some(TextEncoding::Utf16Be))
+    );
+    let s = side("latin1.txt");
+    assert_eq!(
+        (s.text.as_deref(), s.encoding),
+        (Some("caf\u{e9} \u{20ac}\u{178}\n"), Some(TextEncoding::Windows1252))
+    );
+    let s = side("lfs.bin");
+    assert!(
+        s.text
+            .unwrap()
+            .starts_with("version https://git-lfs.github.com/spec/v1\n")
+    );
+}
+
+#[test]
+fn decode_rules() {
+    assert_eq!(decode(b"\xFF\xFEa\0"), Decoded::Text("a".into(), TextEncoding::Utf16Le));
+    assert_eq!(
+        decode(b"\xFF\xFEa\0b"),
+        Decoded::Text("a\u{FFFD}".into(), TextEncoding::Utf16Le)
+    );
+    assert_eq!(decode(b"a\0b"), Decoded::Binary);
+    let mut late = vec![b'a'; 8000];
+    late.push(0);
+    assert!(matches!(decode(&late), Decoded::Text(_, TextEncoding::Utf8)));
+    assert_eq!(
+        decode(b"\x81\x8d\x8f\x90\x9d"),
+        Decoded::Text("\u{81}\u{8d}\u{8f}\u{90}\u{9d}".into(), TextEncoding::Windows1252)
+    );
+    assert_eq!(decode(b""), Decoded::Text(String::new(), TextEncoding::Utf8));
+}
+
+#[test]
+fn stored_bytes_without_filters_eol_or_external_diff() {
+    let t = tempdir();
+    let url = format!("file://{}", fixture().display());
+    sh(t.path(), &["clone", "-q", "--no-checkout", &url, "c"]);
+    let r = canon(&t.path().join("c"));
+    let script = r.join("mark.sh");
+    std::fs::write(&script, "#!/bin/sh\necho ran >> \"$(dirname \"$0\")/marker\"\ncat\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let s = script.to_str().unwrap();
+    for (k, v) in [
+        ("filter.marker.smudge", s),
+        ("filter.marker.clean", s),
+        ("diff.marker.textconv", s),
+        ("diff.external", s),
+        ("core.autocrlf", "true"),
+    ] {
+        sh(&r, &["config", k, v]);
+    }
+    std::fs::write(
+        r.join(".git/info/attributes"),
+        "*.lf text eol=crlf\nfilt.txt filter=marker diff=marker\n",
+    )
+    .unwrap();
+    let oid = oid_of(&r, "attributes");
+    let parent = parent_of(&r, &oid);
+    assert_eq!(text(&read_ok(&r, &oid, Some(&parent), &p("eol.lf")).new), "one\ntwo\n");
+    assert_eq!(
+        text(&read_ok(&r, &oid, Some(&parent), &p("filt.txt")).new),
+        "filtered\n"
+    );
+    assert!(!r.join("marker").exists());
+    sh(&r, &["cat-file", "--filters", &format!("{oid}:filt.txt")]);
+    assert!(
+        r.join("marker").exists(),
+        "positive control: --filters runs the smudge filter"
+    );
+}
+
+// Logs the Git subcommand (`show`, `rev-parse`, `ls-tree`, `--batch-check`, `--batch`) into
+// `<repo>/.git/calls`, then runs the real Git.
+fn counting() -> Git {
+    Git::new(
+        cached_script(
+            "#!/bin/sh\ncase \"$3\" in --literal-pathspecs|cat-file) n=\"$4\";; *) n=\"$3\";; esac\necho \"$n\" >> \"$2/.git/calls\"\nexec git \"$@\"\n",
+        ),
+        Version(2, 50, 0),
+    )
+}
+
+fn logged(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join(".git/calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+fn clone(args: &[&str]) -> (tempfile::TempDir, PathBuf) {
+    let t = tempdir();
+    let url = format!("file://{}", fixture().display());
+    let mut all = vec!["clone", "-q", "--no-checkout"];
+    all.extend_from_slice(args);
+    all.extend([url.as_str(), "c"]);
+    sh(t.path(), &all);
+    let dir = canon(&t.path().join("c"));
+    (t, dir)
+}
+
+#[test]
+fn a_side_above_the_limit_is_too_large_without_a_content_read() {
+    let (_t, r) = clone(&[]);
+    let oid = oid_of(&r, "change");
+    let parent = parent_of(&r, &oid);
+    let reader = Reader::new(Limits {
+        max_side_bytes: 30,
+        ..Limits::default()
+    });
+    let d = reader
+        .read(&counting(), &req(), &r, &oid, Some(&parent), &p("text.txt"), None)
+        .unwrap();
+    assert_eq!(d.state, DiffState::TooLarge);
+    let (old, new) = (d.old.unwrap(), d.new.unwrap());
+    assert_eq!((old.size, new.size), (Some(29), Some(37)));
+    assert!(old.text.is_none() && new.text.is_none());
+    assert_eq!(logged(&r), vec!["show", "ls-tree", "ls-tree", "--batch-check"]);
+}
+
+#[test]
+fn a_partial_clone_is_unavailable() {
+    let (_t, r) = clone(&["--filter=blob:none"]);
+    let oid = oid_of(&r, "change");
+    let d = read_ok(&r, &oid, Some(&parent_of(&r, &oid)), &p("text.txt"));
+    assert_eq!(d.state, DiffState::Unavailable);
+    let (old, new) = (d.old.unwrap(), d.new.unwrap());
+    assert_eq!((old.size, new.size), (None, None));
+    assert!(!old.oid.is_empty() && new.text.is_none());
+}
+
+fn shallow() -> (tempfile::TempDir, PathBuf, String) {
+    let (t, r) = clone(&["--depth", "1"]);
+    let head = sh(&r, &["rev-parse", "HEAD"]);
+    (t, r, head)
+}
+
+#[test]
+fn a_shallow_boundary_is_not_known_and_reads_no_tree() {
+    let (_t, r, head) = shallow();
+    let err = read_with(&counting(), &r, &head, None, &p(".gitattributes"), None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::GitFailed);
+    assert!(err.message.contains("not known"), "{err:?}");
+    assert_eq!(logged(&r), vec!["show", "rev-parse", "show"]);
+}
+
+#[test]
+fn a_deepen_during_the_boundary_check_is_history_changed() {
+    let (_t, r, head) = shallow();
+    let r2 = r.clone();
+    let reader = Reader::default().with_hook(Box::new(move |stage, _| {
+        if stage == Stage::ShallowRead {
+            sh(&r2, &["fetch", "-q", "--deepen", "1"]);
+        }
+    }));
+    let err = reader
+        .read(&git(), &req(), &r, &head, None, &p(".gitattributes"), None)
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::HistoryChanged);
+}
+
+#[test]
+fn commit_and_base_checks() {
+    let (r, oid, parent) = change();
+    let code = |o: &str, b: Option<&str>| read(r, o, b, &p("text.txt"), None).unwrap_err().code;
+    assert_eq!(code(&"1".repeat(40), None), ErrorCode::CommitNotFound);
+    let tree = sh(r, &["rev-parse", &format!("{oid}^{{tree}}")]);
+    assert_eq!(code(&tree, None), ErrorCode::CommitNotFound);
+    assert_eq!(code(&oid, Some(&oid)), ErrorCode::GitFailed);
+    assert_eq!(code(&oid, None), ErrorCode::GitFailed);
+    let err = read(r, &oid, Some(&parent), &p("nothing.txt"), None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::GitFailed);
+    assert!(err.message.contains("not in this commit"), "{err:?}");
+}
+
+#[test]
+fn an_unchanged_file_has_equal_sides() {
+    let r = fixture();
+    let oid = oid_of(r, "folder to file");
+    let d = read_ok(r, &oid, Some(&parent_of(r, &oid)), &p("text.txt"));
+    assert_eq!(d.state, DiffState::Text);
+    assert_eq!(text(&d.old), text(&d.new));
+}
+
+#[test]
+fn bad_ids_and_paths_fail_without_a_spawn() {
+    let t = tempdir();
+    let fake = fake_git();
+    for (oid, parent, path) in [
+        ("x", None, p("a")),
+        (A, Some("zz"), p("a")),
+        (A, Some(B), p("")),
+        (A, Some(B), p("/a")),
+        (A, Some(B), p("a/")),
+        (A, Some(B), p("a//b")),
+        (A, Some(B), p("a/../b")),
+        (A, Some(B), p("./a")),
+        (A, Some(B), p("a\0b")),
+        (
+            A,
+            Some(B),
+            PathArg {
+                text: "a".into(),
+                bytes: Some("6g".into()),
+            },
+        ),
+        (
+            A,
+            Some(B),
+            PathArg {
+                text: "a".into(),
+                bytes: Some("616".into()),
+            },
+        ),
+    ] {
+        let err = read_with(&fake, t.path(), oid, parent, &path, None).unwrap_err();
+        assert_eq!(err.code, ErrorCode::GitFailed, "{oid} {path:?}");
+    }
+    assert!(calls(t.path()).is_empty());
+}
+
+// A fake Git for the framing tests: `show` prints `$dir/parents`, `ls-tree` prints `$dir/tree`,
+// `cat-file --batch-check` and `--batch` print `$dir/check` and `$dir/batch` (after reading
+// stdin), or stop as `$dir/mode` says.
+fn fake_git() -> Git {
+    let body = "#!/bin/sh
+dir=\"$2\"; shift 2
+case \"$1\" in --literal-pathspecs|cat-file) n=\"$2\";; *) n=\"$1\";; esac
+echo \"$n\" >> \"$dir/calls\"
+mode=$(cat \"$dir/mode\" 2>/dev/null)
+case \"$n\" in
+  show) cat \"$dir/parents\" ;;
+  ls-tree) cat \"$dir/tree\" ;;
+  --batch-check)
+    case \"$mode\" in
+      slow) exec sleep 30 ;;
+      noread) exit 0 ;;
+      hold) echo $$ > \"$dir/pid\"; exec sleep 30 ;;
+    esac
+    cat > /dev/null; cat \"$dir/check\" ;;
+  --batch) cat > /dev/null; cat \"$dir/batch\" ;;
+  *) exit 2 ;;
+esac
+";
+    Git::new(cached_script(body), Version(2, 50, 0))
+}
+
+fn calls(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+// Both sides are the same blob C of `size` bytes at path `f`.
+fn fake_dir(check: &[u8], batch: &[u8]) -> tempfile::TempDir {
+    let t = tempdir();
+    std::fs::write(t.path().join("parents"), format!("{B}\n")).unwrap();
+    std::fs::write(t.path().join("tree"), format!("100644 blob {C}\tf\0")).unwrap();
+    std::fs::write(t.path().join("check"), check).unwrap();
+    std::fs::write(t.path().join("batch"), batch).unwrap();
+    t
+}
+
+fn fake_read(t: &tempfile::TempDir) -> AppResult<FileDiff> {
+    read_with(&fake_git(), t.path(), A, Some(B), &p("f"), None)
+}
+
+fn good_check() -> String {
+    format!("{C} blob 3\n{C} blob 3\n")
+}
+
+fn good_batch() -> String {
+    format!("{C} blob 3\nab\n\n{C} blob 3\nab\n\n")
+}
+
+#[test]
+fn the_fake_framing_is_accepted() {
+    let t = fake_dir(good_check().as_bytes(), good_batch().as_bytes());
+    let d = fake_read(&t).unwrap();
+    assert_eq!((text(&d.old), text(&d.new)), ("ab\n", "ab\n"));
+    assert_eq!(
+        calls(t.path()),
+        vec!["show", "ls-tree", "ls-tree", "--batch-check", "--batch"]
+    );
+}
+
+#[test]
+fn missing_after_the_check_is_unavailable() {
+    let t = fake_dir(
+        good_check().as_bytes(),
+        format!("{C} blob 3\nab\n\n{C} missing\n").as_bytes(),
+    );
+    let d = fake_read(&t).unwrap();
+    assert_eq!(d.state, DiffState::Unavailable);
+    assert_eq!((d.old.unwrap().size, d.new.unwrap().size), (Some(3), None));
+}
+
+#[test]
+fn framing_errors_are_git_failed() {
+    let good = good_batch();
+    let checks = [
+        format!("{A} blob 3\n{C} blob 3\n"),
+        format!("{C} tree 3\n{C} blob 3\n"),
+        format!("{C} blob x\n{C} blob 3\n"),
+        format!("{C} blob 3\n"),
+        format!("{C} blob 3\n{C} blob 3\n{C} blob 3\n"),
+        format!("{C} blob 3\n{C} blob 3"),
+    ];
+    for check in &checks {
+        let t = fake_dir(check.as_bytes(), good.as_bytes());
+        assert_eq!(fake_read(&t).unwrap_err().code, ErrorCode::GitFailed, "{check:?}");
+    }
+    let batches = [
+        format!("{C} blob 4\nab\n\n{C} blob 3\nab\n\n"),
+        format!("{C} blob 3\nab\n\n{C} blob 3\nab"),
+        format!("{C} blob 3\nab\nX{C} blob 3\nab\n\n"),
+        format!("{C} blob 3\nab\n\n{C} blob 3\nab\n\nextra"),
+        format!("{A} blob 3\nab\n\n{C} blob 3\nab\n\n"),
+    ];
+    for batch in &batches {
+        let t = fake_dir(good_check().as_bytes(), batch.as_bytes());
+        assert_eq!(fake_read(&t).unwrap_err().code, ErrorCode::GitFailed, "{batch:?}");
+    }
+}
+
+#[test]
+fn bad_tree_entries_are_git_failed() {
+    for tree in [
+        format!("100644 blob {C}\tg\0"),
+        format!("100644 blob {C}\tf\0100644 blob {C}\tf\0"),
+        format!("100644 blob {C}\tf"),
+        format!("100644 commit {C}\tf\0"),
+        format!("100600 blob {C}\tf\0"),
+        "100644 blob abc\tf\0".to_string(),
+    ] {
+        let t = fake_dir(good_check().as_bytes(), good_batch().as_bytes());
+        std::fs::write(t.path().join("tree"), &tree).unwrap();
+        assert_eq!(fake_read(&t).unwrap_err().code, ErrorCode::GitFailed, "{tree:?}");
+    }
+    let t = fake_dir(good_check().as_bytes(), good_batch().as_bytes());
+    std::fs::write(t.path().join("tree"), format!("040000 tree {C}\tf\0")).unwrap();
+    assert!(fake_read(&t).unwrap_err().message.contains("not in this commit"));
+}
+
+fn pid_gone(pid: libc::pid_t) -> bool {
+    unsafe { libc::kill(pid, 0) != 0 }
+}
+
+#[test]
+fn a_failed_stdin_write_kills_and_reaps_the_child() {
+    let t = fake_dir(good_check().as_bytes(), good_batch().as_bytes());
+    std::fs::write(t.path().join("mode"), "hold").unwrap();
+    FAIL_INPUT.with(|f| f.set(true));
+    let err = fake_read(&t);
+    FAIL_INPUT.with(|f| f.set(false));
+    let err = err.unwrap_err();
+    assert_eq!(err.code, ErrorCode::GitFailed);
+    assert!(err.message.contains("input"), "{err:?}");
+    if let Ok(pid) = std::fs::read_to_string(t.path().join("pid")) {
+        assert!(pid_gone(pid.trim().parse().unwrap()));
+    }
+}
+
+#[test]
+fn a_child_that_exits_without_reading_stdin_is_git_failed() {
+    let t = fake_dir(good_check().as_bytes(), good_batch().as_bytes());
+    std::fs::write(t.path().join("mode"), "noread").unwrap();
+    assert_eq!(fake_read(&t).unwrap_err().code, ErrorCode::GitFailed);
+}
+
+#[test]
+fn a_slow_git_is_a_timeout() {
+    let t = fake_dir(good_check().as_bytes(), good_batch().as_bytes());
+    std::fs::write(t.path().join("mode"), "slow").unwrap();
+    let reader = Reader::new(Limits {
+        check_timeout: Duration::from_millis(300),
+        ..Limits::default()
+    });
+    let start = Instant::now();
+    let err = reader
+        .read(&fake_git(), &req(), t.path(), A, Some(B), &p("f"), None)
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::GitTimeout);
+    assert!(start.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn serialized_shape_matches_the_typescript_types() {
+    let d = FileDiff {
+        state: DiffState::TooLarge,
+        old: None,
+        new: Some(DiffSide {
+            oid: C.into(),
+            kind: FileKind::Exec,
+            size: None,
+            text: Some("t".into()),
+            encoding: Some(TextEncoding::Utf8Bom),
+        }),
+    };
+    assert_eq!(
+        serde_json::to_value(&d).unwrap(),
+        serde_json::json!({
+            "state": "too_large",
+            "old": null,
+            "new": { "oid": C, "kind": "exec", "size": null, "text": "t", "encoding": "utf-8-bom" }
+        })
+    );
+    for (e, s) in [
+        (TextEncoding::Utf8, "utf-8"),
+        (TextEncoding::Utf16Le, "utf-16le"),
+        (TextEncoding::Utf16Be, "utf-16be"),
+        (TextEncoding::Windows1252, "windows-1252"),
+    ] {
+        assert_eq!(serde_json::to_value(e).unwrap(), serde_json::json!(s));
+    }
+    let arg: PathArg = serde_json::from_str(r#"{"text":"a","bytes":"61"}"#).unwrap();
+    assert_eq!(arg.bytes.as_deref(), Some("61"));
+    let arg: PathArg = serde_json::from_str(r#"{"text":"a"}"#).unwrap();
+    assert!(arg.bytes.is_none());
+}
+
+// `show -s` runs rename detection unless `--no-renames` is given; in a partial clone that needs
+// blobs that are not there, so the shared commit read failed for M4 details too.
+#[test]
+fn the_commit_read_needs_no_blob_in_a_partial_clone() {
+    let (_t, r) = clone(&["--filter=blob:none"]);
+    let oid = oid_of(&r, "change");
+    let parent = parent_of(&r, &oid);
+    let d = crate::git::details::Reader::default()
+        .read(&git(), &req(), &r, &oid, Some(&parent))
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(d.parents, vec![parent]);
+}
