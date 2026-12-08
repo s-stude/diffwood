@@ -257,10 +257,13 @@ describe("settings and startup", () => {
     await boot;
     expect(s.getState().repository?.root).toBe("/r/user");
     expect(openRepository).toHaveBeenCalledTimes(1);
-    expect(settings.data).toEqual({
-      recentRepositories: ["/r/user", "/r/old1", "/r/old2"],
-      lastRepository: "/r/user",
-    });
+    // The startup does not wait for this save (M6 batch 1 review).
+    await vi.waitFor(() =>
+      expect(settings.data).toEqual({
+        recentRepositories: ["/r/user", "/r/old1", "/r/old2"],
+        lastRepository: "/r/user",
+      }),
+    );
   });
 
   it("startup runs only once", async () => {
@@ -786,5 +789,28 @@ describe("dialog lock", () => {
     slow.resolve(repo("/slow"));
     await boot;
     expect(s.getState().repository?.root).toBe("/r/other");
+  });
+});
+
+describe("a failed preference set", () => {
+  it("is set again by a later write; the file gets the newest value and the notice goes", async () => {
+    const settings = memory({
+      recentRepositories: [],
+      lastRepository: null,
+      preferences: { version: 1, diffMode: "split" },
+    });
+    const set = settings.set;
+    let fail = true;
+    settings.set = async (k, v) => {
+      if (fail && k === "preferences") throw new Error("set failed");
+      await set(k, v);
+    };
+    const s = await started({ settings });
+    await s.getState().setPreferences((p) => ({ ...p, diffMode: "inline" }));
+    expect(s.getState().notice).toBe("Could not save settings.");
+    fail = false;
+    await s.getState().openPath("/r/a");
+    expect(s.getState().notice).toBeNull();
+    expect((settings.data.preferences as Preferences).diffMode).toBe("inline");
   });
 });

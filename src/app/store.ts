@@ -213,8 +213,9 @@ export function createAppStore(deps: Deps) {
           notice: error ?? status?.notice ?? s.notice,
         }));
         if (!prefsNewer && get().preferences !== parsed.prefs && !changedDuringLoad)
-          await persistPrefs();
-        if (changedDuringLoad) await persist();
+          void persistPrefs();
+        // Not awaited: the debounced save must not hold the startup screen.
+        if (changedDuringLoad) void persist();
         const last = settings.lastRepository;
         // openPath sets `opening` before its first await, so the Opening screen replaces the
         // startup screen at once. `starting` must not wait for the reopen: it can wait for a

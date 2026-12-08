@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Folder, Plus } from "lucide-react";
+import { isModalOpen } from "../app/modal";
 
 type Props = {
   current: { root: string; label: string };
@@ -25,7 +26,7 @@ export default function RepositorySelector({
     if (!open) return;
     // Capture phase and handled: Esc closes only the menu, not the commit drawer too.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || isModalOpen()) return;
       e.preventDefault();
       setOpen(false);
     };

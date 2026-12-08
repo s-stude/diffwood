@@ -96,7 +96,9 @@ export default function App() {
   }, []);
 
   let screen;
-  if (repository) screen = <AppShell repository={repository} />;
+  // The workspace waits for the saved settings: its stores start with the saved preferences
+  // (an open made during the load shows the startup screen until then).
+  if (repository && !starting) screen = <AppShell repository={repository} />;
   else if (opening)
     screen = (
       <OpeningView

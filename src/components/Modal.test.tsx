@@ -113,3 +113,27 @@ describe("Modal frame", () => {
     expect(screen.getByText("⌘/")).toBeTruthy();
   });
 });
+
+describe("the repository menu behind a panel", () => {
+  it("Esc closes the panel and leaves the open menu as it is", async () => {
+    const { default: RepositorySelector } = await import("./RepositorySelector");
+    render(
+      <RepositorySelector
+        current={{ root: "/r/a", label: "~/r/a" }}
+        recent={[]}
+        onOpenAnother={() => undefined}
+        onOpenRecent={() => undefined}
+        onClearRecent={() => undefined}
+      />,
+    );
+    act(() => fireEvent.click(screen.getByRole("button", { name: /~\/r\/a/ })));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    act(() => modalStore.getState().open("shortcuts"));
+    render(<ShortcutsHelp onClose={() => modalStore.getState().close()} />);
+    act(() => {
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    });
+    expect(modalStore.getState().kind).toBeNull();
+    expect(screen.queryByRole("menu")).not.toBeNull();
+  });
+});

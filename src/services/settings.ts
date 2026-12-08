@@ -60,9 +60,11 @@ export function settingsEntries(s: Settings): Record<string, unknown> {
 
 // One write queue for the whole file (recent list and preferences). `set` reaches the plugin store
 // at once, in call order, so the plugin's exit save always has the newest values; `save()` runs
-// `delayMs` after the last write, and only one backend call runs at a time. The promise of a write
-// settles when the save that includes it has finished. `onResult` gets SAVE_ERROR or null after
-// each save, in order, so a newer good save clears an older error.
+// `delayMs` after the last write, and only one backend call runs at a time. An entry whose `set`
+// fails stays unsent (a newer value of the same key replaces it) and is set again before the next
+// save; a save reports success only when every entry was set. The promise of a write settles when
+// the save that includes it has finished. `onResult` gets SAVE_ERROR or null after each save, in
+// order, so a newer good save clears an older error.
 export type SettingsWriter = { write: (entries: Record<string, unknown>) => Promise<void> };
 
 export function createSettingsWriter(
@@ -70,17 +72,29 @@ export function createSettingsWriter(
   opts: { delayMs: number; onResult: (error: string | null) => void },
 ): SettingsWriter {
   let chain: Promise<void> = Promise.resolve();
-  let failed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let waiters: (() => void)[] = [];
+  const unsent = new Map<string, unknown>();
+
+  const setUnsent = async (): Promise<boolean> => {
+    for (const [key, value] of [...unsent]) {
+      try {
+        await backend.set(key, value);
+      } catch (err) {
+        console.warn("[settings] write failed", err);
+        return false;
+      }
+      if (unsent.get(key) === value) unsent.delete(key);
+    }
+    return true;
+  };
 
   const runSave = () => {
     timer = null;
     const done = waiters;
     waiters = [];
     chain = chain.then(async () => {
-      let ok = !failed;
-      failed = false;
+      let ok = await setUnsent();
       if (ok) {
         try {
           await backend.save();
@@ -96,13 +110,12 @@ export function createSettingsWriter(
 
   return {
     write: (entries) => {
+      for (const [key, value] of Object.entries(entries)) {
+        unsent.delete(key);
+        unsent.set(key, value);
+      }
       chain = chain.then(async () => {
-        try {
-          for (const [key, value] of Object.entries(entries)) await backend.set(key, value);
-        } catch (err) {
-          console.warn("[settings] write failed", err);
-          failed = true;
-        }
+        await setUnsent();
       });
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(runSave, opts.delayMs);

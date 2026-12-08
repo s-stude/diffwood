@@ -129,13 +129,8 @@ describe("settings writer", () => {
     const p = w.write({ preferences: { diffMode: "inline" } });
     const r = w.write({ recentRepositories: ["/b", "/a"], lastRepository: "/b" });
     await Promise.all([a, p, r]);
-    expect(sets).toEqual([
-      "recentRepositories",
-      "lastRepository",
-      "preferences",
-      "recentRepositories",
-      "lastRepository",
-    ]);
+    // Writes queued before the chain runs share one set per key (the newest value).
+    expect(sets).toEqual(["preferences", "recentRepositories", "lastRepository"]);
     expect(b.data).toEqual({
       recentRepositories: ["/b", "/a"],
       lastRepository: "/b",
@@ -214,5 +209,46 @@ describe("settings status", () => {
       autoSave: false,
       defaults: {},
     });
+  });
+});
+
+describe("settings writer after a failed set", () => {
+  it("sets the failed entry again before a later save reports success", async () => {
+    const b = backend({ preferences: "old" });
+    let failKey: string | null = "preferences";
+    const set = b.set;
+    b.set = async (k, v) => {
+      if (k === failKey) throw new Error("set failed");
+      await set(k, v);
+    };
+    const results: (string | null)[] = [];
+    const w = createSettingsWriter(b, { delayMs: 0, onResult: (e) => results.push(e) });
+    await w.write({ preferences: "new", lastRepository: "/a" });
+    expect(results).toEqual([SAVE_ERROR]);
+    expect(b.data.preferences).toBe("old");
+    failKey = null;
+    await w.write({ recentRepositories: ["/a"] });
+    expect(results).toEqual([SAVE_ERROR, null]);
+    expect(b.saved.at(-1)).toEqual({
+      preferences: "new",
+      lastRepository: "/a",
+      recentRepositories: ["/a"],
+    });
+  });
+
+  it("a newer value of an unsent key wins", async () => {
+    const b = backend();
+    let fail = true;
+    const set = b.set;
+    b.set = async (k, v) => {
+      if (fail) throw new Error("set failed");
+      await set(k, v);
+    };
+    const w = createSettingsWriter(b, { delayMs: 0, onResult: () => undefined });
+    await w.write({ preferences: 1 });
+    void w.write({ preferences: 2 });
+    fail = false;
+    await w.write({ lastRepository: "/b" });
+    expect(b.data).toEqual({ preferences: 2, lastRepository: "/b" });
   });
 });
