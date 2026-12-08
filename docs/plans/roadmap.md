@@ -100,6 +100,8 @@ Plan: [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch 
 
 ### M5b — Commit tabs and saved view state
 
+Plan: [m5b-tabs.md](m5b-tabs.md) (approved by Codex, waits for the user; branch `m5b-tabs`).
+
 - Tab manager (Zustand): History tab is permanent; one tab per commit (repository + full OID); activate an open tab instead of a duplicate; ⌘W, ⌘1…9.
 - Merge commits: parent selector (comparison base from M4).
 - Limits: maximum open tabs and file size for the editor; a message instead of a freeze. From M5a: a line-count or time limit (a 300 000-line file with 4 478 changes takes about 4 s to compute, the main thread stays responsive), and a final per-side limit (M5a lowered `MAX_SIDE_BYTES` to 8 MiB: a 9.9 MB pair had a 526–535 ms frame in the packaged app).
