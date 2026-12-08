@@ -1,6 +1,6 @@
 # Plan: GitView roadmap — phases and milestones
 
-Status: in progress (M0–M3 done; M4 implemented, waits for user checks). Updated: 2026-12-07.
+Status: in progress (M0–M4 done). Updated: 2026-12-08.
 
 This is the top-level plan. Each milestone gets its own plan file (`docs/plans/mN-<slug>.md`) with tasks and steps when we start it. The tech details (commands, data shapes, libraries) go into those files.
 
@@ -141,9 +141,9 @@ See [completed/m2-history.md](completed/m2-history.md). Done 2026-12-07; user ch
 
 See [completed/m3-graph.md](completed/m3-graph.md). Done 2026-12-07 on branch `m3-graph`; Codex approved both review batches; user checks passed.
 
-### [ ] M4: Commit details drawer
+### [x] M4: Commit details drawer
 
-See [m4-details.md](m4-details.md). Implemented 2026-12-07 on branch `m4-details` (six tasks, Codex reviews of both batches); waits for the two user checks of Task 6.
+See [completed/m4-details.md](completed/m4-details.md). Done 2026-12-08 on branch `m4-details`; Codex approved both review batches; user checks passed.
 
 ### [ ] M5a–M6
 
@@ -170,7 +170,7 @@ Each gets its plan file when it starts.
 - Multiple windows, one repository per window: `idea.md` §2 says "one active repository per window". MVP uses one window.
 - Dark theme: `idea.md` §11 says "Light initially".
 - Code signing and notarization: wait for M6 and a decision about distribution.
-- From M4: a details cache (stepping back reads Git again, ~20–50 ms); author time zone, signature status and notes in the drawer; a file filter in the drawer (the commit tab has one in M5a); the cause of one long frame (49–68 ms, release) when the drawer opens (see [m4-details.md](m4-details.md) Decisions).
+- From M4: a details cache (stepping back reads Git again, ~20–50 ms); author time zone, signature status and notes in the drawer; a file filter in the drawer (the commit tab has one in M5a); the cause of one long frame (49–68 ms, release) when the drawer opens (see [completed/m4-details.md](completed/m4-details.md) Decisions).
 
 ## Open questions
 

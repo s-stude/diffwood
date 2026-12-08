@@ -1,8 +1,8 @@
 # Plan: M4 — Commit details drawer
 
-Status: done except user checks — plan approved by Codex (chat-005 msg-007) and the user; all six tasks implemented; Codex approved both review batches (chat-006 msg-006, msg-010). Waits for the two user checks of Task 6 and the user's answer on the recorded step-gate exception. Updated: 2026-12-07.
+Status: done — plan approved by Codex (chat-005 msg-007) and the user; all six tasks implemented; Codex approved both review batches (chat-006 msg-006, msg-010); user checks passed and the step-gate exception accepted by the user. Updated: 2026-12-08.
 
-Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`drawerHtml()`, `fileTreeHtml()`, `filesFor()`, the `narrow` layout in `historyMainHtml()`, the keydown handler, the panel resize), preset "History". Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m4-details` (made from `m3-graph`; M1–M3 are not merged into `master` yet).
+Part of [roadmap](../roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`drawerHtml()`, `fileTreeHtml()`, `filesFor()`, the `narrow` layout in `historyMainHtml()`, the keydown handler, the panel resize), preset "History". Git access: [ADR-002](../../adr/002-git-cli-backend.md). Branch: `m4-details` (made from `m3-graph`; M1–M3 are not merged into `master` yet).
 
 ## Validation Commands
 
@@ -294,13 +294,14 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass, manual checks above.
 - User checks:
-  - [ ] Open a repository with merges; select a commit and step through the list with ↓ and ↑ for a while; the drawer follows, merges, the root commit and renames show their files; Esc closes the drawer, a click opens it again.
-  - [ ] Packaged `.app` (normal build): copy a hash and paste it in another app; resize the drawer; window at its minimum width with the drawer open.
+  - [x] Open a repository with merges; select a commit and step through the list with ↓ and ↑ for a while; the drawer follows, merges, the root commit and renames show their files; Esc closes the drawer, a click opens it again.
+  - [x] Packaged `.app` (normal build): copy a hash and paste it in another app; resize the drawer; window at its minimum width with the drawer open.
 
 — Review batch 2 (Codex): Tasks 4–6. —
 
 ## Decisions
 
+- User checks of Task 6 passed, and the recorded step-gate exception (Decisions, Task 6) is accepted. User, 2026-12-08.
 - Plan approved by the user, with the recommended answers to Open questions 1–5; implementation in autopilot mode with Codex review, option B; the user checks stay for the user. User, 2026-12-07.
 - Branch `m4-details` from `m3-graph`; merging M1–M3 into `master` waits for the user. Agent, 2026-12-07.
 - Changed files from one `diff-tree -r -z -M --raw --numstat` call, paired by order with a path check, not two calls [code-trace+agent-check: probe output]. Agent.
