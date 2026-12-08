@@ -100,3 +100,19 @@ describe("long paths", () => {
     expect(row.getAttribute("title")).toBe("/r/b");
   });
 });
+
+describe("a repository directly under /", () => {
+  it("shows its parent as one slash", () => {
+    render(
+      <RepositorySelector
+        current={{ root: "/repo-0", label: "/repo-0" }}
+        recent={[{ root: "/repo-0", label: "/repo-0" }]}
+        onOpenAnother={vi.fn()}
+        onOpenRecent={vi.fn()}
+        onClearRecent={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "/repo-0" }));
+    expect(screen.getByTestId("parent-path").textContent).toBe("/");
+  });
+});

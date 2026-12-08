@@ -6,6 +6,13 @@ import { splitPath } from "../services/paths";
 // The parent path of a row: the start is cut at its end, the last folder keeps up to 70 % of the
 // line and is cut at its start, so both ends stay visible whatever the characters' widths.
 function ParentPath({ path }: { path: string }) {
+  if (path === "/") {
+    return (
+      <span className="text-[11px] leading-[14px] text-mute" data-testid="parent-path">
+        /
+      </span>
+    );
+  }
   const { name: last, parent } = splitPath(path);
   const head = parent === "" ? "" : parent === "/" ? "/" : `${parent}/`;
   return (
