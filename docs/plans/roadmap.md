@@ -90,7 +90,7 @@ Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
 
 ### M5a — One commit view with a text diff
 
-Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user; implemented on branch `m5a-diff`, waits for the user checks). Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
+Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user; implemented on branch `m5a-diff`; waits for the packaged-app checks with a visible window and the user checks). Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
 
 - Commit tab for one commit: open by double-click on a commit, on a drawer file, or Enter. Changed files sidebar with filter; a click changes the diff.
 - Rust: `get_file_diff(oid, parent, path)` — the path as M4 gives it (`pathBytes` hex for a name that is not UTF-8); old and new blob content as bytes, read with `cat-file` (no checkout filters). States: text, binary, too large, object not available (partial clone).

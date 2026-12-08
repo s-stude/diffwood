@@ -1,6 +1,6 @@
 # Plan: M5a — One commit view with a text diff
 
-Status: in progress — approved by Codex (chat-007 msg-005) and the user, with the recommended answers to Open questions 1–6. Updated: 2026-12-08.
+Status: implemented (Tasks 1–6 code, Codex approved both batches at `abb7099` and `16d9893`); open: the packaged-app checks that need a visible window (Task 4 step 3, Task 5 screenshots, Task 6 step 2) and the User checks. Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Mock: `docs/mocks/index.html` (`openCommit()`, `tabbarHtml()`, `filesSidebarHtml()`, `commitMainHtml()`, the keydown handler; presets "Commit tab: side by side", "Commit tab: inline", "Rename and delete"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m5a-diff` (made from `m4-details`; M1–M4 are not merged into `master` yet).
 
@@ -577,6 +577,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - (Major) packaged checks were checked off although they ran only headless → Task 4 step 3, Task 5 and Task 6 step 2 are open again, with the headless results kept as supplementary evidence;
   - (Minor) replacing the commit did not stop a pending file read while the new commit had no file yet → the diff store is cleared then;
   - (Minor) encoding notices were skipped for added, deleted and unchanged files → they are collected separately from the content notices.
+  - Codex approved the batch 2 code at `16d9893` (chat-008 msg-012); the packaged checks stay open.
 
 ## Deferred
 
