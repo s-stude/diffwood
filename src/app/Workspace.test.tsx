@@ -89,7 +89,11 @@ describe("Views", () => {
     expect(view.inert).toBe(false);
     expect(screen.getByTestId("history-view")).toBe(history);
 
+    act(() => tabs.getState().open(commit(1)));
+    act(() => tabs.getState().open(commit(3)));
+    act(() => tabs.getState().activate(commit(2).oid));
     act(() => tabs.getState().activate("history"));
+    expect(screen.getByTestId("history-view")).toBe(history);
     expect(history.inert).toBe(false);
     expect(store.getState().selection?.index).toBe(1);
     expect(store.getState().drawer).toBe(true);

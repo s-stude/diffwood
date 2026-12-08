@@ -26,6 +26,7 @@ beforeEach(() => {
 
 const input = (key: string, original: string, modified: string, path = "a.ts"): DiffInput => ({
   key,
+  owner: "t",
   path,
   original,
   modified,

@@ -26,9 +26,22 @@ export type FakeEditor = {
   fire: () => void;
   revealed: string[];
   quitEarly: boolean;
-  getModifiedEditor: () => { revealLineInCenter: (line: number) => void };
-  getOriginalEditor: () => { revealLineInCenter: (line: number) => void };
+  getModifiedEditor: () => FakeSide;
+  getOriginalEditor: () => FakeSide;
   getDiffComputationResult: () => { quitEarly: boolean };
+  saves: number;
+  calls: string[];
+  saveViewState: () => FakeView;
+  restoreViewState: (v: FakeView) => void;
+};
+
+// A view state names its pair's original text and a serial number, so tests can tell which
+// snapshot was restored into which pair.
+export type FakeView = { n: number; text: string; original: string; modified: string };
+
+export type FakeSide = {
+  revealLineInCenter: (line: number) => void;
+  restoreViewState: (v: string) => void;
 };
 
 export function fakeMonaco() {
@@ -89,11 +102,24 @@ export function fakeMonaco() {
           quitEarly: false,
           getModifiedEditor: () => ({
             revealLineInCenter: (line) => e.revealed.push(`modified ${line}`),
+            restoreViewState: (v) =>
+              e.calls.push(`restore modified ${v} into ${e.model?.original.text}`),
           }),
           getOriginalEditor: () => ({
             revealLineInCenter: (line) => e.revealed.push(`original ${line}`),
+            restoreViewState: (v) =>
+              e.calls.push(`restore original ${v} into ${e.model?.original.text}`),
           }),
           getDiffComputationResult: () => ({ quitEarly: e.quitEarly }),
+          saves: 0,
+          calls: [],
+          saveViewState: () => {
+            const n = ++e.saves;
+            const text = e.model?.original.text ?? "";
+            e.calls.push(`save ${n} of ${text}`);
+            return { n, text, original: `o${n}`, modified: `m${n}` };
+          },
+          restoreViewState: (v) => e.calls.push(`restore ${v.n} into ${e.model?.original.text}`),
         };
         editors.push(e);
         return e;

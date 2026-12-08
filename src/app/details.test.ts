@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppError, CommitDetails, SessionId } from "../services/types";
-import { createDetailsStore, type DetailsDeps } from "./details";
+import {
+  createDetailsStore,
+  estimateBytes,
+  type DetailsDeps,
+  type DetailsOptions,
+} from "./details";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -27,7 +32,7 @@ const details = (oid: string): CommitDetails => ({
 
 const cancelled: AppError = { code: "cancelled", message: "replaced" };
 
-function setup() {
+function setup(options?: DetailsOptions) {
   const reads: Read[] = [];
   const closes: SessionId[] = [];
   let seq = 0;
@@ -39,7 +44,7 @@ function setup() {
     },
     nextIntent: async () => ({ epoch: 1, seq: ++seq }),
   };
-  const store = createDetailsStore("/r", deps);
+  const store = createDetailsStore("/r", deps, options);
   // A close cancels every read whose intent is older (as the Rust slot does).
   const settle = () => {
     for (const r of reads) {
@@ -169,5 +174,116 @@ describe("details store", () => {
     reads[1].resolve(details(`k${step}`));
     await flush();
     expect(store.getState().details?.oid).toBe(`k${step}`);
+  });
+});
+
+describe("details cache (commit tabs)", () => {
+  const show = async (
+    store: ReturnType<typeof setup>["store"],
+    oid: string,
+    base: string | null = null,
+  ) => {
+    store.getState().show(oid, base);
+    vi.advanceTimersByTime(50);
+    await flush();
+  };
+
+  it("A → B → A: B's pending read is closed and A's cached result shows with no read", async () => {
+    const { store, reads, closes, settle } = setup({ cache: {} });
+    await show(store, "a");
+    reads[0].resolve(details("a"));
+    await flush();
+    await show(store, "b");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b"]);
+    store.getState().show("a", null);
+    expect(store.getState()).toMatchObject({ loading: false, error: null });
+    expect(store.getState().details?.oid).toBe("a");
+    await flush();
+    expect(closes).toHaveLength(1);
+    settle();
+    await flush();
+    vi.advanceTimersByTime(100);
+    await flush();
+    expect(reads).toHaveLength(2);
+    expect(store.getState().details?.oid).toBe("a");
+  });
+
+  it("a late result of a closed read is dropped after a cache hit", async () => {
+    const { store, reads } = setup({ cache: {} });
+    await show(store, "a");
+    reads[0].resolve(details("a"));
+    await flush();
+    await show(store, "b");
+    store.getState().show("a", null);
+    reads[1].resolve(details("b"));
+    await flush();
+    expect(store.getState().details?.oid).toBe("a");
+  });
+
+  it("the cache key is the OID and the base", async () => {
+    const { store, reads } = setup({ cache: {} });
+    await show(store, "a", "p1");
+    reads[0].resolve({ ...details("a"), base: "p1" });
+    await flush();
+    await show(store, "a", "p2");
+    expect(reads).toHaveLength(2);
+    expect(store.getState().details).toBeNull();
+  });
+
+  it("retain drops the entries of closed tabs", async () => {
+    const { store, reads } = setup({ cache: {} });
+    await show(store, "a");
+    reads[0].resolve(details("a"));
+    await flush();
+    await show(store, "b");
+    reads[1].resolve(details("b"));
+    await flush();
+    store.getState().retain([{ oid: "b", base: null }]);
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b", "a"]);
+  });
+
+  it("over the budget the least recently targeted entry goes first; the target stays", async () => {
+    const big = { ...details("a"), message: "x".repeat(1_000_000) };
+    const size = estimateBytes(big);
+    expect(size).toBe(2_000_000);
+    const { store, reads } = setup({ cache: { budget: size + 10_000 } });
+    await show(store, "a");
+    reads[0].resolve(big);
+    await flush();
+    await show(store, "b");
+    reads[1].resolve(details("b"));
+    await flush();
+    await show(store, "c");
+    reads[2].resolve(details("c"));
+    await flush();
+    await show(store, "b");
+    expect(reads).toHaveLength(3);
+    await show(store, "a");
+    expect(reads).toHaveLength(3);
+    expect(store.getState().details?.message).toHaveLength(1_000_000);
+    await show(store, "c");
+    await show(store, "b");
+    expect(reads).toHaveLength(3);
+    const bigB = { ...details("d"), message: "y".repeat(1_000_000) };
+    await show(store, "d");
+    reads[3].resolve(bigB);
+    await flush();
+    expect(reads).toHaveLength(4);
+    await show(store, "b");
+    await show(store, "d");
+    expect(reads).toHaveLength(4);
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b", "c", "d", "a"]);
+  });
+
+  it("the drawer store (no cache option) reads again", async () => {
+    const { store, reads } = setup();
+    await show(store, "a");
+    reads[0].resolve(details("a"));
+    await flush();
+    await show(store, "b");
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b", "a"]);
   });
 });

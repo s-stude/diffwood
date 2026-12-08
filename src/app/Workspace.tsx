@@ -33,7 +33,7 @@ type ViewsProps = {
 export function Views({ store, details, tabs, tabDetails, fileDiff }: ViewsProps) {
   useDevTab(store, tabs, tabDetails, fileDiff);
   useDevDiffs(store, tabs, tabDetails, fileDiff);
-  useDevTabs(store, tabs);
+  useDevTabs(store, tabs, tabDetails, fileDiff);
   const active = useStore(tabs, (s) => s.active);
   const history = active === "history";
   return (

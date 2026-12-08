@@ -1,6 +1,10 @@
 import { useEffect } from "react";
+import type { DetailsStore } from "../../app/details";
+import type { FileDiffStore } from "../../app/fileDiff";
 import type { HistoryStore } from "../../app/history";
 import type { TabsStore } from "../../app/tabs";
+import { comparisonBase } from "../../services/compare";
+import { NO_FOLDERS, visibleFileRows } from "../../services/fileTree";
 import { devDiff } from "../../diff/devDiff";
 import { devAutoScroll, devCloseTab, devLog } from "../../services/git";
 import { sleep, until } from "./devTab";
@@ -13,11 +17,25 @@ const monacoCounts = () => {
   );
 };
 
+// The modified side's first visible line and scrollTop.
+function place() {
+  const m = devDiff.editor?.getModifiedEditor();
+  if (!m) return "no editor";
+  return `line ${m.getVisibleRanges()[0]?.startLineNumber ?? -1}, scrollTop ${m.getScrollTop()}`;
+}
+
 // Debug builds only (docs/plans/m5b-tabs.md, Dev modes). GITVIEW_AUTOSCROLL=tabs:R1,R2,R3[:F][:L]
-// opens the rows in commit tabs; `:close` then sends the "Close Tab" menu event from Rust three
+// opens the rows in commit tabs, selects file F in each and scrolls its diff so line L is the
+// first visible line, then switches A → B → C → A → History → A and logs, per switch, the time to
+// the restored view and the place before leaving and after coming back. `:close` then sends the "Close Tab" menu event from Rust three
 // times and logs the tab count after each. tabs-max:R opens rows 0…R−1 and logs the tab count,
 // the notice and Monaco's counts.
-export function useDevTabs(store: HistoryStore, tabs: TabsStore) {
+export function useDevTabs(
+  store: HistoryStore,
+  tabs: TabsStore,
+  details: DetailsStore,
+  fileDiff: FileDiffStore,
+) {
   useEffect(() => {
     let stopped = false;
     const alive = () => !stopped;
@@ -33,13 +51,76 @@ export function useDevTabs(store: HistoryStore, tabs: TabsStore) {
       const last = Math.max(...rows);
       if (!(await until(alive, () => store.getState().count > last))) return;
       await sleep(500);
+      const diffShown = (key: string) => () => {
+        const f = fileDiff.getState();
+        if (f.key !== key) return false;
+        if (f.error || (f.diff && f.diff.state !== "text")) return true;
+        return f.diff !== null && devDiff.key === key;
+      };
+      const ids: string[] = [];
+      const before = new Map<string, string>();
+      const keys = new Map<string, string>();
       for (const row of rows) {
         if (!alive()) return;
-        openRow(row);
-        await sleep(dev.mode === "tabs" ? 1000 : 100);
+        const commit = openRow(row);
+        if (dev.mode !== "tabs" || !commit) {
+          await sleep(100);
+          continue;
+        }
+        ids.push(commit.oid);
+        const base = comparisonBase(commit.parents, 0);
+        if (!(await until(alive, () => details.getState().details?.oid === commit.oid))) return;
+        const files = details.getState().details?.files ?? [];
+        const file = visibleFileRows(files, NO_FOLDERS, "").filter((r) => r.type === "file")[
+          dev.file
+        ];
+        if (!file) continue;
+        tabs.getState().selectFile(file.key);
+        const key = `${commit.oid}\u0000${base ?? ""}\u0000${file.key}`;
+        keys.set(commit.oid, key);
+        await until(alive, diffShown(key));
+        await sleep(300);
+        const m = devDiff.editor?.getModifiedEditor();
+        m?.setScrollTop(m.getTopForLineNumber(dev.line));
+        await sleep(300);
+        devLog(`tabs: ${commit.oid.slice(0, 7)} ${file.key} at ${place()}`);
+        before.set(commit.oid, place());
       }
       const s = tabs.getState();
       devLog(`tabs: ${s.order.length} open, notice ${JSON.stringify(s.notice)}; ${monacoCounts()}`);
+      if (dev.mode === "tabs" && ids.length >= 3) {
+        const sequence = [ids[0], ids[1], ids[2], ids[0], "history", ids[0]];
+        let from = ids[2];
+        for (const to of sequence) {
+          if (!alive()) return;
+          if (from !== "history") before.set(from, place());
+          const start = performance.now();
+          const view = to === "history" ? null : tabs.getState().tabs.get(to)?.view;
+          tabs.getState().activate(to);
+          if (to === "history") {
+            await sleep(500);
+            devLog("tabs: switch to History");
+          } else {
+            const key = keys.get(to) ?? "";
+            const done = view
+              ? () => devDiff.restoredKey === key && devDiff.restoredAt > start
+              : diffShown(key);
+            const ok = from === "history" ? true : await until(alive, done, 10_000);
+            const ms = (
+              from === "history" ? 0 : (view ? devDiff.restoredAt : devDiff.at) - start
+            ).toFixed(0);
+            await sleep(300);
+            devLog(
+              `tabs: switch to ${to.slice(0, 7)} (${ok ? "restored" : "not restored"} after ${ms} ms); ` +
+                `before ${before.get(to) ?? "-"}; after ${place()}; ` +
+                `file ${tabs.getState().tabs.get(to)?.fileKey}`,
+            );
+          }
+          from = to;
+          await sleep(500);
+        }
+        devLog("tabs: switches done");
+      }
       if (dev.mode !== "tabs" || !dev.close) return;
       for (let i = 0; i < 3; i++) {
         await sleep(1000);

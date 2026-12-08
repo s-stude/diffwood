@@ -9,60 +9,94 @@ import { comparisonBase } from "../../services/compare";
 import { diffNotices, formatSize } from "../../services/diffText";
 import { fileKey, firstFileKey, visibleFileRows } from "../../services/fileTree";
 import { editable } from "../history/useHistoryKeys";
-import type { ChangedFile, FileDiff } from "../../services/types";
+import type { ChangedFile, CommitDetails, FileDiff } from "../../services/types";
 import ChangedFiles from "./ChangedFiles";
 import DiffHeader from "./DiffHeader";
-import DiffViewer, { type DiffInput, type DiffResult, type LineChange } from "./DiffViewer";
+import DiffViewer, {
+  type DiffInput,
+  type DiffResult,
+  type LineChange,
+  type Restored,
+  type ViewStore,
+} from "./DiffViewer";
 
 type Props = { tabs: TabsStore; details: DetailsStore; fileDiff: FileDiffStore };
 
 const LIMIT_TEXT = "8 MB";
 
-// The tab reads its own details (the `tab` slot), with the first parent as the base. Closing the
-// tab clears the store, which stops a slow read.
-function useTabDetails(tabs: TabsStore, details: DetailsStore) {
-  const oid = useStore(tabs, (s) => targetTab(s)?.commit.oid);
-  const parents = useStore(tabs, (s) => targetTab(s)?.commit.parents);
+// The reader target (docs/plans/m5b-tabs.md, Design → Requests): the active commit tab, or the
+// retained one while History is active. Only its keys are read.
+export type Target = { tabId: string; tab: CommitTab; base: string | null };
+
+function useTarget(tabs: TabsStore): Target | null {
+  const tab = useStore(tabs, targetTab);
+  return useMemo(
+    () =>
+      tab
+        ? { tabId: tab.commit.oid, tab, base: comparisonBase(tab.commit.parents, tab.parent) }
+        : null,
+    [tab],
+  );
+}
+
+// Details of the target only, with the base of its parent. No target clears the store, which
+// stops a slow read. The cache keeps the results of the open tabs only.
+function useTabDetails(tabs: TabsStore, details: DetailsStore, target: Target | null) {
+  const oid = target?.tab.commit.oid;
+  const base = target?.base;
   useEffect(() => {
-    if (oid && parents) details.getState().show(oid, comparisonBase(parents, 0));
+    if (oid !== undefined && base !== undefined) details.getState().show(oid, base);
     else if (details.getState().key) details.getState().clear();
-  }, [details, oid, parents]);
+  }, [details, oid, base]);
+  const open = useStore(tabs, (s) => s.tabs);
+  useEffect(() => {
+    details.getState().retain(
+      [...open.values()].map((t) => ({
+        oid: t.commit.oid,
+        base: comparisonBase(t.commit.parents, t.parent),
+      })),
+    );
+  }, [details, open]);
+}
+
+// The details of this target: the same OID and the same base (full comparison key).
+export function detailsFor(d: CommitDetails | null, target: Target | null): CommitDetails | null {
+  if (!d || !target) return null;
+  return d.oid === target.tab.commit.oid && d.base === target.base ? d : null;
 }
 
 // A tab opened without a file (double-click on a commit, Enter, "Open in tab") selects the
-// first file of the tree once the details are there.
-function useFirstFile(tabs: TabsStore, details: DetailsStore) {
-  const tab = useStore(tabs, targetTab);
-  const d = useStore(details, (s) => s.details);
+// first file of the tree once its details are there.
+function useFirstFile(tabs: TabsStore, mine: CommitDetails | null, target: Target | null) {
   useEffect(() => {
-    if (!tab || tab.fileKey !== null || !d || d.oid !== tab.commit.oid) return;
-    const first = firstFileKey(d.files);
-    if (first) tabs.getState().selectFile(first);
-  }, [tabs, tab, d]);
+    if (!target || target.tab.fileKey !== null || !mine) return;
+    const first = firstFileKey(mine.files);
+    if (first) tabs.getState().selectFile(first, target.tabId);
+  }, [tabs, target, mine]);
 }
 
-// The selected file's diff; closing the tab clears it.
-function useSelectedDiff(tab: CommitTab | null, file: ChangedFile | null, fileDiff: FileDiffStore) {
-  const oid = tab?.commit.oid;
-  const parents = tab?.commit.parents;
+// The selected file's diff of the target; no target or no file clears it.
+function useSelectedDiff(target: Target | null, file: ChangedFile | null, fileDiff: FileDiffStore) {
+  const oid = target?.tab.commit.oid;
+  const base = target?.base;
   useEffect(() => {
-    if (!oid || !parents) {
+    if (oid === undefined || base === undefined || !file) {
       fileDiff.getState().clear();
       return;
     }
-    if (!file) {
-      // A new commit with no file yet (loading, empty, shallow, an error): the old read stops.
-      fileDiff.getState().clear();
-      return;
-    }
-    const base = comparisonBase(parents, 0);
     const path = { text: file.path, ...(file.pathBytes ? { bytes: file.pathBytes } : {}) };
     const oldPath =
       file.oldPath !== undefined
         ? { text: file.oldPath, ...(file.oldPathBytes ? { bytes: file.oldPathBytes } : {}) }
         : null;
     fileDiff.getState().show(diffKey(oid, base, fileKey(file)), { oid, base, path, oldPath });
-  }, [fileDiff, oid, parents, file]);
+  }, [fileDiff, oid, base, file]);
+}
+
+// The current diff key of a tab: a view saved for another file or parent no longer applies.
+function tabDiffKey(tab: CommitTab): string | null {
+  if (tab.fileKey === null) return null;
+  return diffKey(tab.commit.oid, comparisonBase(tab.commit.parents, tab.parent), tab.fileKey);
 }
 
 function sizes(d: FileDiff): string {
@@ -85,8 +119,9 @@ function StateText({ diff }: { diff: FileDiff }) {
 type Step = (delta: 1 | -1) => void;
 
 type AreaProps = {
-  tab: CommitTab;
-  file: ChangedFile;
+  target: Target | null;
+  file: ChangedFile | null;
+  shown: boolean;
   tabs: TabsStore;
   fileDiff: FileDiffStore;
   onStep: (step: Step) => void;
@@ -113,7 +148,7 @@ function Notice({ children }: { children: string }) {
   );
 }
 
-function DiffArea({ tab, file, tabs, fileDiff, onStep }: AreaProps) {
+function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
   const key = useStore(fileDiff, (s) => s.key);
   const diff = useStore(fileDiff, (s) => s.diff);
   const error = useStore(fileDiff, (s) => s.error);
@@ -121,18 +156,42 @@ function DiffArea({ tab, file, tabs, fileDiff, onStep }: AreaProps) {
   const mode = useStore(tabs, (s) => s.diffMode);
   const showLoading = useDelayed(loading, LOADING_DELAY);
   const [result, setResult] = useState<DiffResult | null>(null);
-  const base = comparisonBase(tab.commit.parents, 0);
+  const owner = target?.tabId ?? null;
   const input = useMemo<DiffInput | null>(() => {
-    if (!key || !diff || diff.state !== "text") return null;
-    return { key, path: file.path, original: diff.old?.text ?? "", modified: diff.new?.text ?? "" };
-  }, [key, diff, file.path]);
+    if (!owner || !file || !key || !diff || diff.state !== "text") return null;
+    return {
+      key,
+      owner,
+      path: file.path,
+      original: diff.old?.text ?? "",
+      modified: diff.new?.text ?? "",
+    };
+  }, [owner, key, diff, file]);
   const onDiff = useCallback((r: DiffResult) => setResult(r), []);
   const list = useMemo(() => (result && result.key === key ? result.changes : []), [result, key]);
   const [nav, setNav] = useState<{ key: string | null; index: number }>({ key: null, index: 0 });
   const index = nav.key === key ? nav.index : 0;
+  const navRef = useRef({ key, index });
+  useEffect(() => {
+    navRef.current = { key, index };
+  });
   const editor = useRef<MonacoEditor.IStandaloneDiffEditor | null>(null);
   const onEditor = useCallback((e: MonacoEditor.IStandaloneDiffEditor | null) => {
     editor.current = e;
+  }, []);
+  const views = useMemo<ViewStore>(
+    () => ({
+      get: (id) => tabs.getState().tabs.get(id)?.view ?? null,
+      save: (id, view) => {
+        const tab = tabs.getState().tabs.get(id);
+        if (tab && tabDiffKey(tab) === view.key) tabs.getState().saveView(id, view);
+      },
+    }),
+    [tabs],
+  );
+  const change = useCallback(() => navRef.current.index, []);
+  const onRestored = useCallback((r: Restored) => {
+    if (r.change !== null) setNav({ key: r.key, index: r.change });
   }, []);
   const go = useCallback<Step>(
     (delta) => {
@@ -144,11 +203,14 @@ function DiffArea({ tab, file, tabs, fileDiff, onStep }: AreaProps) {
     [list, index, key],
   );
   useEffect(() => onStep(go), [onStep, go]);
-  const notices = useMemo(() => (diff ? diffNotices(diff, file.status) : []), [diff, file.status]);
+  const notices = useMemo(() => (diff && file ? diffNotices(diff, file.status) : []), [diff, file]);
   const quitEarly = result !== null && result.key === key && result.quitEarly;
+  const base = target?.base ?? null;
 
   let cover = null;
-  if (error) {
+  if (!file) {
+    cover = null;
+  } else if (error) {
     cover = (
       <div role="alert">
         <div className="text-delfg">{error.message}</div>
@@ -165,49 +227,64 @@ function DiffArea({ tab, file, tabs, fileDiff, onStep }: AreaProps) {
 
   return (
     <>
-      <DiffHeader
-        file={file}
-        mode={mode}
-        onMode={tabs.getState().setDiffMode}
-        change={index}
-        changes={list.length}
-        onPrevious={() => go(-1)}
-        onNext={() => go(1)}
-      />
-      {notices.map((n) => (
-        <Notice key={n}>{n}</Notice>
-      ))}
-      {quitEarly ? <Notice>The diff took too long; the file is shown as one change.</Notice> : null}
-      {mode === "split" && diff?.state === "text" ? (
-        <div className="flex h-[26px] shrink-0 items-center border-b border-line bg-[#fafafb] text-[12px] text-mute">
-          <div className="flex-1 truncate border-r border-line px-3">
-            {diff.old ? (
-              <>
-                Parent · <span className="font-mono">{base?.slice(0, 7) ?? "—"}</span>
-                {file.oldPath !== undefined ? (
+      {file && target ? (
+        <>
+          <DiffHeader
+            file={file}
+            mode={mode}
+            onMode={tabs.getState().setDiffMode}
+            change={index}
+            changes={list.length}
+            onPrevious={() => go(-1)}
+            onNext={() => go(1)}
+          />
+          {notices.map((n) => (
+            <Notice key={n}>{n}</Notice>
+          ))}
+          {quitEarly ? (
+            <Notice>The diff took too long; the file is shown as one change.</Notice>
+          ) : null}
+          {mode === "split" && diff?.state === "text" ? (
+            <div className="flex h-[26px] shrink-0 items-center border-b border-line bg-[#fafafb] text-[12px] text-mute">
+              <div className="flex-1 truncate border-r border-line px-3">
+                {diff.old ? (
                   <>
-                    {" "}
-                    · <span className="font-mono">{file.oldPath}</span>
+                    Parent · <span className="font-mono">{base?.slice(0, 7) ?? "—"}</span>
+                    {file.oldPath !== undefined ? (
+                      <>
+                        {" "}
+                        · <span className="font-mono">{file.oldPath}</span>
+                      </>
+                    ) : null}
                   </>
-                ) : null}
-              </>
-            ) : (
-              "File did not exist"
-            )}
-          </div>
-          <div className="flex-1 truncate px-3">
-            {diff.new ? (
-              <>
-                Commit · <span className="font-mono">{tab.commit.oid.slice(0, 7)}</span>
-              </>
-            ) : (
-              "File deleted"
-            )}
-          </div>
-        </div>
+                ) : (
+                  "File did not exist"
+                )}
+              </div>
+              <div className="flex-1 truncate px-3">
+                {diff.new ? (
+                  <>
+                    Commit · <span className="font-mono">{target.tab.commit.oid.slice(0, 7)}</span>
+                  </>
+                ) : (
+                  "File deleted"
+                )}
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : null}
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <DiffViewer input={input} mode={mode} onDiff={onDiff} onEditor={onEditor} />
+        <DiffViewer
+          input={input}
+          mode={mode}
+          shown={shown}
+          views={views}
+          change={change}
+          onDiff={onDiff}
+          onEditor={onEditor}
+          onRestored={onRestored}
+        />
         {cover ? (
           <div
             className="absolute inset-0 z-10 bg-white px-4 py-3 text-mute"
@@ -241,8 +318,12 @@ function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<S
         return;
       }
       if (e.shiftKey || inEditor || editable(e.target)) return;
-      const d = details.getState().details;
-      if (!d || d.oid !== tab.commit.oid) return;
+      const d = detailsFor(details.getState().details, {
+        tabId: active,
+        tab,
+        base: comparisonBase(tab.commit.parents, tab.parent),
+      });
+      if (!d) return;
       const rows = visibleFileRows(d.files, tab.collapsed, tab.filter).filter(
         (r) => r.type === "file",
       );
@@ -263,35 +344,36 @@ function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<S
 }
 
 export default function CommitView({ tabs, details, fileDiff }: Props) {
-  useTabDetails(tabs, details);
-  useFirstFile(tabs, details);
+  const target = useTarget(tabs);
+  useTabDetails(tabs, details, target);
+  const d = useStore(details, (s) => s.details);
+  const mine = useMemo(() => detailsFor(d, target), [d, target]);
+  useFirstFile(tabs, mine, target);
   const step = useRef<Step | null>(null);
   const onStep = useCallback((s: Step) => {
     step.current = s;
   }, []);
   useCommitKeys(tabs, details, step);
-  const tab = useStore(tabs, targetTab);
-  const d = useStore(details, (s) => s.details);
+  const anyOpen = useStore(tabs, (s) => s.order.length > 0);
+  const shown = useStore(tabs, (s) => s.active !== "history");
   const file = useMemo(() => {
-    if (!tab || !d || d.oid !== tab.commit.oid || tab.fileKey === null) return null;
-    return d.files.find((f) => fileKey(f) === tab.fileKey) ?? null;
-  }, [tab, d]);
-  useSelectedDiff(tab, file, fileDiff);
-  if (!tab) return null;
+    if (!target || !mine || target.tab.fileKey === null) return null;
+    return mine.files.find((f) => fileKey(f) === target.tab.fileKey) ?? null;
+  }, [target, mine]);
+  useSelectedDiff(target, file, fileDiff);
+  if (!anyOpen) return null;
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <ChangedFiles tab={tab} tabs={tabs} details={details} />
+      {target ? <ChangedFiles tab={target.tab} tabs={tabs} details={details} mine={mine} /> : null}
       <main className="flex min-w-0 flex-1 flex-col" aria-label="Diff">
-        {file ? (
-          <DiffArea
-            key={tab.commit.oid}
-            tab={tab}
-            file={file}
-            tabs={tabs}
-            fileDiff={fileDiff}
-            onStep={onStep}
-          />
-        ) : null}
+        <DiffArea
+          target={target}
+          file={file}
+          shown={shown}
+          tabs={tabs}
+          fileDiff={fileDiff}
+          onStep={onStep}
+        />
       </main>
     </div>
   );

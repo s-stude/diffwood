@@ -30,7 +30,8 @@ export type TabsState = {
   close: (id?: string) => void;
   activate: (id: TabId) => void;
   activateIndex: (n: number) => boolean;
-  selectFile: (key: string) => void;
+  selectFile: (key: string, id?: string) => void;
+  saveView: (id: string, view: SavedView) => void;
   setFilter: (filter: string) => void;
   toggleFolder: (key: string) => void;
   setDiffMode: (mode: DiffMode) => void;
@@ -139,10 +140,11 @@ export function createTabsStore(session: TabsSession = tabsSession): TabsStore {
         return true;
       },
 
-      selectFile: (key) => {
-        const tab = activeTab(get());
-        if (tab && tab.fileKey !== key) patchActive({ fileKey: key, view: null });
+      selectFile: (key, id = get().active) => {
+        const tab = get().tabs.get(id);
+        if (tab && tab.fileKey !== key) patch(id, { fileKey: key, view: null });
       },
+      saveView: (id, view) => patch(id, { view }),
       setFilter: (filter) => patchActive({ filter }),
       toggleFolder: (key) => {
         const tab = activeTab(get());

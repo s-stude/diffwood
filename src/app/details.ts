@@ -22,6 +22,7 @@ export type DetailsState = {
   error: AppError | null;
   loading: boolean;
   show: (oid: string, base: string | null) => void;
+  retain: (keys: DetailsKey[]) => void;
   retry: () => void;
   clear: () => void;
   dispose: () => void;
@@ -35,11 +36,33 @@ export const DETAILS_DELAY = 50;
 const sameKey = (a: DetailsKey | null, b: DetailsKey) =>
   a !== null && a.oid === b.oid && a.base === b.base;
 
+const cacheKey = (k: DetailsKey) => `${k.oid}\u0000${k.base ?? ""}`;
+
+// The commit tab cache (docs/plans/m5b-tabs.md, Design → Requests): results of open tabs, kept
+// under an estimated byte budget. The estimate counts UTF-16 strings and an object overhead per
+// file; it is not a measurement of the JS heap.
+export const DETAILS_CACHE_BUDGET = 32 * 1024 * 1024;
+
+export function estimateBytes(d: CommitDetails): number {
+  let chars = d.message.length;
+  for (const f of d.files) chars += f.path.length + (f.oldPath?.length ?? 0);
+  return 2 * chars + 200 * d.files.length;
+}
+
+export type DetailsOptions = { cache?: { budget?: number } };
+
 // The details of the selected commit (docs/plans/m4-details.md, Design → Details store). Each
 // key change takes a new generation; only the newest read writes. A key change while a read is
 // active (sent, no answer yet) closes it at once, so the old Git process stops.
-export function createDetailsStore(root: string, deps: DetailsDeps): DetailsStore {
+export function createDetailsStore(
+  root: string,
+  deps: DetailsDeps,
+  options: DetailsOptions = {},
+): DetailsStore {
   const delay = deps.delayMs ?? DETAILS_DELAY;
+  const budget = options.cache ? (options.cache.budget ?? DETAILS_CACHE_BUDGET) : null;
+  // Least recently targeted first (Map keeps insertion order; a hit moves the entry to the end).
+  const cache = new Map<string, { details: CommitDetails; bytes: number }>();
   return createStore<DetailsState>()((set, get) => {
     let alive = true;
     let generation = 0;
@@ -58,6 +81,28 @@ export function createDetailsStore(root: string, deps: DetailsDeps): DetailsStor
       timer = null;
     };
 
+    const trim = () => {
+      if (budget === null) return;
+      const target = get().key;
+      const keep = target ? cacheKey(target) : null;
+      let sum = 0;
+      for (const [k, e] of cache) if (k !== keep) sum += e.bytes;
+      for (const [k, e] of cache) {
+        if (sum <= budget) break;
+        if (k === keep) continue;
+        cache.delete(k);
+        sum -= e.bytes;
+      }
+    };
+
+    const remember = (key: DetailsKey, details: CommitDetails) => {
+      if (budget === null) return;
+      const k = cacheKey(key);
+      cache.delete(k);
+      cache.set(k, { details, bytes: estimateBytes(details) });
+      trim();
+    };
+
     const read = async (g: number, key: DetailsKey) => {
       timer = null;
       if (!alive || g !== generation) return;
@@ -67,6 +112,7 @@ export function createDetailsStore(root: string, deps: DetailsDeps): DetailsStor
         if (!alive || g !== generation) return;
         const details = await deps.getCommitDetails(intent, root, key.oid, key.base);
         if (!alive || g !== generation) return;
+        remember(key, details);
         set({ details, error: null, loading: false });
       } catch (err) {
         const error = toAppError(err, "GitView could not read the commit.");
@@ -88,12 +134,25 @@ export function createDetailsStore(root: string, deps: DetailsDeps): DetailsStor
         if (!alive || sameKey(get().key, key)) return;
         const g = ++generation;
         stop();
-        set({ key, details: null, error: null, loading: true });
         if (active !== null) {
           active = null;
           close();
         }
+        const hit = budget === null ? undefined : cache.get(cacheKey(key));
+        if (hit) {
+          cache.delete(cacheKey(key));
+          cache.set(cacheKey(key), hit);
+          set({ key, details: hit.details, error: null, loading: false });
+          trim();
+          return;
+        }
+        set({ key, details: null, error: null, loading: true });
         timer = setTimeout(() => void read(g, key), delay);
+      },
+
+      retain: (keys) => {
+        const live = new Set(keys.map(cacheKey));
+        for (const k of [...cache.keys()]) if (!live.has(k)) cache.delete(k);
       },
 
       retry: () => {

@@ -6,7 +6,14 @@ import { devDiff } from "../../diff/devDiff";
 import { DIFF_OPTIONS } from "../../diff/options";
 import { toLF } from "../../services/diffText";
 
-export type DiffInput = { key: string; path: string; original: string; modified: string };
+// `owner` is the commit tab the pair belongs to (docs/plans/m5b-tabs.md, Design → Shared editor).
+export type DiffInput = {
+  key: string;
+  owner: string;
+  path: string;
+  original: string;
+  modified: string;
+};
 
 export type LineChange = {
   originalStartLineNumber: number;
@@ -17,11 +24,36 @@ export type LineChange = {
 
 export type DiffResult = { key: string; changes: LineChange[]; quitEarly: boolean };
 
+export type SavedViewState = { key: string; state: unknown; change: number | null };
+
+// Where the viewer keeps the view of each tab: `get` gives the saved view of a tab, `save`
+// stores one (the owner decides whether it still applies).
+export type ViewStore = {
+  get: (owner: string) => SavedViewState | null;
+  save: (owner: string, view: SavedViewState) => void;
+};
+
+export type Restored = { owner: string; key: string; change: number | null };
+
 type Props = {
   input: DiffInput | null;
   mode: DiffMode;
+  shown?: boolean;
+  views?: ViewStore;
+  change?: () => number | null;
   onDiff?: (result: DiffResult) => void;
   onEditor?: (editor: MonacoEditor.IStandaloneDiffEditor | null) => void;
+  onRestored?: (restored: Restored) => void;
+};
+
+type Pair = {
+  owner: string;
+  key: string;
+  generation: number;
+  restore: SavedViewState | null;
+  frame: number | null;
+  diffed: boolean;
+  sub: { dispose: () => void } | null;
 };
 
 type Live = {
@@ -30,6 +62,7 @@ type Live = {
   models: MonacoEditor.ITextModel[];
   viewModel: MonacoEditor.IDiffEditorViewModel | null;
   generation: number;
+  pair: Pair | null;
 };
 
 // A raw model pair given to `setModel` makes a diff view model that the widget never disposes
@@ -48,17 +81,30 @@ function quitEarly(editor: MonacoEditor.IStandaloneDiffEditor): boolean {
   return e.getDiffComputationResult?.()?.quitEarly === true;
 }
 
-// One Monaco diff editor for the life of the commit view. Each file gets two new models (LF
-// text, language by file name) in a view model of ours; the old view model and pair are disposed
-// after `setModel`. Unmount disposes the editor, the view model and the models; a load that ends
-// after the unmount creates nothing.
-export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
+// One Monaco diff editor while at least one commit tab is open, shared by all tabs. Each file gets
+// two new models (LF text, language by file name) in a view model of ours; the old view model and
+// pair are disposed after `setModel`. Before a pair is replaced or released, and when the commit
+// view is hidden, its view state is saved into the pair's owner tab, unless the pair's restore is
+// still pending. A new pair whose key equals the owner's saved view is restored in order C: the
+// diff editor state after the first diff, then both editor states again in the next frame, after a
+// re-check (docs/plans/m5b-tabs.md, Research). Unmount disposes the editor, the view model and the
+// models; a load that ends after the unmount creates nothing.
+export default function DiffViewer({
+  input,
+  mode,
+  shown = true,
+  views,
+  change,
+  onDiff,
+  onEditor,
+  onRestored,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
   const [ready, setReady] = useState(false);
-  const callbacks = useRef({ onDiff, onEditor });
+  const callbacks = useRef({ onDiff, onEditor, onRestored, views, change });
   useEffect(() => {
-    callbacks.current = { onDiff, onEditor };
+    callbacks.current = { onDiff, onEditor, onRestored, views, change };
   });
 
   useEffect(() => {
@@ -67,7 +113,8 @@ export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
       if (!mounted || !host.current) return;
       devDiff.loaded = loaded;
       const editor = loaded.monaco.editor.createDiffEditor(host.current, DIFF_OPTIONS);
-      live.current = { loaded, editor, models: [], viewModel: null, generation: 0 };
+      live.current = { loaded, editor, models: [], viewModel: null, generation: 0, pair: null };
+      devDiff.editor = editor;
       callbacks.current.onEditor?.(editor);
       setReady(true);
     });
@@ -76,6 +123,8 @@ export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
       const l = live.current;
       live.current = null;
       if (!l) return;
+      if (devDiff.editor === l.editor) devDiff.editor = null;
+      drop(l.pair);
       callbacks.current.onEditor?.(null);
       l.editor.setModel(null);
       l.editor.dispose();
@@ -89,7 +138,17 @@ export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
 
   useEffect(() => {
     const l = live.current;
+    if (!ready || !l || shown) return;
+    save(l, callbacks.current);
+  }, [ready, shown]);
+
+  useEffect(() => {
+    const l = live.current;
     if (!ready || !l) return;
+    if (input && l.pair && l.pair.owner === input.owner && l.pair.key === input.key) return;
+    save(l, callbacks.current);
+    drop(l.pair);
+    l.pair = null;
     const generation = ++l.generation;
     const old = l.models;
     const oldViewModel = l.viewModel;
@@ -109,17 +168,61 @@ export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
     l.models = [original, modified];
     l.viewModel = viewModel;
     release(oldViewModel, old);
-    const key = input.key;
-    const sub = l.editor.onDidUpdateDiff(() => {
-      if (live.current !== l || l.generation !== generation) return;
+    const saved = callbacks.current.views?.get(input.owner) ?? null;
+    const pair: Pair = {
+      owner: input.owner,
+      key: input.key,
+      generation,
+      restore: saved && saved.key === input.key ? saved : null,
+      frame: null,
+      diffed: false,
+      sub: null,
+    };
+    l.pair = pair;
+    const current = () => live.current === l && l.pair === pair && l.generation === generation;
+    pair.sub = l.editor.onDidUpdateDiff(() => {
+      if (!current()) return;
       const changes = l.editor.getLineChanges() ?? [];
-      devDiff.key = key;
+      devDiff.key = pair.key;
       devDiff.at = performance.now();
       devDiff.changes = changes.length;
-      callbacks.current.onDiff?.({ key, changes, quitEarly: quitEarly(l.editor) });
+      callbacks.current.onDiff?.({ key: pair.key, changes, quitEarly: quitEarly(l.editor) });
+      if (pair.diffed) return;
+      pair.diffed = true;
+      const view = pair.restore;
+      if (!view) return;
+      const state = view.state as MonacoEditor.IDiffEditorViewState;
+      l.editor.restoreViewState(state);
+      pair.frame = requestAnimationFrame(() => {
+        pair.frame = null;
+        if (!current()) return;
+        l.editor.getOriginalEditor().restoreViewState(state.original);
+        l.editor.getModifiedEditor().restoreViewState(state.modified);
+        pair.restore = null;
+        devDiff.restoredKey = pair.key;
+        devDiff.restoredAt = performance.now();
+        callbacks.current.onRestored?.({ owner: pair.owner, key: pair.key, change: view.change });
+      });
     });
-    return () => sub.dispose();
   }, [ready, input]);
 
   return <div ref={host} className="absolute inset-0 overflow-hidden" data-testid="diff-editor" />;
+}
+
+type SaveCallbacks = { views?: ViewStore; change?: () => number | null };
+
+// Saves the shown pair's view into its owner; nothing while its restore is pending (the owner
+// keeps its last valid snapshot).
+function save(l: Live, cb: SaveCallbacks) {
+  const pair = l.pair;
+  if (!pair || pair.restore || !cb.views) return;
+  const state = l.editor.saveViewState();
+  if (state) cb.views.save(pair.owner, { key: pair.key, state, change: cb.change?.() ?? null });
+}
+
+function drop(pair: Pair | null) {
+  if (!pair) return;
+  if (pair.frame !== null) cancelAnimationFrame(pair.frame);
+  pair.frame = null;
+  pair.sub?.dispose();
 }

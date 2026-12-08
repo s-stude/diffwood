@@ -111,7 +111,7 @@ export function useHistoryStore(
   useEffect(() => {
     const store = createHistoryStore(root, openedId, head.current, deps);
     const detailsStore = createDetailsStore(root, details);
-    const tabDetailsStore = createDetailsStore(root, tabDetails);
+    const tabDetailsStore = createDetailsStore(root, tabDetails, { cache: {} });
     detailsOf.set(store, detailsStore);
     tabsOf.set(store, createTabsStore());
     tabDetailsOf.set(store, tabDetailsStore);

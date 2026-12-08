@@ -2,11 +2,18 @@ import { useStore } from "zustand";
 import { Search } from "lucide-react";
 import type { DetailsStore } from "../../app/details";
 import type { CommitTab, TabsStore } from "../../app/tabs";
+import type { CommitDetails } from "../../services/types";
 import FileTree from "../../components/FileTree";
 import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
 import { shortDate } from "../../services/format";
 
-type Props = { tab: CommitTab; tabs: TabsStore; details: DetailsStore };
+// `mine`: the details of this tab with its own base (full comparison key), or null.
+type Props = {
+  tab: CommitTab;
+  tabs: TabsStore;
+  details: DetailsStore;
+  mine: CommitDetails | null;
+};
 
 function Notice({ children, tone = "mute" }: { children: string; tone?: "mute" | "warn" }) {
   const cls =
@@ -17,14 +24,12 @@ function Notice({ children, tone = "mute" }: { children: string; tone?: "mute" |
 }
 
 // The files sidebar of the commit tab (mock `filesSidebarHtml()`).
-export default function ChangedFiles({ tab, tabs, details }: Props) {
-  const d = useStore(details, (s) => s.details);
+export default function ChangedFiles({ tab, tabs, details, mine }: Props) {
   const error = useStore(details, (s) => s.error);
   const loading = useStore(details, (s) => s.loading);
   const showLoading = useDelayed(loading, LOADING_DELAY);
   const { selectFile, setFilter, toggleFolder } = tabs.getState();
   const c = tab.commit;
-  const mine = d && d.oid === c.oid ? d : null;
   const count = mine && !mine.boundary ? ` (${mine.totalFiles.toLocaleString("en-US")})` : "";
 
   let body;
