@@ -162,6 +162,44 @@ async function showing(text: string) {
 // Monaco answers the diff of the shown pair.
 const diffDone = () => act(() => editor().fire());
 
+describe("CommitView: change navigation state (batch 2 review)", () => {
+  it("returning to a file without a saved view starts with no current change", async () => {
+    const { tabs } = setup();
+    open(tabs, A);
+    await showing("a:f.txt");
+    editor().changes = [1, 5].map((n) => ({
+      originalStartLineNumber: n,
+      originalEndLineNumber: n,
+      modifiedStartLineNumber: n,
+      modifiedEndLineNumber: n,
+    }));
+    diffDone();
+    fireEvent.click(screen.getByRole("button", { name: "Next change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next change" }));
+    expect(screen.getByTestId("change-counter").textContent).toBe("2 / 2");
+    act(() => tabs.getState().selectFile("u:g.txt"));
+    await showing("a:g.txt");
+    diffDone();
+    act(() => tabs.getState().selectFile("u:f.txt"));
+    await showing("a:f.txt");
+    diffDone();
+    runFrames();
+    expect(tabs.getState().tabs.get(A.oid)?.view).toBeNull();
+    expect(screen.getByTestId("change-counter").textContent).toBe("– / 2");
+  });
+
+  it("unmount releases the global step callback", async () => {
+    const { devDiff } = await import("../../diff/devDiff");
+    const { tabs, view } = setup();
+    open(tabs, A);
+    await showing("a:f.txt");
+    diffDone();
+    expect(devDiff.step).toBeTypeOf("function");
+    view.unmount();
+    expect(devDiff.step).toBeNull();
+  });
+});
+
 function open(tabs: TabsStore, c: Commit, fileKey?: string) {
   act(() => tabs.getState().open(c, fileKey ? { fileKey } : undefined));
 }

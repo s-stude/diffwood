@@ -140,7 +140,7 @@ type AreaProps = {
   shown: boolean;
   tabs: TabsStore;
   fileDiff: FileDiffStore;
-  onStep: (step: Step) => void;
+  onStep: (step: Step | null) => void;
 };
 
 // The lines of a change on the modified side, or on the original side for a pure deletion.
@@ -242,6 +242,9 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
     key: null,
     index: null,
   });
+  // A new comparison starts at "– / N"; only a restored view of the same key brings its change
+  // back (batch 2 review).
+  if (nav.key !== key) setNav({ key, index: null });
   const index = nav.key === key && nav.index !== null && nav.index < list.length ? nav.index : null;
   const navRef = useRef({ key, index });
   useEffect(() => {
@@ -263,7 +266,7 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
   );
   const change = useCallback(() => navRef.current.index, []);
   const onRestored = useCallback((r: Restored) => {
-    if (r.change !== null) setNav({ key: r.key, index: r.change });
+    setNav({ key: r.key, index: r.change });
   }, []);
   // From "– / N", ⌥↓ goes to change 1 and ⌥↑ to change N; then it steps and stops at the ends.
   const go = useCallback<Step>(
@@ -284,6 +287,10 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
   useEffect(() => {
     onStep(go);
     devDiff.step = go;
+    return () => {
+      onStep(null);
+      if (devDiff.step === go) devDiff.step = null;
+    };
   }, [onStep, go]);
   const notices = useMemo(() => (diff && file ? diffNotices(diff, file.status) : []), [diff, file]);
   const quitEarly = result !== null && result.key === key && result.quitEarly;
@@ -445,7 +452,7 @@ export default function CommitView({ tabs, details, fileDiff }: Props) {
   const mine = useMemo(() => detailsFor(d, target), [d, target]);
   useFirstFile(tabs, mine, target);
   const step = useRef<Step | null>(null);
-  const onStep = useCallback((s: Step) => {
+  const onStep = useCallback((s: Step | null) => {
     step.current = s;
   }, []);
   useCommitKeys(tabs, details, step);
