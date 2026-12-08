@@ -1,10 +1,12 @@
 import { createStore, type StoreApi } from "zustand";
 import type { Commit } from "../services/types";
+import type { DiffMode } from "./preferences";
+
+export type { DiffMode };
 
 // History plus up to MAX_TABS commit tabs (docs/plans/completed/m5b-tabs.md, Design → Tab model). A commit
 // tab id is the full OID; the store is per repository open, so the repository is part of the id.
 export type TabId = "history" | string;
-export type DiffMode = "split" | "inline";
 
 export type SavedView = { key: string; state: unknown; change: number | null };
 
@@ -55,11 +57,17 @@ export function targetTab(s: Pick<TabsState, "active" | "retained" | "tabs">): C
   return id === null ? null : (s.tabs.get(id) ?? null);
 }
 
-// The diff mode lives for the app session, across repository opens (saved to disk in M6).
-export type TabsSession = { diffMode: DiffMode };
-export const tabsSession: TabsSession = { diffMode: "split" };
+// The saved preferences (docs/plans/m6-desktop.md, Preferences): the diff mode is app-wide; a new
+// tab starts with a copy of the repository's `commitFolders`, and each folder toggle is written
+// through to it.
+export type TabsOptions = {
+  diffMode?: DiffMode;
+  commitFolders?: () => readonly string[];
+  onDiffMode?: (mode: DiffMode) => void;
+  onFolderToggle?: (key: string, collapsed: boolean) => void;
+};
 
-export function createTabsStore(session: TabsSession = tabsSession): TabsStore {
+export function createTabsStore(options: TabsOptions = {}): TabsStore {
   return createStore<TabsState>()((set, get) => {
     const patch = (id: string, p: Partial<CommitTab>) => {
       const tab = get().tabs.get(id);
@@ -78,7 +86,7 @@ export function createTabsStore(session: TabsSession = tabsSession): TabsStore {
       order: [],
       tabs: new Map(),
       notice: null,
-      diffMode: session.diffMode,
+      diffMode: options.diffMode ?? "split",
 
       open: (commit, opts = {}) => {
         const id = commit.oid;
@@ -108,7 +116,7 @@ export function createTabsStore(session: TabsSession = tabsSession): TabsStore {
           parent: opts.parent ?? 0,
           fileKey: opts.fileKey ?? null,
           filter: "",
-          collapsed: new Set(),
+          collapsed: new Set(options.commitFolders?.() ?? []),
           view: null,
         });
         set({ active: id, retained: id, order: [...s.order, id], tabs, notice: null });
@@ -162,10 +170,12 @@ export function createTabsStore(session: TabsSession = tabsSession): TabsStore {
         if (collapsed.has(key)) collapsed.delete(key);
         else collapsed.add(key);
         patchActive({ collapsed });
+        options.onFolderToggle?.(key, collapsed.has(key));
       },
       setDiffMode: (diffMode) => {
-        session.diffMode = diffMode;
+        if (diffMode === get().diffMode) return;
         set({ diffMode });
+        options.onDiffMode?.(diffMode);
       },
       dismissNotice: () => set({ notice: null }),
     };

@@ -10,6 +10,7 @@ import AppShell from "./AppShell";
 import { currentHistory } from "./currentHistory";
 import { useCloseTabEvent } from "./closeTabEvent";
 import { startKeyLog } from "./keyLog";
+import { runDevPrefs } from "./devPrefs";
 import { claimHistoryEpoch, currentTabs } from "./historyMount";
 import { onAppKey } from "./shortcuts";
 import { appStore, useApp } from "./store";
@@ -34,6 +35,7 @@ export default function App() {
     void claimHistoryEpoch();
     void startKeyLog();
     void appStore.getState().startup();
+    void runDevPrefs();
   }, []);
 
   useEffect(() => {

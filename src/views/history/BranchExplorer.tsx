@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, GitBranch, Search, Tag, X } from "lucide-rea
 import { HEAD_REV, type HistoryStore } from "../../app/history";
 import { buildRows, type TreeRow } from "../../services/refsTree";
 
-type Props = { store: HistoryStore };
+type Props = { store: HistoryStore; width?: number };
 
 function Highlight({ text, match }: { text: string; match: [number, number] | null }) {
   if (!match) return <>{text}</>;
@@ -20,7 +20,7 @@ function Highlight({ text, match }: { text: string; match: [number, number] | nu
 
 const rowBase = "flex h-6 shrink-0 items-center text-left";
 
-export default function BranchExplorer({ store }: Props) {
+export default function BranchExplorer({ store, width = 240 }: Props) {
   const refs = useStore(store, (s) => s.refs);
   const head = useStore(store, (s) => s.head);
   const selected = useStore(store, (s) => s.selected);
@@ -164,7 +164,7 @@ export default function BranchExplorer({ store }: Props) {
   }
 
   return (
-    <aside className="flex w-[240px] shrink-0 flex-col border-r border-line bg-side">
+    <aside className="flex shrink-0 flex-col border-r border-line bg-side" style={{ width }}>
       <div className="px-3 pt-3 pb-2">
         <div className="mb-2 text-[11px] font-semibold text-mute">Branches</div>
         <label className="flex h-[26px] items-center gap-1.5 rounded-md border border-line bg-white px-2 focus-within:border-acc focus-within:ring-2 focus-within:ring-[#2f6fdb33]">

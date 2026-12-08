@@ -62,6 +62,8 @@ pub fn run() {
             commands::dev_log,
             commands::dev_refresh_seconds,
             commands::dev_keylog,
+            commands::dev_prefs_mode,
+            commands::dev_exit,
             menu::dev_close_tab
         ])
         .build(context)

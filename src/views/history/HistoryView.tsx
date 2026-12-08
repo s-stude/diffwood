@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useStore } from "zustand";
+import { appStore } from "../../app/store";
+import SidebarHandle from "../../components/SidebarHandle";
+import { useSidebarWidth } from "../../components/sidebarWidth";
 import type { DetailsStore } from "../../app/details";
 import type { HistoryStore } from "../../app/history";
 import type { TabsStore } from "../../app/tabs";
@@ -72,6 +75,9 @@ function Main({
             width={width}
             clamp={(w) => drawerWidthFor(w, main)}
             onResize={store.getState().setDrawerWidth}
+            onEnd={(drawerWidth) =>
+              void appStore.getState().setPreferences((p) => ({ ...p, drawerWidth }))
+            }
           />
           <CommitDrawer store={store} details={details} width={width} onOpen={onOpenDrawer} />
         </>
@@ -92,9 +98,14 @@ export default function HistoryView({ store, details, tabs }: Props) {
       tabs.getState().open(c, key === undefined ? { parent: 0 } : { fileKey: key, parent: 0 }),
     [tabs],
   );
+  const drawerOpen = useStore(store, (s) => s.drawer && s.selection !== null);
+  const drawerWidth = useStore(store, (s) => s.drawerWidth);
+  const reserved = drawerOpen ? drawerWidth : 0;
+  const sidebar = useSidebarWidth(reserved);
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <BranchExplorer store={store} />
+      <BranchExplorer store={store} width={sidebar} />
+      <SidebarHandle width={sidebar} reserved={reserved} />
       <Main store={store} details={details} onOpen={onOpen} onOpenDrawer={onOpenDrawer} />
     </div>
   );

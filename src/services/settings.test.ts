@@ -4,8 +4,9 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   loadSettings,
   parseSettings,
+  createSettingsWriter,
   parseStatus,
-  saveSettings,
+  SAVE_ERROR,
   settingsStatus,
   STATUS_FAILED,
   storeBackend,
@@ -58,17 +59,100 @@ describe("settings", () => {
     expect(r.error).toMatch(/Could not read/);
   });
 
-  it("saves both keys and calls save", async () => {
+  it("returns the raw preferences value", async () => {
+    const r = await loadSettings(backend({ preferences: { version: 1 } }));
+    expect(r.preferences).toEqual({ version: 1 });
+  });
+});
+
+describe("settings writer", () => {
+  function writerOn(b: ReturnType<typeof backend>, delayMs = 500) {
+    const results: (string | null)[] = [];
+    const sets: string[] = [];
+    const set = b.set;
+    b.set = async (k, v) => {
+      sets.push(k);
+      await set(k, v);
+    };
+    const w = createSettingsWriter(b, { delayMs, onResult: (e) => results.push(e) });
+    return { w, results, sets };
+  }
+
+  it("sets at once and saves once after the debounce", async () => {
+    vi.useFakeTimers();
+    try {
+      const b = backend();
+      const { w, results } = writerOn(b);
+      for (let i = 0; i < 40; i++) {
+        void w.write({ preferences: { drawerWidth: 300 + i } });
+        await vi.advanceTimersByTimeAsync(50);
+        expect(b.data.preferences).toEqual({ drawerWidth: 300 + i });
+      }
+      expect(b.saved).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(b.saved).toEqual([{ preferences: { drawerWidth: 339 } }]);
+      expect(results).toEqual([null]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("20 toggles in 1 s give at most 2 saves", async () => {
+    vi.useFakeTimers();
+    try {
+      const b = backend();
+      const { w } = writerOn(b);
+      for (let i = 0; i < 20; i++) {
+        void w.write({ preferences: { n: i } });
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(b.saved.length).toBeGreaterThan(0);
+      expect(b.saved.length).toBeLessThanOrEqual(2);
+      expect(b.data.preferences).toEqual({ n: 19 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a write settles after the save that includes it", async () => {
     const b = backend();
-    expect(await saveSettings(b, { recentRepositories: ["/a"], lastRepository: "/a" })).toBeNull();
+    const { w } = writerOn(b, 0);
+    await w.write({ recentRepositories: ["/a"], lastRepository: "/a" });
     expect(b.saved).toEqual([{ recentRepositories: ["/a"], lastRepository: "/a" }]);
   });
 
-  it("returns an error text when saving fails", async () => {
+  it("keeps the order of mixed writes", async () => {
+    const b = backend();
+    const { w, sets } = writerOn(b, 0);
+    const a = w.write({ recentRepositories: ["/a"], lastRepository: "/a" });
+    const p = w.write({ preferences: { diffMode: "inline" } });
+    const r = w.write({ recentRepositories: ["/b", "/a"], lastRepository: "/b" });
+    await Promise.all([a, p, r]);
+    expect(sets).toEqual([
+      "recentRepositories",
+      "lastRepository",
+      "preferences",
+      "recentRepositories",
+      "lastRepository",
+    ]);
+    expect(b.data).toEqual({
+      recentRepositories: ["/b", "/a"],
+      lastRepository: "/b",
+      preferences: { diffMode: "inline" },
+    });
+  });
+
+  it("reports a failed save, and a good save clears it", async () => {
     const b = backend({}, { save: true });
-    expect(await saveSettings(b, { recentRepositories: [], lastRepository: null })).toMatch(
-      /Could not save/,
-    );
+    const { w, results } = writerOn(b, 0);
+    await w.write({ lastRepository: "/a" });
+    expect(results).toEqual([SAVE_ERROR]);
+    b.save = async () => {
+      b.saved.push({ ...b.data });
+    };
+    await w.write({ lastRepository: "/b" });
+    expect(results).toEqual([SAVE_ERROR, null]);
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SettingsBackend } from "../services/settings";
 import type { AppError, RepositoryInfo } from "../services/types";
 import { createAppStore, type Deps } from "./store";
+import { defaultPreferences, withRepo, type Preferences } from "./preferences";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -53,6 +54,7 @@ function store(over: Partial<Deps> = {}) {
     openRepository: async (p) => repo(p),
     chooseFolder: async () => null,
     settings: memory(),
+    saveDelayMs: 0,
     ...over,
   });
 }
@@ -585,5 +587,148 @@ describe("settings preflight", () => {
     expect(s.getState().repository?.root).toBe("/r/fixture");
     expect(settingsStatus).not.toHaveBeenCalled();
     expect(calls).toEqual({ get: 0, set: 0, save: 0 });
+  });
+});
+
+describe("preferences", () => {
+  const prefsOf = (b: { data: Record<string, unknown> }) => b.data.preferences as Preferences;
+
+  it("loads the saved preferences before the first open", async () => {
+    const saved = withRepo({ ...defaultPreferences(), sidebarWidth: 300 }, "/r/a", {
+      branchFolders: ["x"],
+    });
+    const s = await started({
+      settings: memory({ recentRepositories: ["/r/a"], lastRepository: null, preferences: saved }),
+    });
+    expect(s.getState().preferences).toEqual(saved);
+  });
+
+  it("a change is set and saved; a recent-list change writes them only when they change", async () => {
+    const settings = memory({ recentRepositories: [], lastRepository: null });
+    const s = await started({ settings });
+    await s.getState().openPath("/r/a");
+    expect(settings.data.preferences).toBeUndefined();
+    await s.getState().setPreferences((p) => ({ ...p, diffMode: "inline" }));
+    expect(prefsOf(settings).diffMode).toBe("inline");
+    expect(settings.saves).toBe(2);
+  });
+
+  it("per repository entries follow the recent list", async () => {
+    const settings = memory();
+    const s = await started({ settings });
+    await s.getState().openPath("/r/a");
+    await s.getState().setPreferences((p) => withRepo(p, "/r/a", { branchFolders: ["a1"] }));
+    await s.getState().openPath("/r/b");
+    await s.getState().setPreferences((p) => withRepo(p, "/r/b", { branchFolders: ["b1"] }));
+    await s.getState().openPath("/r/c");
+    await s.getState().setPreferences((p) => withRepo(p, "/r/c", { allLanes: true }));
+    expect(Object.keys(prefsOf(settings).repositories).sort()).toEqual(["/r/a", "/r/b", "/r/c"]);
+    // a missing folder leaves the list and its entry
+    s.setState({ repository: null });
+    const gone = await started({
+      settings,
+      openRepository: async (p) => (p === "/r/a" ? Promise.reject(err("path_not_found")) : repo(p)),
+    });
+    await gone.getState().openPath("/r/b");
+    await gone.getState().openPath("/r/a");
+    expect(Object.keys(prefsOf(settings).repositories).sort()).toEqual(["/r/b", "/r/c"]);
+    await gone.getState().clearRecentRepositories();
+    expect(Object.keys(prefsOf(settings).repositories)).toEqual(["/r/b"]);
+    expect(prefsOf(settings).repositories["/r/b"].branchFolders).toEqual(["b1"]);
+  });
+
+  it("a newer version is never written while the recent list still saves", async () => {
+    const newer = { version: 2, future: true };
+    const settings = memory({ recentRepositories: [], lastRepository: null, preferences: newer });
+    const sets: string[] = [];
+    const set = settings.set;
+    settings.set = async (k, v) => {
+      sets.push(k);
+      await set(k, v);
+    };
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const s = await started({ settings });
+    expect(s.getState().preferences).toEqual(defaultPreferences());
+    await s.getState().openPath("/r/a");
+    await s.getState().setPreferences((p) => ({ ...p, diffMode: "inline" }));
+    await s.getState().clearRecentRepositories();
+    expect(s.getState().preferences.diffMode).toBe("inline");
+    expect(sets).not.toContain("preferences");
+    expect(settings.data.preferences).toBe(newer);
+    expect(settings.data.recentRepositories).toEqual(["/r/a"]);
+    vi.restoreAllMocks();
+  });
+
+  it("a change made while settings load is kept on the loaded value", async () => {
+    let release!: () => void;
+    const getDelay = new Promise<void>((r) => (release = r));
+    const settings = memory(
+      {
+        recentRepositories: [],
+        lastRepository: null,
+        preferences: { version: 1, sidebarWidth: 300 },
+      },
+      { getDelay },
+    );
+    const s = store({ settings });
+    const boot = s.getState().startup();
+    void s.getState().setPreferences((p) => ({ ...p, diffMode: "inline" }));
+    release();
+    await boot;
+    expect(s.getState().preferences).toMatchObject({ sidebarWidth: 300, diffMode: "inline" });
+    await vi.waitFor(() => expect(prefsOf(settings).diffMode).toBe("inline"));
+  });
+
+  it("GITVIEW_OPEN: preferences are defaults in memory, never read or written", async () => {
+    const settings = memory({ preferences: { version: 1, sidebarWidth: 300 } });
+    const get = vi.spyOn(settings, "get");
+    const s = store({ settings, devOpenPath: async () => "/r/fixture" });
+    await s.getState().startup();
+    await s.getState().setPreferences((p) => ({ ...p, diffMode: "inline" }));
+    expect(s.getState().preferences.sidebarWidth).toBe(240);
+    expect(get).not.toHaveBeenCalled();
+    expect(settings.saves).toBe(0);
+  });
+
+  it("a store that is not allowed keeps preferences in memory only", async () => {
+    const settings = memory();
+    const s = await started({
+      settings,
+      settingsStatus: async () => ({
+        storeAllowed: false,
+        storePath: "",
+        notice: "N",
+        damagedCopy: null,
+      }),
+    });
+    await s.getState().setPreferences((p) => ({ ...p, sidebarWidth: 333 }));
+    expect(s.getState().preferences.sidebarWidth).toBe(333);
+    expect(settings.data).toEqual({});
+    expect(settings.saves).toBe(0);
+  });
+
+  it("previewPreferences changes the memory only", async () => {
+    const settings = memory();
+    const s = await started({ settings });
+    for (let w = 241; w < 281; w++)
+      s.getState().previewPreferences((p) => ({ ...p, sidebarWidth: w }));
+    expect(settings.saves).toBe(0);
+    await s.getState().setPreferences((p) => p);
+    expect(prefsOf(settings).sidebarWidth).toBe(280);
+    expect(settings.saves).toBe(1);
+  });
+
+  it("mixed preference and recent-list writes keep the newest of both", async () => {
+    const settings = memory();
+    const s = await started({ settings });
+    const p1 = s.getState().setPreferences((p) => ({ ...p, diffMode: "inline" }));
+    const a = s.getState().openPath("/r/a");
+    await a;
+    const b = s.getState().openPath("/r/b");
+    const p2 = s.getState().setPreferences((p) => ({ ...p, sidebarWidth: 300 }));
+    await Promise.all([p1, b, p2]);
+    expect(settings.data.recentRepositories).toEqual(["/r/b", "/r/a"]);
+    expect(settings.data.lastRepository).toBe("/r/b");
+    expect(prefsOf(settings)).toMatchObject({ diffMode: "inline", sidebarWidth: 300 });
   });
 });

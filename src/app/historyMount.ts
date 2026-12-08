@@ -19,6 +19,7 @@ import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./detai
 import { createFileDiffStore, type FileDiffDeps, type FileDiffStore } from "./fileDiff";
 import { countedDetails, countedFileDiff } from "./devStats";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
+import { folderList, repoPrefs, withFolder, withRepo, type Preferences } from "./preferences";
 import { appStore } from "./store";
 import { createTabsStore, type TabsStore } from "./tabs";
 
@@ -66,6 +67,44 @@ export const fileDiffDeps: FileDiffDeps = {
   nextIntent: intents.next,
 };
 
+// Where the stores of an open repository read and write the saved preferences.
+export type PrefsAccess = {
+  get: () => Preferences;
+  set: (update: (p: Preferences) => Preferences) => void;
+};
+
+export const appPrefs: PrefsAccess = {
+  get: () => appStore.getState().preferences,
+  set: (update) => void appStore.getState().setPreferences(update),
+};
+
+// The history store starts with the repository's saved folders, "all lanes" and the drawer
+// width; its folder and lane changes are written back. The tab store starts with the app's diff
+// mode and seeds each new tab with the repository's commit folders.
+function connectPrefs(store: HistoryStore, root: string, prefs: PrefsAccess): () => void {
+  return store.subscribe((s, prev) => {
+    if (s.collapsed !== prev.collapsed)
+      prefs.set((p) => withRepo(p, root, { branchFolders: folderList(s.collapsed) }));
+    if (s.fileFolders !== prev.fileFolders)
+      prefs.set((p) => withRepo(p, root, { drawerFolders: folderList(s.fileFolders) }));
+    if (s.allLanes !== prev.allLanes) prefs.set((p) => withRepo(p, root, { allLanes: s.allLanes }));
+  });
+}
+
+function tabsWithPrefs(root: string, prefs: PrefsAccess): TabsStore {
+  return createTabsStore({
+    diffMode: prefs.get().diffMode,
+    commitFolders: () => repoPrefs(prefs.get(), root).commitFolders,
+    onDiffMode: (diffMode) => prefs.set((p) => ({ ...p, diffMode })),
+    onFolderToggle: (key, collapsed) =>
+      prefs.set((p) =>
+        withRepo(p, root, {
+          commitFolders: withFolder(repoPrefs(p, root).commitFolders, key, collapsed),
+        }),
+      ),
+  });
+}
+
 const detailsOf = new WeakMap<HistoryStore, DetailsStore>();
 const tabsOf = new WeakMap<HistoryStore, TabsStore>();
 const tabDetailsOf = new WeakMap<HistoryStore, DetailsStore>();
@@ -105,28 +144,38 @@ export function useHistoryStore(
   details: DetailsDeps = detailsDeps,
   tabDetails: DetailsDeps = tabDetailsDeps,
   fileDiffs: FileDiffDeps = fileDiffDeps,
+  prefs: PrefsAccess = appPrefs,
 ): HistoryStore | null {
   const head = useRef(repository.head);
   const root = repository.root;
   useEffect(() => {
-    const store = createHistoryStore(root, openedId, head.current, deps);
+    const saved = prefs.get();
+    const repo = repoPrefs(saved, root);
+    const store = createHistoryStore(root, openedId, head.current, deps, {
+      collapsed: repo.branchFolders,
+      allLanes: repo.allLanes,
+      drawerWidth: saved.drawerWidth,
+      fileFolders: repo.drawerFolders,
+    });
+    const disconnect = connectPrefs(store, root, prefs);
     const detailsStore = createDetailsStore(root, details);
     const tabDetailsStore = createDetailsStore(root, tabDetails, { cache: {} });
     detailsOf.set(store, detailsStore);
-    tabsOf.set(store, createTabsStore());
+    tabsOf.set(store, tabsWithPrefs(root, prefs));
     tabDetailsOf.set(store, tabDetailsStore);
     const fileDiffStore = createFileDiffStore(root, fileDiffs);
     fileDiffOf.set(store, fileDiffStore);
     registerHistory(store);
     void store.getState().load();
     return () => {
+      disconnect();
       unregisterHistory(store);
       store.getState().dispose();
       detailsStore.getState().dispose();
       tabDetailsStore.getState().dispose();
       fileDiffStore.getState().dispose();
     };
-  }, [root, openedId, deps, details, tabDetails, fileDiffs]);
+  }, [root, openedId, deps, details, tabDetails, fileDiffs, prefs]);
   const store = useStore(currentHistory, (s) => s.store);
   if (!store) return null;
   const { root: storeRoot, openedId: storeOpened } = store.getState();

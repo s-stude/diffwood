@@ -12,6 +12,8 @@ import { fileKey, firstFileKey, visibleFileRows } from "../../services/fileTree"
 import { logKey } from "../../app/keyLog";
 import { editable } from "../history/useHistoryKeys";
 import type { ChangedFile, CommitDetails, FileDiff } from "../../services/types";
+import SidebarHandle from "../../components/SidebarHandle";
+import { useSidebarWidth } from "../../components/sidebarWidth";
 import ChangedFiles from "./ChangedFiles";
 import CommitBar from "./CommitBar";
 import DiffHeader from "./DiffHeader";
@@ -463,10 +465,22 @@ export default function CommitView({ tabs, details, fileDiff }: Props) {
     return mine.files.find((f) => fileKey(f) === target.tab.fileKey) ?? null;
   }, [target, mine]);
   useSelectedDiff(target, file, fileDiff);
+  const sidebar = useSidebarWidth();
   if (!anyOpen) return null;
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      {target ? <ChangedFiles tab={target.tab} tabs={tabs} details={details} mine={mine} /> : null}
+      {target ? (
+        <>
+          <ChangedFiles
+            tab={target.tab}
+            tabs={tabs}
+            details={details}
+            mine={mine}
+            width={sidebar}
+          />
+          <SidebarHandle width={sidebar} />
+        </>
+      ) : null}
       <main className="flex min-w-0 flex-1 flex-col" aria-label="Diff">
         {target ? <CommitBar tab={target.tab} tabs={tabs} /> : null}
         <DiffArea

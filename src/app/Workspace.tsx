@@ -1,4 +1,5 @@
 import { useStore } from "zustand";
+import { useSidebarWidth } from "../components/sidebarWidth";
 import TabBar from "../components/TabBar";
 import type { RepositoryInfo } from "../services/types";
 import CommitView from "../views/commit/CommitView";
@@ -64,6 +65,7 @@ export default function Workspace({ repository, openedId }: Props) {
   const tabs = useTabsStore(store);
   const tabDetails = useTabDetailsStore(store);
   const fileDiff = useFileDiffStore(store);
+  const sidebar = useSidebarWidth();
   return (
     <>
       <TabBar tabs={tabs} />
@@ -77,7 +79,7 @@ export default function Workspace({ repository, openedId }: Props) {
         />
       ) : (
         <div className="flex min-h-0 flex-1">
-          <aside className="w-[240px] shrink-0 border-r border-line bg-side" />
+          <aside className="shrink-0 border-r border-line bg-side" style={{ width: sidebar }} />
         </div>
       )}
     </>

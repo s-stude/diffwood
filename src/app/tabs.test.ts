@@ -1,13 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Commit } from "../services/types";
-import {
-  activeTab,
-  createTabsStore,
-  MAX_TABS,
-  TAB_LIMIT_NOTICE,
-  targetTab,
-  type TabsSession,
-} from "./tabs";
+import { activeTab, createTabsStore, MAX_TABS, TAB_LIMIT_NOTICE, targetTab } from "./tabs";
 
 const commit = (n: number): Commit => ({
   oid: String(n % 10).repeat(39) + String(Math.floor(n / 10)),
@@ -164,11 +157,39 @@ describe("tabs", () => {
     expect(s().tabs.get(id(2))?.fileKey).toBe("u:b");
   });
 
-  it("the diff mode lasts for the app session, across repository opens", () => {
-    const session: TabsSession = { diffMode: "split" };
-    const first = createTabsStore(session);
-    expect(first.getState().diffMode).toBe("split");
-    first.getState().setDiffMode("inline");
-    expect(createTabsStore(session).getState().diffMode).toBe("inline");
+  it("the diff mode comes from the options and each change is reported once", () => {
+    const onDiffMode = vi.fn();
+    const tabs = createTabsStore({ diffMode: "inline", onDiffMode });
+    expect(tabs.getState().diffMode).toBe("inline");
+    tabs.getState().setDiffMode("inline");
+    expect(onDiffMode).not.toHaveBeenCalled();
+    tabs.getState().setDiffMode("split");
+    expect(onDiffMode).toHaveBeenCalledWith("split");
+    expect(createTabsStore().getState().diffMode).toBe("split");
+  });
+
+  it("a new tab starts with the saved commit folders; toggles are written through", () => {
+    let saved: string[] = [];
+    const tabs = createTabsStore({
+      commitFolders: () => saved,
+      onFolderToggle: (key, collapsed) => {
+        saved = collapsed
+          ? [...saved.filter((k) => k !== key), key]
+          : saved.filter((k) => k !== key);
+      },
+    });
+    const s = tabs.getState;
+    s().open(commit(1));
+    s().toggleFolder("u:src");
+    expect(saved).toEqual(["u:src"]);
+    s().open(commit(2));
+    expect(activeTab(s())?.collapsed.has("u:src")).toBe(true);
+    s().toggleFolder("u:lib");
+    expect(s().tabs.get(id(1))?.collapsed.has("u:lib")).toBe(false);
+    s().toggleFolder("u:src");
+    expect(s().tabs.get(id(1))?.collapsed.has("u:src")).toBe(true);
+    expect(activeTab(s())?.collapsed.has("u:src")).toBe(false);
+    s().open(commit(3));
+    expect([...(activeTab(s())?.collapsed ?? [])]).toEqual(["u:lib"]);
   });
 });

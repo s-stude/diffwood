@@ -13,6 +13,7 @@ type Props = {
   tabs: TabsStore;
   details: DetailsStore;
   mine: CommitDetails | null;
+  width: number;
 };
 
 function Notice({ children, tone = "mute" }: { children: string; tone?: "mute" | "warn" }) {
@@ -24,7 +25,7 @@ function Notice({ children, tone = "mute" }: { children: string; tone?: "mute" |
 }
 
 // The files sidebar of the commit tab (mock `filesSidebarHtml()`).
-export default function ChangedFiles({ tab, tabs, details, mine }: Props) {
+export default function ChangedFiles({ tab, tabs, details, mine, width }: Props) {
   const error = useStore(details, (s) => s.error);
   const loading = useStore(details, (s) => s.loading);
   const showLoading = useDelayed(loading, LOADING_DELAY);
@@ -68,7 +69,8 @@ export default function ChangedFiles({ tab, tabs, details, mine }: Props) {
 
   return (
     <aside
-      className="flex w-[240px] shrink-0 flex-col border-r border-line bg-side"
+      className="flex shrink-0 flex-col border-r border-line bg-side"
+      style={{ width }}
       aria-label="Changed files"
     >
       <div className="shrink-0 px-3 pt-3 pb-2">

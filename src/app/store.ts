@@ -3,14 +3,25 @@ import { chooseFolder } from "../services/dialog";
 import { devOpenPath, openRepository, toAppError } from "../services/git";
 import { addRecent, clearRecent, removeRecent } from "../services/recent";
 import {
+  createSettingsWriter,
+  KEY_PREFERENCES,
   loadSettings,
-  saveSettings,
+  SAVE_DELAY_MS,
+  SAVE_ERROR,
+  settingsEntries,
   settingsStatus,
   storeBackend,
   type SettingsBackend,
   type SettingsStatus,
 } from "../services/settings";
 import type { AppError, RepositoryInfo } from "../services/types";
+import {
+  defaultPreferences,
+  fitBudget,
+  parsePreferences,
+  pruneRepositories,
+  type Preferences,
+} from "./preferences";
 
 export type Deps = {
   openRepository: (path: string) => Promise<RepositoryInfo>;
@@ -18,6 +29,8 @@ export type Deps = {
   settings: SettingsBackend;
   // The Rust preflight result. Without it (tests) the store is allowed.
   settingsStatus?: () => Promise<SettingsStatus>;
+  // The debounce of `save()` (500 ms); tests pass 0.
+  saveDelayMs?: number;
   // Debug builds only: a path from GITVIEW_OPEN. The app opens it and never loads or saves
   // settings, so a check on a test fixture does not change the user's recent list.
   devOpenPath?: () => Promise<string | null>;
@@ -33,6 +46,7 @@ export type AppState = {
   welcomeError: AppError | null;
   switchError: AppError | null;
   notice: string | null;
+  preferences: Preferences;
   busy: boolean;
   requestId: number;
   openedId: number;
@@ -45,7 +59,13 @@ export type AppState = {
   dismissSwitchError: () => void;
   dismissNotice: () => void;
   setRepositoryInfo: (info: RepositoryInfo, openedId: number) => void;
+  // Changes the preferences and writes them (set now, save debounced). `previewPreferences`
+  // changes only the memory, for a drag that writes once on pointer up.
+  setPreferences: (update: (p: Preferences) => Preferences) => Promise<void>;
+  previewPreferences: (update: (p: Preferences) => Preferences) => void;
 };
+
+type PrefsUpdate = (p: Preferences) => Preferences;
 
 // A change to the recent list or the last repository. Changes made before the stored
 // settings are loaded are replayed on the loaded values, in order.
@@ -75,33 +95,53 @@ export function createAppStore(deps: Deps) {
     let startupStarted = false;
     const pending: Change[] = [];
 
-    // Writes run one after another. Each write saves the state at the time it runs,
-    // so the last write always saves the newest state.
-    let queue: Promise<void> = Promise.resolve();
-    let writeRev = 0;
-    const SAVE_ERROR = "Could not save recent repositories.";
+    // Preferences written by a later app version: never set, so the plugin keeps that value.
+    let prefsNewer = false;
+    // The preferences value the file has (or will have after the queued writes).
+    let writtenPrefs: Preferences | null = null;
+    const pendingPrefs: PrefsUpdate[] = [];
+
+    const writer = createSettingsWriter(deps.settings, {
+      delayMs: deps.saveDelayMs ?? SAVE_DELAY_MS,
+      onResult: (error) => {
+        if (error) set({ notice: error });
+        else if (get().notice === SAVE_ERROR) set({ notice: null });
+      },
+    });
 
     const persist = (): Promise<void> => {
       if (!loaded || memoryOnly) return Promise.resolve();
-      const rev = ++writeRev;
-      queue = queue.then(async () => {
-        if (rev !== writeRev) return;
-        const error = await saveSettings(deps.settings, {
-          recentRepositories: get().recent,
-          lastRepository: get().lastRepository,
-        });
-        if (rev !== writeRev) return;
-        if (error) set({ notice: error });
-        else if (get().notice === SAVE_ERROR) set({ notice: null });
+      const s = get();
+      const entries = settingsEntries({
+        recentRepositories: s.recent,
+        lastRepository: s.lastRepository,
       });
-      return queue;
+      if (!prefsNewer && s.preferences !== writtenPrefs) {
+        entries[KEY_PREFERENCES] = s.preferences;
+        writtenPrefs = s.preferences;
+      }
+      return writer.write(entries);
     };
+
+    const persistPrefs = (): Promise<void> => {
+      if (!loaded || memoryOnly || prefsNewer) return Promise.resolve();
+      writtenPrefs = get().preferences;
+      return writer.write({ [KEY_PREFERENCES]: writtenPrefs });
+    };
+
+    // The preferences after a change: entries only for roots in the recent list, within the budget.
+    const settle = (p: Preferences, recent: readonly string[]): Preferences =>
+      fitBudget(pruneRepositories(p, recent), recent, get().repository?.root ?? null);
 
     const change = (c: Change) => {
       if (!loaded) pending.push(c);
       set((s) => {
         const next = apply({ recent: s.recent, last: s.lastRepository }, c);
-        return { recent: next.recent, lastRepository: next.last };
+        return {
+          recent: next.recent,
+          lastRepository: next.last,
+          preferences: loaded ? settle(s.preferences, next.recent) : s.preferences,
+        };
       });
     };
 
@@ -120,6 +160,7 @@ export function createAppStore(deps: Deps) {
       welcomeError: null,
       switchError: null,
       notice: null,
+      preferences: defaultPreferences(),
       busy: false,
       requestId: 0,
       // Grows only on a successful open (also a reopen of the same root): the lifetime of
@@ -133,6 +174,8 @@ export function createAppStore(deps: Deps) {
         startupStarted = true;
         const devPath = deps.devOpenPath ? await deps.devOpenPath().catch(() => null) : null;
         if (devPath) {
+          memoryOnly = true;
+          loaded = true;
           const open = get().openPath(devPath);
           set({ starting: false });
           await open;
@@ -143,22 +186,31 @@ export function createAppStore(deps: Deps) {
           memoryOnly = true;
           loaded = true;
           pending.length = 0;
+          pendingPrefs.length = 0;
           set((s) => ({ notice: status.notice ?? s.notice, starting: false }));
           return;
         }
-        const { settings, error } = await loadSettings(deps.settings);
+        const { settings, preferences, error } = await loadSettings(deps.settings);
+        const parsed = parsePreferences(preferences);
+        prefsNewer = parsed.newer;
         const merged = pending.reduce(apply, {
           recent: settings.recentRepositories,
           last: settings.lastRepository,
         });
-        const changedDuringLoad = pending.length > 0;
+        const prefs = pendingPrefs.reduce((p, update) => update(p), parsed.prefs);
+        const changedDuringLoad = pending.length > 0 || pendingPrefs.length > 0;
         pending.length = 0;
+        pendingPrefs.length = 0;
         loaded = true;
+        writtenPrefs = parsed.prefs;
         set((s) => ({
           recent: merged.recent,
           lastRepository: merged.last,
+          preferences: prefsNewer ? prefs : settle(prefs, merged.recent),
           notice: error ?? status?.notice ?? s.notice,
         }));
+        if (!prefsNewer && get().preferences !== parsed.prefs && !changedDuringLoad)
+          await persistPrefs();
         if (changedDuringLoad) await persist();
         const last = settings.lastRepository;
         // openPath sets `opening` before its first await, so the Opening screen replaces the
@@ -222,6 +274,17 @@ export function createAppStore(deps: Deps) {
         change({ kind: "cleared", keep: get().repository?.root ?? null });
         await persist();
       },
+
+      setPreferences: (update) => {
+        if (!loaded) pendingPrefs.push(update);
+        set((s) => ({
+          preferences:
+            loaded && !prefsNewer ? settle(update(s.preferences), s.recent) : update(s.preferences),
+        }));
+        return persistPrefs();
+      },
+
+      previewPreferences: (update) => set((s) => ({ preferences: update(s.preferences) })),
 
       dismissSwitchError: () => set({ switchError: null }),
       dismissNotice: () => set({ notice: null }),

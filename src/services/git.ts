@@ -213,6 +213,15 @@ export function devLog(line: string): void {
   void devCall("dev_log", { line }, null);
 }
 
+// GITVIEW_PREFS=set|log (dev options only, M6 Task 2 real-plugin check).
+export function devPrefsMode(): Promise<"set" | "log" | null> {
+  return devCall("dev_prefs_mode", {}, null);
+}
+
+export function devExit(): Promise<null> {
+  return devCall("dev_exit", {}, null);
+}
+
 export function devRefreshSeconds(): Promise<number> {
   return devCall("dev_refresh_seconds", {}, 0);
 }

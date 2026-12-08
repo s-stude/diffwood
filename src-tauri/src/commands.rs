@@ -365,6 +365,23 @@ fn is_diffs_mode(v: &str) -> bool {
     (1..=2).contains(&parts.len()) && parts.iter().all(|p| p.parse::<u32>().is_ok())
 }
 
+// Dev options only: GITVIEW_PREFS=set|log (M6 Task 2): the page changes and saves some preferences,
+// or only logs the loaded ones, then calls dev_exit (a normal exit: the store plugin's exit save runs).
+#[tauri::command]
+pub fn dev_prefs_mode() -> Option<String> {
+    if !DEV_OPTIONS {
+        return None;
+    }
+    std::env::var("GITVIEW_PREFS").ok().filter(|v| v == "set" || v == "log")
+}
+
+#[tauri::command]
+pub fn dev_exit<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    if DEV_OPTIONS {
+        app.exit(0);
+    }
+}
+
 #[tauri::command]
 pub fn dev_log(line: String) {
     if DEV_OPTIONS {

@@ -32,33 +32,83 @@ export function parseSettings(
   return { settings: { recentRepositories, lastRepository }, invalid };
 }
 
+export const KEY_PREFERENCES = "preferences";
+export const LOAD_ERROR = "Could not read saved settings.";
+export const SAVE_ERROR = "Could not save settings.";
+export const SAVE_DELAY_MS = 500;
+
+// `preferences` is returned raw: src/app/preferences.ts parses it.
 export async function loadSettings(
   backend: SettingsBackend,
-): Promise<{ settings: Settings; error: string | null }> {
+): Promise<{ settings: Settings; preferences: unknown; error: string | null }> {
   try {
     const { settings, invalid } = parseSettings(
       await backend.get(KEY_RECENT),
       await backend.get(KEY_LAST),
     );
     if (invalid) console.warn("[settings] stored values have a wrong type; using defaults");
-    return { settings, error: null };
+    return { settings, preferences: await backend.get(KEY_PREFERENCES), error: null };
   } catch (err) {
     console.warn("[settings] load failed", err);
-    return { settings: EMPTY_SETTINGS, error: "Could not read saved settings." };
+    return { settings: EMPTY_SETTINGS, preferences: undefined, error: LOAD_ERROR };
   }
 }
 
-// Returns an error text instead of throwing.
-export async function saveSettings(backend: SettingsBackend, s: Settings): Promise<string | null> {
-  try {
-    await backend.set(KEY_RECENT, s.recentRepositories);
-    await backend.set(KEY_LAST, s.lastRepository);
-    await backend.save();
-    return null;
-  } catch (err) {
-    console.warn("[settings] save failed", err);
-    return "Could not save recent repositories.";
-  }
+export function settingsEntries(s: Settings): Record<string, unknown> {
+  return { [KEY_RECENT]: s.recentRepositories, [KEY_LAST]: s.lastRepository };
+}
+
+// One write queue for the whole file (recent list and preferences). `set` reaches the plugin store
+// at once, in call order, so the plugin's exit save always has the newest values; `save()` runs
+// `delayMs` after the last write, and only one backend call runs at a time. The promise of a write
+// settles when the save that includes it has finished. `onResult` gets SAVE_ERROR or null after
+// each save, in order, so a newer good save clears an older error.
+export type SettingsWriter = { write: (entries: Record<string, unknown>) => Promise<void> };
+
+export function createSettingsWriter(
+  backend: SettingsBackend,
+  opts: { delayMs: number; onResult: (error: string | null) => void },
+): SettingsWriter {
+  let chain: Promise<void> = Promise.resolve();
+  let failed = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let waiters: (() => void)[] = [];
+
+  const runSave = () => {
+    timer = null;
+    const done = waiters;
+    waiters = [];
+    chain = chain.then(async () => {
+      let ok = !failed;
+      failed = false;
+      if (ok) {
+        try {
+          await backend.save();
+        } catch (err) {
+          console.warn("[settings] save failed", err);
+          ok = false;
+        }
+      }
+      opts.onResult(ok ? null : SAVE_ERROR);
+      for (const resolve of done) resolve();
+    });
+  };
+
+  return {
+    write: (entries) => {
+      chain = chain.then(async () => {
+        try {
+          for (const [key, value] of Object.entries(entries)) await backend.set(key, value);
+        } catch (err) {
+          console.warn("[settings] write failed", err);
+          failed = true;
+        }
+      });
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(runSave, opts.delayMs);
+      return new Promise<void>((resolve) => waiters.push(resolve));
+    },
+  };
 }
 
 // The result of the Rust settings preflight (src-tauri/src/settings_file.rs). When the store is not

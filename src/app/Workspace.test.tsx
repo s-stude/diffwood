@@ -8,6 +8,8 @@ import { createFileDiffStore } from "./fileDiff";
 import { createHistoryStore, type HistoryDeps } from "./history";
 import { activeTab, createTabsStore } from "./tabs";
 import { Views } from "./Workspace";
+import { appStore } from "./store";
+import { defaultPreferences } from "./preferences";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
@@ -183,5 +185,59 @@ describe("Views", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open in tab" }));
     expect(tabs.getState().active).toBe(commit(2).oid);
     expect(tabs.getState().order).toHaveLength(3);
+  });
+});
+
+describe("sidebar width", () => {
+  it("History and the commit tab show the saved width from the first frame; a drag changes both", () => {
+    appStore.setState({ preferences: { ...defaultPreferences(), sidebarWidth: 300 } });
+    const deps: HistoryDeps = {
+      getBranches: never,
+      getRepositoryInfo: never,
+      startHistory: never,
+      getCommits: never,
+      closeHistory: async () => undefined,
+      nextIntent: async () => ({ epoch: 1, seq: 1 }),
+      setRepositoryInfo: () => undefined,
+    };
+    const detailsDeps: DetailsDeps = {
+      getCommitDetails: never,
+      closeDetails: async () => undefined,
+      nextIntent: async () => ({ epoch: 1, seq: 1 }),
+    };
+    const store = createHistoryStore(
+      "/r",
+      1,
+      { kind: "branch", name: "main", unborn: false },
+      deps,
+    );
+    const tabs = createTabsStore();
+    const { container } = render(
+      <Views
+        store={store}
+        details={createDetailsStore("/r", detailsDeps)}
+        tabs={tabs}
+        tabDetails={createDetailsStore("/r", detailsDeps)}
+        fileDiff={createFileDiffStore("/r", {
+          getFileDiff: never,
+          closeFileDiff: async () => undefined,
+          nextIntent: async () => ({ epoch: 1, seq: 1 }),
+        })}
+      />,
+    );
+    const branches = container.querySelector("aside")!;
+    expect(branches.style.width).toBe("300px");
+    act(() => tabs.getState().open(commit(1)));
+    const files = screen.getByLabelText("Changed files");
+    expect(files.style.width).toBe("300px");
+    const [historyHandle] = screen.getAllByRole("separator", { name: "Resize sidebar" });
+    fireEvent.pointerDown(historyHandle, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(historyHandle, { clientX: 2000, pointerId: 1 });
+    expect(branches.style.width).toBe("420px");
+    expect(files.style.width).toBe("420px");
+    fireEvent.pointerMove(historyHandle, { clientX: 0, pointerId: 1 });
+    fireEvent.pointerUp(historyHandle, { clientX: 0, pointerId: 1 });
+    expect(appStore.getState().preferences.sidebarWidth).toBe(180);
+    expect(files.style.width).toBe("180px");
   });
 });

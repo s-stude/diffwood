@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand";
 import { toAppError } from "../services/git";
 import { CommitList, emptyList } from "./commitList";
+import { DRAWER_WIDTH } from "./preferences";
 import type {
   AppError,
   Commit,
@@ -25,7 +26,7 @@ export type HistoryDeps = {
 
 export const HEAD_REV = "HEAD";
 export const PAGE_SIZE = 500;
-export const DRAWER_WIDTH = 320;
+export { DRAWER_WIDTH } from "./preferences";
 export const NOT_LOADED = "This parent is not in the loaded history. Refresh.";
 
 // The selected commit. The `Commit` object is kept, so the drawer can show it also while its
@@ -94,6 +95,21 @@ export type HistoryState = {
 
 export type HistoryStore = StoreApi<HistoryState>;
 
+// Saved preferences that a new history store starts with (docs/plans/m6-desktop.md, Preferences).
+export type HistoryPrefs = {
+  collapsed: readonly string[];
+  allLanes: boolean;
+  drawerWidth: number;
+  fileFolders: readonly string[];
+};
+
+const DEFAULT_HISTORY_PREFS: HistoryPrefs = {
+  collapsed: ["tags"],
+  allLanes: false,
+  drawerWidth: DRAWER_WIDTH,
+  fileFolders: [],
+};
+
 const noList = () => ({ list: emptyList(), count: 0, shallow: false });
 const noSelection = () => ({
   selection: null,
@@ -113,6 +129,7 @@ export function createHistoryStore(
   openedId: number,
   initialHead: Head,
   deps: HistoryDeps,
+  initial: HistoryPrefs = DEFAULT_HISTORY_PREFS,
 ): HistoryStore {
   const pageSize = deps.pageSize ?? PAGE_SIZE;
   return createStore<HistoryState>()((set, get, api) => {
@@ -322,11 +339,11 @@ export function createHistoryStore(
       emptyText: null,
       notice: null,
       query: "",
-      collapsed: new Set(["tags"]),
-      allLanes: false,
+      collapsed: new Set(initial.collapsed),
+      allLanes: initial.allLanes,
       ...noSelection(),
-      drawerWidth: DRAWER_WIDTH,
-      fileFolders: new Set(),
+      drawerWidth: initial.drawerWidth,
+      fileFolders: new Set(initial.fileFolders),
 
       load: async () => {
         const g = begin();
