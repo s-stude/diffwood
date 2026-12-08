@@ -5,12 +5,15 @@ mod menu;
 mod settings_file;
 #[cfg(test)]
 mod test_support;
+mod window_state;
 
 use tauri::{Manager, RunEvent};
 
 // The product name shown to the user: the menu, About and messages. A test compares it with
 // `productName` in tauri.conf.json. The Cargo package and the executable stay `gitview`.
 pub const PRODUCT_NAME: &str = "Diffwood";
+// The window minimum of tauri.conf.json (a test compares them); a restored size keeps it.
+pub const WINDOW_MIN: (f64, f64) = (900.0, 560.0);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,9 +31,11 @@ pub fn run() {
         .manage(commands::HistoryState::default())
         .manage(commands::DetailsState::default())
         .manage(commands::FileDiffsState::default())
+        .manage(window_state::WindowStore::<tauri::Wry>::default())
         .manage(commands::SettingsState(preflight))
         .menu(menu::build)
         .on_menu_event(menu::on_event)
+        .on_window_event(window_state::on_event)
         .setup(|app| {
             if commands::DEV_OPTIONS
                 && let Some(menu) = app.menu()
@@ -39,6 +44,15 @@ pub fn run() {
             }
             if commands::DEV_OPTIONS {
                 commands::dev_log(commands::describe_settings_paths(app));
+            }
+            let status = &app.state::<commands::SettingsState>().0;
+            if status.store_allowed
+                && let Some(window) = app.get_webview_window("main")
+            {
+                match window_state::restore(&window, &status.store_path) {
+                    Ok(line) => commands::dev_log(line),
+                    Err(e) => eprintln!("[settings] window place not restored: {e}"),
+                }
             }
             if let (Some(place), Some(window)) = (commands::dev_window_size(), app.get_webview_window("main")) {
                 window.set_size(tauri::LogicalSize::new(place.width, place.height))?;
@@ -93,5 +107,10 @@ mod product_tests {
         assert_eq!(conf["productName"], super::PRODUCT_NAME);
         assert_eq!(conf["app"]["windows"][0]["title"], super::PRODUCT_NAME);
         assert_eq!(conf["version"], env!("CARGO_PKG_VERSION"));
+        let w = &conf["app"]["windows"][0];
+        assert_eq!(
+            (w["minWidth"].as_f64(), w["minHeight"].as_f64()),
+            (Some(super::WINDOW_MIN.0), Some(super::WINDOW_MIN.1))
+        );
     }
 }
