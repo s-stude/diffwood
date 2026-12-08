@@ -6,13 +6,18 @@ import type { DetailsStore } from "../../app/details";
 import type { HistoryStore } from "../../app/history";
 import { fullDate, messageBody } from "../../services/format";
 import { refsAt } from "../../services/refsAt";
-import type { CommitDetails, Person } from "../../services/types";
-import FileTree from "./FileTree";
+import type { Commit, CommitDetails, Person } from "../../services/types";
+import FileTree from "../../components/FileTree";
+import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
 import { RefBadges } from "./RefBadges";
 
-type Props = { store: HistoryStore; details: DetailsStore; width: number };
+type Props = {
+  store: HistoryStore;
+  details: DetailsStore;
+  width: number;
+  onOpen?: (commit: Commit, fileKey?: string) => void;
+};
 
-const LOADING_DELAY = 150;
 const COPIED_FOR = 1400;
 
 const samePerson = (a: Person, b: Person) =>
@@ -24,19 +29,6 @@ function Notice({ children, tone = "mute" }: { children: ReactNode; tone?: "mute
       ? "border-[#f1e1b8] bg-[#fff8e6] text-[#7a5a12]"
       : "border-[#f0f0f2] bg-[#fafafb] text-mute";
   return <div className={`border-b px-4 py-1.5 text-[11.5px] ${cls}`}>{children}</div>;
-}
-
-function useDelayed(on: boolean, ms: number) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!on) return;
-    const t = setTimeout(() => setShown(true), ms);
-    return () => {
-      clearTimeout(t);
-      setShown(false);
-    };
-  }, [on, ms]);
-  return on && shown;
 }
 
 function CopyHash({ oid }: { oid: string }) {
@@ -68,16 +60,32 @@ function CopyHash({ oid }: { oid: string }) {
   );
 }
 
-function Files({ d, store }: { d: CommitDetails; store: HistoryStore }) {
+function Files({
+  d,
+  store,
+  onOpen,
+}: {
+  d: CommitDetails;
+  store: HistoryStore;
+  onOpen?: (fileKey: string) => void;
+}) {
   const collapsed = useStore(store, (s) => s.fileFolders);
+  const [selected, setSelected] = useState<string | null>(null);
   if (d.boundary) return null;
   if (d.files.length === 0) return <div className="px-4 py-3 text-mute">No changed files</div>;
   return (
-    <FileTree files={d.files} collapsed={collapsed} onToggle={store.getState().toggleFileFolder} />
+    <FileTree
+      files={d.files}
+      collapsed={collapsed}
+      onToggle={store.getState().toggleFileFolder}
+      selected={selected}
+      onSelect={setSelected}
+      onOpen={onOpen}
+    />
   );
 }
 
-export default function CommitDrawer({ store, details, width }: Props) {
+export default function CommitDrawer({ store, details, width, onOpen }: Props) {
   const selection = useStore(store, (s) => s.selection);
   const refs = useStore(store, (s) => s.refs);
   const head = useStore(store, (s) => s.head);
@@ -239,7 +247,7 @@ export default function CommitDrawer({ store, details, width }: Props) {
       </div>
       <div className="flex min-h-[72px] flex-1 flex-col overflow-hidden" data-testid="drawer-files">
         {mine ? (
-          <Files d={mine} store={store} />
+          <Files d={mine} store={store} onOpen={onOpen ? (key) => onOpen(c, key) : undefined} />
         ) : error ? (
           <div className="px-4 py-3" role="alert">
             <div className="text-delfg">{error.message}</div>
@@ -255,6 +263,19 @@ export default function CommitDrawer({ store, details, width }: Props) {
           <div className="px-4 py-3 text-mute">Loading…</div>
         ) : null}
       </div>
+      {onOpen ? (
+        <div className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-2.5">
+          <button
+            type="button"
+            onClick={() => onOpen(c)}
+            title="Open in tab (Enter)"
+            className="h-7 rounded-md border border-line bg-white px-3 font-medium hover:bg-[#f6f6f7]"
+          >
+            Open in tab
+          </button>
+          <span className="text-[11px] text-mute">or double-click a file</span>
+        </div>
+      ) : null}
     </aside>
   );
 }

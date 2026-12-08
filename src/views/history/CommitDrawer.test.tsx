@@ -51,7 +51,11 @@ const details = (c: Commit, extra: Partial<CommitDetails> = {}): CommitDetails =
   ...extra,
 });
 
-function setup(c: Commit, d: CommitDetails | null) {
+function setup(
+  c: Commit,
+  d: CommitDetails | null,
+  onOpen?: (commit: Commit, fileKey?: string) => void,
+) {
   const deps: HistoryDeps = {
     getBranches: never,
     getRepositoryInfo: never,
@@ -73,7 +77,7 @@ function setup(c: Commit, d: CommitDetails | null) {
   });
   if (d) detailsStore.setState({ key: { oid: c.oid, base: d.base }, details: d, loading: false });
   else detailsStore.setState({ key: { oid: c.oid, base: null }, loading: true });
-  render(<CommitDrawer store={store} details={detailsStore} width={320} />);
+  render(<CommitDrawer store={store} details={detailsStore} width={320} onOpen={onOpen} />);
   return { store, detailsStore, selectOid };
 }
 
@@ -209,5 +213,29 @@ describe("CommitDrawer", () => {
     expect(retry).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     expect(store.getState().drawer).toBe(false);
+  });
+
+  it("a file double-click opens that file; Open in tab opens the commit", async () => {
+    const onOpen = vi.fn();
+    const file = (path: string) => ({
+      status: "M" as const,
+      path,
+      additions: 1,
+      deletions: 0,
+    });
+    const c = commit([P1]);
+    setup(c, details(c, { files: [file("src/a.ts"), file("b.ts")], totalFiles: 2 }), onOpen);
+    const a = (await screen.findByText("a.ts")).closest("[role=treeitem]")!;
+    fireEvent.click(a);
+    expect(a.getAttribute("aria-selected")).toBe("true");
+    fireEvent.doubleClick(a);
+    expect(onOpen).toHaveBeenLastCalledWith(c, "u:src/u:a.ts");
+    fireEvent.click(screen.getByRole("button", { name: "Open in tab" }));
+    expect(onOpen).toHaveBeenLastCalledWith(c);
+  });
+
+  it("has no Open in tab button without an open action", () => {
+    setup(commit([P1]), null);
+    expect(screen.queryByRole("button", { name: "Open in tab" })).toBeNull();
   });
 });

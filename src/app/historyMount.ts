@@ -18,6 +18,7 @@ import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./detai
 import { countedDetails } from "./devStats";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
 import { appStore } from "./store";
+import { createTabsStore, type TabsStore } from "./tabs";
 
 const intents = createIntents({ historyEpoch, closeHistory, closeDetails, closeFileDiff });
 
@@ -55,11 +56,25 @@ export const detailsDeps: DetailsDeps = {
   getCommitDetails: countedDetails(drawerDeps.getCommitDetails),
 };
 
+export const tabDetailsDeps = detailsDepsFor("tab");
+
 const detailsOf = new WeakMap<HistoryStore, DetailsStore>();
+const tabsOf = new WeakMap<HistoryStore, TabsStore>();
+const tabDetailsOf = new WeakMap<HistoryStore, DetailsStore>();
 
 // The details store of a history store: made and disposed with it in `useHistoryStore`.
 export function useDetailsStore(history: HistoryStore | null): DetailsStore | null {
   return history ? (detailsOf.get(history) ?? null) : null;
+}
+
+// The tab store and the details store of the commit tab, made and disposed with the history
+// store (docs/plans/m5a-diff.md, Design → Tabs).
+export function useTabsStore(history: HistoryStore | null): TabsStore | null {
+  return history ? (tabsOf.get(history) ?? null) : null;
+}
+
+export function useTabDetailsStore(history: HistoryStore | null): DetailsStore | null {
+  return history ? (tabDetailsOf.get(history) ?? null) : null;
 }
 
 // Makes the history store in an effect (not in render) and disposes it in the cleanup.
@@ -69,21 +84,26 @@ export function useHistoryStore(
   openedId: number,
   deps: HistoryDeps = historyDeps,
   details: DetailsDeps = detailsDeps,
+  tabDetails: DetailsDeps = tabDetailsDeps,
 ): HistoryStore | null {
   const head = useRef(repository.head);
   const root = repository.root;
   useEffect(() => {
     const store = createHistoryStore(root, openedId, head.current, deps);
     const detailsStore = createDetailsStore(root, details);
+    const tabDetailsStore = createDetailsStore(root, tabDetails);
     detailsOf.set(store, detailsStore);
+    tabsOf.set(store, createTabsStore());
+    tabDetailsOf.set(store, tabDetailsStore);
     registerHistory(store);
     void store.getState().load();
     return () => {
       unregisterHistory(store);
       store.getState().dispose();
       detailsStore.getState().dispose();
+      tabDetailsStore.getState().dispose();
     };
-  }, [root, openedId, deps, details]);
+  }, [root, openedId, deps, details, tabDetails]);
   const store = useStore(currentHistory, (s) => s.store);
   if (!store) return null;
   const { root: storeRoot, openedId: storeOpened } = store.getState();

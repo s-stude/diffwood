@@ -22,3 +22,21 @@ describe("details deps", () => {
     expect(calls).toContainEqual(["close_file_diff", undefined]);
   });
 });
+
+describe("tab details deps", () => {
+  it("the tab store reads and closes the tab slot", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const mock = vi.mocked(invoke);
+    mock.mockClear();
+    mock.mockImplementation(async (cmd) => (cmd === "history_epoch" ? 9 : undefined));
+    const { tabDetailsDeps } = await import("./historyMount");
+    const intent = await tabDetailsDeps.nextIntent();
+    await tabDetailsDeps.getCommitDetails(intent, "/r", "a", "b");
+    await tabDetailsDeps.closeDetails(intent);
+    const calls = mock.mock.calls.map(([cmd, args]) => [cmd, (args as { slot?: string })?.slot]);
+    expect(calls).toEqual([
+      ["get_commit_details", "tab"],
+      ["close_details", "tab"],
+    ]);
+  });
+});

@@ -411,17 +411,17 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass. No Git process is left after the tests (`ps -axo pid,comm,args | awk '$2 ~ /(^|\/)git$/'`, empty).
 
-### [ ] Task 3: Tab store, commit tab shell, open actions
+### [x] Task 3: Tab store, commit tab shell, open actions
 
 #### Steps:
 
-1. [ ] `tabs.ts` (Design → Tabs) and the tab details store (`tab` slot), made and disposed in `historyMount.ts`. `TabBar.tsx` shows History and the commit tab: icon commit or merge, short hash, subject, ✕, active mark (mock `tabbarHtml`). AppShell keeps both views mounted; the inactive one is `invisible` + `inert`.
-2. [ ] `FileTree` to `src/components/` with controlled selection, `onOpen` and `filter`. `CommitView` with `ChangedFiles` (header, filter, tree, notices, states) and a placeholder main area that names the selected file (Monaco comes in Task 4). Open actions:
+1. [x] `tabs.ts` (Design → Tabs) and the tab details store (`tab` slot), made and disposed in `historyMount.ts`. `TabBar.tsx` shows History and the commit tab: icon commit or merge, short hash, subject, ✕, active mark (mock `tabbarHtml`). AppShell keeps both views mounted; the inactive one is `invisible` + `inert`.
+2. [x] `FileTree` to `src/components/` with controlled selection, `onOpen` and `filter`. `CommitView` with `ChangedFiles` (header, filter, tree, notices, states) and a placeholder main area that names the selected file (Monaco comes in Task 4). Open actions:
    - double-click on a commit row;
    - Enter (`useHistoryKeys`, silent while the commit tab is active);
    - double-click on a drawer file;
    - the "Open in tab" button.
-3. [ ] Tests:
+3. [x] Tests:
    - `open` replaces the tab for another OID, only activates it for the same OID, and selects the given file;
    - `close` goes back to History;
    - the history store keeps selection and drawer through a switch (the store is not disposed);
@@ -534,6 +534,10 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 1: when `oldPath` is not given, the old side is read at `path` (a rename always sends `oldPath`) [code-trace: `a_rename_reads_the_old_side_from_the_old_path`]. Agent.
 - Task 2: `slot.rs` holds `Request`, `Slot` (claim, close, `run`) and a `Shutdown` trait (`cancel_all`, `wait_until(deadline)`); `History`, `Details` and `FileDiffs` implement it, and `commands::shutdown` cancels all four slots first, then waits with one 1 s deadline (`slot::shutdown_all`). Tauri state holds `DetailsSlots { drawer, tab }`; the commands take `slot: "drawer" | "tab"`. The frontend `DetailsDeps` shape does not change: `historyMount.detailsDepsFor(slot)` binds the slot [code-trace+agent-check: `slot_tests.rs`, `historyMount.test.ts`]. Agent.
 - Task 2: a held History resolve does not delay the exit wait (its `resolving` flag is set only while `rev-parse` runs), so the shared-deadline test uses a stub part that never becomes idle: all parts get `cancel_all` before any `wait_until`, a slow file diff ends `cancelled` within 300 ms, and the total is about 1 s [code-trace+agent-check: `all_parts_are_cancelled_first_and_share_one_deadline`]. Agent.
+- Task 3: the "Open in tab" button sits in a footer row of the drawer with "or double-click a file", as the mock's drawer has it (`docs/mocks/index.html` ~639), not in the header [docs-trace]. Agent.
+- Task 3: `src/app/Workspace.tsx` owns the stores' lifetime (`useHistoryStore`), the tab bar and both overlapping views; `HistoryView` now takes its stores as props. A commit opened without a file (row double-click, Enter, "Open in tab") selects the first file of the tree once the tab's details are there (`firstFileKey`, folders first, nothing collapsed) [code-trace+agent-check: `CommitView.test.tsx`]. Agent.
+- Task 3 verification (measurement bundle, `dev-options`): `tab:0` on `tmp/m5a-probe/repo` shows the commit tab with 15 files and `dir/new.txt` selected 358 ms after the open (`tmp/m5a-t3/probe.png`); `tab:0:0:back` on `tmp/fixtures/history-50k` logs the table `scrollTop` 13 345 before and 13 345 after the switch back; no Git process after either run [code-trace+agent-check: `tmp/m5a-t3/*.log`]. The screenshot showed a vertical scrollbar in the tab bar (the active tab's 1 px bottom mark overflows `overflow-x-auto`); fixed with `overflow-y-hidden`. Agent.
+- Task 3: the tab details store sends `close_details(tab)` only when it had a key, so opening a repository sends no extra close; closing the tab sends exactly one [code-trace+agent-check: `CommitView.test.tsx`]. `FileTree` scrolls the selected row into view (needed for ↑ / ↓ in Task 5). Esc in the filter field leaves it; the other commit-tab keys come in Task 5. Agent.
 
 ## Deferred
 

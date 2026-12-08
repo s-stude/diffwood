@@ -215,7 +215,8 @@ pub fn dev_open_path() -> Option<String> {
 // frame times. GITVIEW_AUTOSCROLL=step[:N] opens the drawer, then moves the commit selection
 // N times (300) at 33 ms; step-closed[:N] starts the moves with the drawer closed;
 // GITVIEW_AUTOSCROLL=details selects each of the first 10 commits and times its drawer.
-// Returns "end", "sweep", "step[:N]", "step-closed[:N]", "details" or nothing.
+// GITVIEW_AUTOSCROLL=tab:N[:F][:back] opens row N in the commit tab and selects file F (M5a).
+// Returns "end", "sweep", "step[:N]", "step-closed[:N]", "details", "tab:…" or nothing.
 #[tauri::command]
 pub fn dev_autoscroll() -> Option<String> {
     if !DEV_OPTIONS {
@@ -225,12 +226,22 @@ pub fn dev_autoscroll() -> Option<String> {
     match v.as_str() {
         "1" => Some("end".into()),
         "sweep" | "step" | "step-closed" | "details" => Some(v),
+        _ if is_tab_mode(&v) => Some(v),
         _ => v
             .strip_prefix("step:")
             .or_else(|| v.strip_prefix("step-closed:"))
             .filter(|n| n.parse::<u32>().is_ok())
             .map(|_| v.clone()),
     }
+}
+
+fn is_tab_mode(v: &str) -> bool {
+    let Some(rest) = v.strip_prefix("tab:") else {
+        return false;
+    };
+    let rest = rest.strip_suffix(":back").unwrap_or(rest);
+    let parts: Vec<&str> = rest.split(':').collect();
+    (1..=2).contains(&parts.len()) && parts.iter().all(|p| p.parse::<u32>().is_ok())
 }
 
 #[tauri::command]
@@ -263,4 +274,19 @@ pub fn dev_window_size() -> Option<(f64, f64)> {
     let v = std::env::var("GITVIEW_WINDOW").ok()?;
     let (w, h) = v.split_once('x')?;
     Some((w.parse().ok()?, h.parse().ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_tab_mode;
+
+    #[test]
+    fn tab_modes() {
+        for ok in ["tab:0", "tab:3:2", "tab:0:0:back", "tab:5:back"] {
+            assert!(is_tab_mode(ok), "{ok}");
+        }
+        for bad in ["tab", "tab:", "tab:x", "tab:1:2:3", "tab:1:back:2", "tab:-1"] {
+            assert!(!is_tab_mode(bad), "{bad}");
+        }
+    }
 }

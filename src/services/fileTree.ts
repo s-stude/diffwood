@@ -134,3 +134,27 @@ export function fileTitle(f: ChangedFile): string {
   if (f.pathBytes || f.oldPathBytes) t += " (name is not UTF-8)";
   return t;
 }
+
+// The commit tab filter: a case-insensitive substring of the display path.
+export function filterFiles(files: readonly ChangedFile[], filter: string): readonly ChangedFile[] {
+  const q = filter.trim().toLowerCase();
+  if (!q) return files;
+  return files.filter((f) => f.path.toLowerCase().includes(q));
+}
+
+export const NO_FOLDERS: ReadonlySet<string> = new Set();
+
+// The file rows that a user sees: while a filter is set, every folder with a match is open.
+export function visibleFileRows(
+  files: readonly ChangedFile[],
+  collapsed: ReadonlySet<string>,
+  filter: string,
+): FileRow[] {
+  const shown = filterFiles(files, filter);
+  return buildFileRows(shown, shown === files ? collapsed : NO_FOLDERS);
+}
+
+export function firstFileKey(files: readonly ChangedFile[]): string | null {
+  const first = buildFileRows(files, NO_FOLDERS).find((r) => r.type === "file");
+  return first ? first.key : null;
+}

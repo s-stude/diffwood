@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ChangedFile } from "../../services/types";
+import type { ChangedFile } from "../services/types";
 import FileTree from "./FileTree";
 
 afterEach(cleanup);
@@ -27,8 +28,25 @@ const f = (path: string, extra: Partial<ChangedFile> = {}): ChangedFile => ({
   ...extra,
 });
 
-const show = (files: ChangedFile[], collapsed = new Set<string>(), onToggle = vi.fn()) => {
-  render(<FileTree files={files} collapsed={collapsed} onToggle={onToggle} />);
+function Selectable(props: {
+  files: ChangedFile[];
+  collapsed: Set<string>;
+  onToggle: (key: string) => void;
+  onOpen?: (key: string) => void;
+  filter?: string;
+  initial?: string | null;
+}) {
+  const [selected, setSelected] = useState<string | null>(props.initial ?? null);
+  return <FileTree {...props} selected={selected} onSelect={setSelected} />;
+}
+
+const show = (
+  files: ChangedFile[],
+  collapsed = new Set<string>(),
+  onToggle = vi.fn(),
+  extra: { onOpen?: (key: string) => void; filter?: string; initial?: string | null } = {},
+) => {
+  render(<Selectable files={files} collapsed={collapsed} onToggle={onToggle} {...extra} />);
   return onToggle;
 };
 const row = async (name: string) => (await screen.findByText(name)).closest("[role=treeitem]")!;
@@ -111,5 +129,55 @@ describe("FileTree", () => {
     const shown = screen.getAllByRole("treeitem").length;
     expect(shown).toBeGreaterThan(10);
     expect(shown).toBeLessThan(100);
+  });
+
+  it("a double-click opens the file by its key", async () => {
+    const onOpen = vi.fn();
+    show([f("src/a.ts"), f("b.ts")], new Set(), vi.fn(), { onOpen });
+    fireEvent.doubleClick(await row("a.ts"));
+    expect(onOpen).toHaveBeenCalledWith("u:src/u:a.ts");
+  });
+
+  it("the filter shows matching files and their folders, open, case-insensitive", async () => {
+    show(
+      [f("src/app/Main.ts"), f("src/app/other.ts"), f("lib/main.rs"), f("README.md")],
+      new Set(["u:src/u:app", "u:lib"]),
+      vi.fn(),
+      { filter: "MAIN" },
+    );
+    await row("Main.ts");
+    const names = screen.getAllByRole("treeitem").map((r) => r.textContent);
+    expect(names.map((n) => n?.replace(/[+−].*$/, "").replace(/^M/, ""))).toEqual([
+      "lib",
+      "main.rs",
+      "src/app",
+      "Main.ts",
+    ]);
+  });
+
+  it("keeps the selected key while its row is hidden by the filter", async () => {
+    const files = [f("a.ts"), f("b.ts")];
+    const view = render(
+      <FileTree
+        files={files}
+        collapsed={new Set()}
+        onToggle={vi.fn()}
+        selected="u:a.ts"
+        onSelect={vi.fn()}
+        filter="b"
+      />,
+    );
+    expect(screen.queryByText("a.ts")).toBeNull();
+    view.rerender(
+      <FileTree
+        files={files}
+        collapsed={new Set()}
+        onToggle={vi.fn()}
+        selected="u:a.ts"
+        onSelect={vi.fn()}
+        filter=""
+      />,
+    );
+    expect((await row("a.ts")).getAttribute("aria-selected")).toBe("true");
   });
 });

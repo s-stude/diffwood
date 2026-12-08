@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CommitList } from "../../app/commitList";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "../../app/history";
+import { createTabsStore, type TabsStore } from "../../app/tabs";
 import type { Commit, HistorySession } from "../../services/types";
 import CommitTable from "./CommitTable";
 import { scrollFor } from "./rowScroll";
@@ -337,5 +338,74 @@ describe("scrollFor", () => {
     expect(scrollFor(10, 0, 600)).toBeNull();
     expect(scrollFor(20, 0, 600)).toBe(16);
     expect(scrollFor(7, 196, 600)).toBeNull();
+  });
+});
+
+describe("open actions (M5a)", () => {
+  function TabKeys({ store, tabs }: { store: HistoryStore; tabs: TabsStore }) {
+    useHistoryKeys(store, tabs);
+    return <input aria-label="Filter branches" />;
+  }
+  function opened(n: number) {
+    const r = setup({ commits: Array.from({ length: n }, (_, i) => commit(i + 1)), done: true });
+    cleanup();
+    const tabs = createTabsStore();
+    const onOpen = vi.fn((c: Commit) => tabs.getState().open(c));
+    render(
+      <>
+        <TabKeys store={r.store} tabs={tabs} />
+        <CommitTable store={r.store} onOpen={onOpen} />
+      </>,
+    );
+    return { ...r, tabs, onOpen };
+  }
+  const rowOf = async (text: string) => (await screen.findByText(text)).closest("[role=row]")!;
+  const key = (k: string, init: KeyboardEventInit = {}) =>
+    act(() => {
+      fireEvent.keyDown(window, { key: k, ...init });
+    });
+
+  it("a double-click on a row opens that commit", async () => {
+    const { tabs, onOpen, store } = opened(3);
+    const row = await rowOf("subject 2");
+    fireEvent.click(row);
+    fireEvent.doubleClick(row);
+    expect(onOpen).toHaveBeenCalledWith(commit(2));
+    expect(tabs.getState().active).toBe("commit");
+    expect(tabs.getState().commit?.commit.oid).toBe(commit(2).oid);
+    expect(tabs.getState().commit?.fileKey).toBeNull();
+    expect(store.getState().selection?.index).toBe(1);
+  });
+
+  it("Enter opens the selected commit; with no selection or in a text field it does nothing", async () => {
+    const { tabs, store } = opened(3);
+    await rowOf("subject 1");
+    key("Enter");
+    expect(tabs.getState().commit).toBeNull();
+    act(() => store.getState().selectAt(2));
+    const input = screen.getByLabelText("Filter branches");
+    act(() => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+    expect(tabs.getState().commit).toBeNull();
+    key("Enter", { metaKey: true });
+    expect(tabs.getState().commit).toBeNull();
+    key("Enter");
+    expect(tabs.getState().commit?.commit.oid).toBe(commit(3).oid);
+    expect(tabs.getState().active).toBe("commit");
+  });
+
+  it("↑ ↓ and Esc move the history only while History is active", async () => {
+    const { tabs, store } = opened(5);
+    await rowOf("subject 1");
+    act(() => store.getState().selectAt(2));
+    act(() => tabs.getState().open(commit(3)));
+    key("ArrowDown");
+    key("Escape");
+    expect(store.getState().selection?.index).toBe(2);
+    expect(store.getState().drawer).toBe(true);
+    act(() => tabs.getState().activate("history"));
+    key("ArrowDown");
+    expect(store.getState().selection?.index).toBe(3);
   });
 });

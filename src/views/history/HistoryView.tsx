@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useStore } from "zustand";
 import type { DetailsStore } from "../../app/details";
 import type { HistoryStore } from "../../app/history";
-import { useDetailsStore, useHistoryStore } from "../../app/historyMount";
+import type { TabsStore } from "../../app/tabs";
 import { comparisonBase } from "../../services/compare";
-import type { RepositoryInfo } from "../../services/types";
+import type { Commit } from "../../services/types";
 import BranchExplorer from "./BranchExplorer";
 import CommitDrawer from "./CommitDrawer";
 import CommitTable from "./CommitTable";
@@ -13,7 +13,8 @@ import { drawerWidthFor } from "./drawerWidth";
 import ResizeHandle from "./ResizeHandle";
 import { useHistoryKeys } from "./useHistoryKeys";
 
-type Props = { repository: RepositoryInfo; openedId: number };
+type Props = { store: HistoryStore; details: DetailsStore | null; tabs: TabsStore };
+type Open = (commit: Commit, fileKey?: string) => void;
 
 function useWidth() {
   const [el, setEl] = useState<HTMLElement | null>(null);
@@ -45,7 +46,15 @@ function useDrawerDetails(store: HistoryStore, details: DetailsStore | null) {
   }, [details, drawer, oid, parents]);
 }
 
-function Main({ store, details }: { store: HistoryStore; details: DetailsStore | null }) {
+function Main({
+  store,
+  details,
+  onOpen,
+}: {
+  store: HistoryStore;
+  details: DetailsStore | null;
+  onOpen: Open;
+}) {
   useDrawerDetails(store, details);
   useDevSteps(store, details);
   const open = useStore(store, (s) => s.drawer && s.selection !== null);
@@ -54,7 +63,7 @@ function Main({ store, details }: { store: HistoryStore; details: DetailsStore |
   const width = drawerWidthFor(drawerWidth, main);
   return (
     <div ref={measure} className="flex min-h-0 min-w-0 flex-1">
-      <CommitTable store={store} />
+      <CommitTable store={store} onOpen={onOpen} />
       {open && details ? (
         <>
           <ResizeHandle
@@ -62,27 +71,20 @@ function Main({ store, details }: { store: HistoryStore; details: DetailsStore |
             clamp={(w) => drawerWidthFor(w, main)}
             onResize={store.getState().setDrawerWidth}
           />
-          <CommitDrawer store={store} details={details} width={width} />
+          <CommitDrawer store={store} details={details} width={width} onOpen={onOpen} />
         </>
       ) : null}
     </div>
   );
 }
 
-export default function HistoryView({ repository, openedId }: Props) {
-  const store = useHistoryStore(repository, openedId);
-  const details = useDetailsStore(store);
-  useHistoryKeys(store);
+export default function HistoryView({ store, details, tabs }: Props) {
+  useHistoryKeys(store, tabs);
+  const onOpen = useCallback<Open>((c, key) => tabs.getState().open(c, key), [tabs]);
   return (
-    <div className="flex min-h-0 flex-1">
-      {store ? (
-        <>
-          <BranchExplorer store={store} />
-          <Main store={store} details={details} />
-        </>
-      ) : (
-        <aside className="w-[240px] shrink-0 border-r border-line bg-side" />
-      )}
+    <div className="flex min-h-0 min-w-0 flex-1">
+      <BranchExplorer store={store} />
+      <Main store={store} details={details} onOpen={onOpen} />
     </div>
   );
 }

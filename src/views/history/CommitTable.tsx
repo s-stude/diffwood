@@ -13,7 +13,7 @@ import { GraphCell } from "./GraphCell";
 import { ROW, scrollFor } from "./rowScroll";
 import { RefBadges } from "./RefBadges";
 
-type Props = { store: HistoryStore };
+type Props = { store: HistoryStore; onOpen?: (commit: Commit) => void };
 
 const FOOTER = 48;
 const LOAD_AHEAD = 100;
@@ -166,7 +166,7 @@ function Skeleton() {
   );
 }
 
-export default function CommitTable({ store }: Props) {
+export default function CommitTable({ store, onOpen }: Props) {
   const selected = useStore(store, (s) => s.selected);
   const refs = useStore(store, (s) => s.refs);
   const head = useStore(store, (s) => s.head);
@@ -302,6 +302,7 @@ export default function CommitTable({ store }: Props) {
                   role="row"
                   aria-selected={on}
                   onClick={() => selectAt(item.index)}
+                  onDoubleClick={onOpen ? () => onOpen(c) : undefined}
                   className={`absolute top-0 left-0 flex h-7 w-full cursor-default items-center border-b border-[#f3f3f5] ${on ? "bg-sel" : "hover:bg-[#f6f8fc]"}`}
                 >
                   <CommitRow

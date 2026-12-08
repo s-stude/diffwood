@@ -1,13 +1,12 @@
 import { TriangleAlert, X } from "lucide-react";
 import RefreshButton from "../components/RefreshButton";
 import RepositorySelector from "../components/RepositorySelector";
-import TabBar from "../components/TabBar";
 import TitleBar from "../components/TitleBar";
 import { displayPath } from "../services/paths";
 import type { RepositoryInfo } from "../services/types";
-import HistoryView from "../views/history/HistoryView";
 import { useCurrentHistory } from "./currentHistory";
 import { useApp } from "./store";
+import Workspace from "./Workspace";
 
 type Props = { repository: RepositoryInfo };
 
@@ -55,9 +54,8 @@ export default function AppShell({ repository }: Props) {
           </button>
         </div>
       ) : null}
-      <TabBar />
-      {/* key: a successful open (also of the same root) makes a new view and history store */}
-      <HistoryView
+      {/* key: a successful open (also of the same root) makes new views and stores */}
+      <Workspace
         key={`${repository.root}#${openedId}`}
         repository={repository}
         openedId={openedId}

@@ -1,0 +1,99 @@
+import { useStore } from "zustand";
+import { Search } from "lucide-react";
+import type { DetailsStore } from "../../app/details";
+import type { CommitTab, TabsStore } from "../../app/tabs";
+import FileTree from "../../components/FileTree";
+import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
+import { shortDate } from "../../services/format";
+
+type Props = { tab: CommitTab; tabs: TabsStore; details: DetailsStore };
+
+function Notice({ children, tone = "mute" }: { children: string; tone?: "mute" | "warn" }) {
+  const cls =
+    tone === "warn"
+      ? "border-[#f1e1b8] bg-[#fff8e6] text-[#7a5a12]"
+      : "border-[#f0f0f2] bg-[#fafafb] text-mute";
+  return <div className={`border-y px-3 py-1.5 text-[11.5px] ${cls}`}>{children}</div>;
+}
+
+// The files sidebar of the commit tab (mock `filesSidebarHtml()`).
+export default function ChangedFiles({ tab, tabs, details }: Props) {
+  const d = useStore(details, (s) => s.details);
+  const error = useStore(details, (s) => s.error);
+  const loading = useStore(details, (s) => s.loading);
+  const showLoading = useDelayed(loading, LOADING_DELAY);
+  const { selectFile, setFilter, toggleFolder } = tabs.getState();
+  const c = tab.commit;
+  const mine = d && d.oid === c.oid ? d : null;
+  const count = mine && !mine.boundary ? ` (${mine.totalFiles.toLocaleString("en-US")})` : "";
+
+  let body;
+  if (mine?.boundary) {
+    body = (
+      <Notice tone="warn">
+        The parent commit is not in this shallow clone, so the changes are not known.
+      </Notice>
+    );
+  } else if (mine && mine.files.length === 0) {
+    body = <div className="px-3 py-3 text-mute">No changed files</div>;
+  } else if (mine) {
+    body = (
+      <FileTree
+        files={mine.files}
+        collapsed={tab.collapsed}
+        onToggle={toggleFolder}
+        selected={tab.fileKey}
+        onSelect={selectFile}
+        filter={tab.filter}
+      />
+    );
+  } else if (error) {
+    body = (
+      <div className="px-3 py-3" role="alert">
+        <div className="text-delfg">{error.message}</div>
+        <button type="button" onClick={() => details.getState().retry()} className="mt-1 text-acc">
+          Retry
+        </button>
+      </div>
+    );
+  } else if (showLoading) {
+    body = <div className="px-3 py-3 text-mute">Loading…</div>;
+  }
+
+  return (
+    <aside
+      className="flex w-[240px] shrink-0 flex-col border-r border-line bg-side"
+      aria-label="Changed files"
+    >
+      <div className="shrink-0 px-3 pt-3 pb-2">
+        <div className="text-[11px] font-semibold text-mute">Changed files{count}</div>
+        <div className="mt-1 truncate font-medium" title={c.subject}>
+          {c.subject}
+        </div>
+        <div className="truncate text-[11.5px] text-mute">
+          <span className="font-mono" title={c.oid}>
+            {c.oid.slice(0, 7)}
+          </span>{" "}
+          · {c.author} · {shortDate(c.time)}
+        </div>
+        <label className="mt-2.5 flex h-[26px] items-center gap-1.5 rounded-md border border-line bg-white px-2 focus-within:border-acc focus-within:ring-2 focus-within:ring-[#2f6fdb33]">
+          <Search size={13} className="shrink-0 text-mute" />
+          <input
+            value={tab.filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") e.currentTarget.blur();
+            }}
+            placeholder="Filter files"
+            aria-label="Filter files"
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[#9aa0a8]"
+          />
+        </label>
+      </div>
+      {c.parents.length > 1 ? (
+        <Notice>{`Compared with first parent ${c.parents[0].slice(0, 7)}`}</Notice>
+      ) : null}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-1">{body}</div>
+    </aside>
+  );
+}
