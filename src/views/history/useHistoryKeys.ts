@@ -12,7 +12,7 @@ function control(t: EventTarget | null): boolean {
   );
 }
 
-function editable(t: EventTarget | null): t is HTMLElement {
+export function editable(t: EventTarget | null): t is HTMLElement {
   if (!(t instanceof HTMLElement)) return false;
   return t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
 }

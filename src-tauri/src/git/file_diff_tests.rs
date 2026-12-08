@@ -791,3 +791,35 @@ fn the_commit_read_needs_no_blob_in_a_partial_clone() {
         .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(d.parents, vec![parent]);
 }
+
+// Dumps the details and every file diff of a commit as JSON, for the headless WebKit checks of
+// the commit view (`tmp/m5a-t4/webkit/check.cjs`).
+// Run: DUMP_REPO=<repo> DUMP_OUT=<file.json> cargo test -- --ignored dump_commit_diffs
+#[test]
+#[ignore]
+fn dump_commit_diffs() {
+    let repo = canon(Path::new(&std::env::var("DUMP_REPO").unwrap()));
+    let out = std::env::var("DUMP_OUT").unwrap();
+    let oid = sh(&repo, &["rev-parse", "HEAD"]);
+    let parent = sh(&repo, &["rev-parse", "HEAD^"]);
+    let details = crate::git::details::Reader::default()
+        .read(&git(), &req(), &repo, &oid, Some(&parent))
+        .unwrap();
+    let mut diffs = serde_json::Map::new();
+    for f in &details.files {
+        let path = PathArg {
+            text: f.path.clone(),
+            bytes: f.path_bytes.clone(),
+        };
+        let old = f.old_path.as_ref().map(|t| PathArg {
+            text: t.clone(),
+            bytes: f.old_path_bytes.clone(),
+        });
+        let d = read(&repo, &oid, Some(&parent), &path, old.as_ref())
+            .map(|d| serde_json::to_value(d).unwrap())
+            .unwrap_or_else(|e| serde_json::to_value(e).unwrap());
+        diffs.insert(f.path_bytes.clone().unwrap_or_else(|| f.path.clone()), d);
+    }
+    let json = serde_json::json!({ "details": details, "diffs": diffs });
+    std::fs::write(out, serde_json::to_vec(&json).unwrap()).unwrap();
+}

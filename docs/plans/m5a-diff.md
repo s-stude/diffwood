@@ -468,13 +468,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass, and the packaged checks above.
 
-### [ ] Task 5: Notices, change navigation, keyboard
+### [x] Task 5: Notices, change navigation, keyboard
 
 #### Steps:
 
-1. [ ] `diffText.ts`: EOL counts and notices, encoding notices, the "no text changes" kinds (Design → Commit view). Notice rows in `CommitView`.
-2. [ ] Change counter and ↑ / ↓ buttons, ⌥↑ / ⌥↓; ↑ / ↓ file moves in the commit tab (Design → Keyboard); the `quitEarly` notice.
-3. [ ] Tests:
+1. [x] `diffText.ts`: EOL counts and notices, encoding notices, the "no text changes" kinds (Design → Commit view). Notice rows in `CommitView`.
+2. [x] Change counter and ↑ / ↓ buttons, ⌥↑ / ⌥↓; ↑ / ↓ file moves in the commit tab (Design → Keyboard); the `quitEarly` notice.
+3. [x] Tests:
    - CRLF → LF only: the line-ending notice and no other notice;
    - `a\r\nb\nc\r\nd` vs `a\nb\r\nc\r\nd` (equal counts) → "Only line endings changed", never "No text changes";
    - a CRLF-majority mixed file → models are LF, notice "mixed";
@@ -547,6 +547,12 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 4: `dist` holds no remote load: the `http(s)://` strings are XML namespaces, license and issue links in comments, React error-doc and VS Code help links (14 distinct) [code-trace+agent-check: grep]. Agent.
 - Task 4: Monaco features loaded: codicon, diff editor, clipboard, find, plus the Monarch tokenizers (`languages/definitions/register.all`, each a lazy chunk). JetBrains Mono is bundled through `@fontsource` (no new font). Bundle at Task 4: main `index` chunk 353.9 KB, `monacoSetup` chunk 3 005 KB (gzip 768 KB), `editor.worker` 341 KB, Monaco CSS 127 KB, codicon 155 KB; the Task 6 gate compares the main chunk with M4 [code-trace+agent-check: `npm run build`]. Agent.
 - Task 4: `npm audit` reports `dompurify` advisories through `monaco-editor` (see ADR-004 Consequences); not fixed (the fix is a downgrade below the 0.56 entry points). Agent.
+- Task 5 verification: the packaged window stays hidden (Task 4 entry), so the screenshots ran on the built `dist` in headless WebKit with the real details and file diffs of `tmp/m5a-probe/repo` HEAD, dumped by the Rust reader (`#[ignore]` test `dump_commit_diffs` → `tmp/m5a-t5/probe.json`, `partial.json`), through `tab:0:F` for all 15 files (`tmp/m5a-t5/f*.png`, `inline.png`, `partial.png`) [code-trace+agent-check]:
+  - `dir/new.txt` R: "Renamed without changes", columns "Parent · b6e715e · dir/old.txt" / "Commit · f191809"; `crlf.txt`: "Only line endings changed: CRLF → LF"; `empty.txt` D: "Empty file deleted", "File deleted"; `latin1.txt`: "Shown as Windows-1252: …", `café crème` correct; `run.sh`: "Only the file mode changed: file → executable"; `utf16.txt`: "Decoded from UTF-16LE"; `ws.txt`: the trailing-whitespace change shows (1 change); `sub`: "Subproject commit <oid>" lines; `link`: target text; added files: "File did not exist";
+  - `big.txt` (18 MB): "This file is too large to show (17.5 MB; limit 10 MB)"; `bin.dat`: "Binary file — not shown (7 B → 8 B)"; the partial clone: "The file content is not in this partial clone.";
+  - inline mode (`text.txt`): two number columns and − / + marks, as the mock preset "Commit tab: inline"; side by side as "Commit tab: side by side" (column titles, counter, switch, folded "N hidden lines" rows).
+  Agent.
+- Task 5: a UTF-16 side with the same encoding on both sides gets the notice "Decoded from UTF-16LE" (the plan names UTF-16 notices but no text) [inferred]. The change counter starts at `1 / N` without a scroll (as the mock); ⌥↓ first goes to change 2. ⌥↑ / ⌥↓ are taken in the capture phase, so Monaco never sees them [code-trace+agent-check: `CommitView.test.tsx`]. `DiffArea` is keyed by the commit OID, so another commit gets a new editor. Agent.
 - Codex review of batch 1 (chat-008 msg-004), all accepted by agent after checking the code [code-trace+agent-check]; fixed in a `fix:` commit:
   - (Major) Enter at window level took the action from a focused button (Refresh, Copy hash, parent links, menus) → Enter opens the commit tab only when the target is not a control (`button`, `a[href]`, `summary`, `[role=button|menuitem|tab|option]`);
   - (Minor) the commit tab's sidebar did not show the `renames_skipped` and `lines_unavailable` notes → the drawer's two notices are shown there too;

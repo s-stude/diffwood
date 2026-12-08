@@ -16,6 +16,11 @@ export type FakeEditor = {
   onDidUpdateDiff: (cb: () => void) => { dispose: () => void };
   getLineChanges: () => LineChange[];
   fire: () => void;
+  revealed: string[];
+  quitEarly: boolean;
+  getModifiedEditor: () => { revealLineInCenter: (line: number) => void };
+  getOriginalEditor: () => { revealLineInCenter: (line: number) => void };
+  getDiffComputationResult: () => { quitEarly: boolean };
 };
 
 export function fakeMonaco() {
@@ -57,6 +62,15 @@ export function fakeMonaco() {
           fire: () => {
             for (const cb of [...e.listeners]) cb();
           },
+          revealed: [],
+          quitEarly: false,
+          getModifiedEditor: () => ({
+            revealLineInCenter: (line) => e.revealed.push(`modified ${line}`),
+          }),
+          getOriginalEditor: () => ({
+            revealLineInCenter: (line) => e.revealed.push(`original ${line}`),
+          }),
+          getDiffComputationResult: () => ({ quitEarly: e.quitEarly }),
         };
         editors.push(e);
         return e;
@@ -78,9 +92,9 @@ export function fakeMonaco() {
   };
 }
 
-export const change = (o: number, m: number): LineChange => ({
+export const change = (o: number, m: number, deletion = false): LineChange => ({
   originalStartLineNumber: o,
   originalEndLineNumber: o,
   modifiedStartLineNumber: m,
-  modifiedEndLineNumber: m,
+  modifiedEndLineNumber: deletion ? 0 : m,
 });

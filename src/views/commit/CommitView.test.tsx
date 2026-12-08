@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createDetailsStore, type DetailsDeps } from "../../app/details";
 import { createFileDiffStore, type FileDiffDeps } from "../../app/fileDiff";
 import { createTabsStore } from "../../app/tabs";
-import { fakeMonaco } from "../../test/fakeMonaco";
+import { change, fakeMonaco } from "../../test/fakeMonaco";
 import type {
   ChangedFile,
   Commit,
@@ -290,5 +290,110 @@ describe("CommitView", () => {
     await settle();
     expect(screen.getByText(/Rename detection was skipped/)).toBeTruthy();
     expect(screen.getByText(/Line counts are not shown/)).toBeTruthy();
+  });
+
+  describe("navigation and keys (Task 5)", () => {
+    const lastEditor = () => fake.editors[fake.editors.length - 1];
+    async function shown(c: Commit, fileKey?: string) {
+      const r = setup(c);
+      act(() => r.tabs.getState().open(c, fileKey));
+      await settle();
+      await waitFor(() => expect(lastEditor()?.model?.original.text).toBe("a"));
+      return r;
+    }
+    const fire = (changes: ReturnType<typeof change>[], quit = false) =>
+      act(() => {
+        const e = lastEditor();
+        e.changes = changes;
+        e.quitEarly = quit;
+        e.fire();
+      });
+    const counter = () => screen.getByTestId("change-counter").textContent;
+    const key = (k: string, init: KeyboardEventInit = {}, target: Element | Window = window) =>
+      act(() => {
+        fireEvent.keyDown(target, { key: k, ...init });
+      });
+
+    it("the counter moves, stops at both ends, reveals, and resets on a file change", async () => {
+      const c = commit([P1]);
+      const { tabs } = await shown(c, "u:src/u:a.ts");
+      fire([change(2, 2), change(9, 8, true), change(20, 19)]);
+      expect(counter()).toBe("1 / 3");
+      const next = screen.getByRole("button", { name: "Next change" });
+      fireEvent.click(next);
+      fireEvent.click(next);
+      fireEvent.click(next);
+      expect(counter()).toBe("3 / 3");
+      expect(lastEditor().revealed).toEqual(["original 9", "modified 19", "modified 19"]);
+      fireEvent.click(screen.getByRole("button", { name: "Previous change" }));
+      expect(counter()).toBe("2 / 3");
+      act(() => tabs.getState().selectFile("u:z.txt"));
+      await settle();
+      fire([change(1, 1), change(4, 4)]);
+      expect(counter()).toBe("1 / 2");
+    });
+
+    it("⌥↑ ⌥↓ go through the changes, also from inside the editor", async () => {
+      await shown(commit([P1]), "u:src/u:a.ts");
+      fire([change(2, 2), change(5, 5)]);
+      const inside = document.createElement("textarea");
+      const wrapper = document.createElement("div");
+      wrapper.className = "monaco-editor";
+      wrapper.appendChild(inside);
+      screen.getByTestId("diff-editor").appendChild(wrapper);
+      key("ArrowDown", { altKey: true }, inside);
+      expect(counter()).toBe("2 / 2");
+      key("ArrowUp", { altKey: true });
+      expect(counter()).toBe("1 / 2");
+      key("ArrowDown", { altKey: true }, screen.getByLabelText("Filter files"));
+      expect(counter()).toBe("1 / 2");
+    });
+
+    it("the 'too long' notice shows when Monaco quit early", async () => {
+      await shown(commit([P1]), "u:src/u:a.ts");
+      fire([change(1, 1)], true);
+      expect(screen.getByText(/The diff took too long/)).toBeTruthy();
+    });
+
+    it("↑ ↓ move over the visible file rows; not from the filter or the editor", async () => {
+      const c = commit([P1]);
+      const { tabs } = await shown(c, "u:src/u:a.ts");
+      const at = () => tabs.getState().commit?.fileKey;
+      key("ArrowDown");
+      expect(at()).toBe("u:src/u:b.ts");
+      key("ArrowDown");
+      expect(at()).toBe("u:z.txt");
+      key("ArrowDown");
+      expect(at()).toBe("u:z.txt");
+      act(() => tabs.getState().toggleFolder("u:src"));
+      key("ArrowUp");
+      expect(at()).toBe("u:z.txt");
+      act(() => tabs.getState().toggleFolder("u:src"));
+      act(() => tabs.getState().setFilter("a.ts"));
+      act(() => tabs.getState().selectFile("u:z.txt"));
+      key("ArrowUp");
+      expect(at()).toBe("u:src/u:a.ts");
+      act(() => tabs.getState().setFilter(""));
+      key("ArrowDown", {}, screen.getByLabelText("Filter files"));
+      expect(at()).toBe("u:src/u:a.ts");
+      const inside = document.createElement("textarea");
+      const wrapper = document.createElement("div");
+      wrapper.className = "monaco-editor";
+      wrapper.appendChild(inside);
+      screen.getByTestId("diff-editor").appendChild(wrapper);
+      key("ArrowDown", {}, inside);
+      expect(at()).toBe("u:src/u:a.ts");
+      act(() => tabs.getState().activate("history"));
+      key("ArrowDown");
+      expect(at()).toBe("u:src/u:a.ts");
+    });
+
+    it("shows the line-ending notice for a CRLF → LF file", async () => {
+      const c = commit([P1]);
+      const { tabs } = setup(c, details, async () => textDiff("a\r\nb\r\n", "a\nb\n"));
+      act(() => tabs.getState().open(c));
+      await settle();
+      expect(await screen.findByText("Only line endings changed: CRLF → LF")).toBeTruthy();
+    });
   });
 });
