@@ -67,8 +67,10 @@
   box-shadow: inset 3px 0 0 #2f6fdb;
 }
 
-/* Monaco sets an inline `visibility: visible` on each side of the diff editor, which overrides the
-   `invisible` of the hidden view; the shared editor stays mounted while History is active (M5b). */
-[inert] .monaco-diff-editor .editor {
+/* The shared diff editor stays mounted while History is active (M5b). Monaco's own elements set
+   `visibility: visible` (inline on each side and on the F7 diff panel, and the `visible` class of the
+   Find widget), which overrides the `invisible` of the hidden view; so the whole subtree is hidden. */
+[inert] .monaco-diff-editor,
+[inert] .monaco-diff-editor * {
   visibility: hidden !important;
 }
