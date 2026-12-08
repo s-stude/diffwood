@@ -71,3 +71,31 @@ describe("RepositorySelector", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });
+
+describe("long paths", () => {
+  it("shows each repository's name and its parent path, cut in the middle", () => {
+    const long =
+      "~/Documents/projects/roadmap-oct-2026/very/long/path/to/many/nested/worktrees/of/the/project";
+    render(
+      <RepositorySelector
+        current={{ root: "/r/a", label: `${long}/feat-a` }}
+        recent={[
+          { root: "/r/a", label: `${long}/feat-a` },
+          { root: "/r/b", label: `${long}/feat-b` },
+        ]}
+        onOpenAnother={vi.fn()}
+        onOpenRecent={vi.fn()}
+        onClearRecent={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole("button", { name: `${long}/feat-a` });
+    expect(button.textContent).toBe("feat-a");
+    fireEvent.click(button);
+    const row = screen.getByRole("menuitemradio", { name: `${long}/feat-b` });
+    expect(row.textContent).toContain("feat-b");
+    expect(row.textContent).toContain("~/Documents/projects/roadmap");
+    expect(row.textContent).toContain("worktrees/of/the/project");
+    expect(row.textContent).toContain("…");
+    expect(row.getAttribute("title")).toBe("/r/b");
+  });
+});

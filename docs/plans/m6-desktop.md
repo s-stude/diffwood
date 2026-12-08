@@ -379,6 +379,34 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 — Review batch 2 (Codex): Tasks 4–6. —
 
+### [x] Task 7: Repository menu shows name and path (user request during User check 2)
+
+The user: "repository switch dropdown from navbar top cuts long paths and is unclear which one to select". User choice (2026-12-08): "Name + path, wider".
+
+#### Steps:
+
+1. [x] `RepositorySelector.tsx`: each recent row shows the folder name (bold) and its parent path below (11 px, grey), cut in the middle (`middleTruncate`, 80 characters) so its start and end stay visible; the menu is `min(560px, 100vw − 24px)` wide; the title-bar button shows the folder name, with the full path as tooltip and accessible name. `paths.ts`: `splitPath`, `middleTruncate`.
+2. [x] Tests: `splitPath`, `middleTruncate` (also non-ASCII); a long-path row shows the name, both ends of the parent and "…", and keeps the full path as accessible name and the root as tooltip.
+
+#### Verification & Tests
+
+- All validation commands pass. The user looks at the menu again (User check 2).
+
+### [ ] Task 8: Window size and position saved (user request during User check 2)
+
+The user: "other settings remember except window size". User choice (2026-12-08): "Add to M6 now" — own code, no new crate (the Deferred item "Window size and position" moves here).
+
+#### Steps:
+
+1. [ ] Rust: key `window` (`{ x, y, width, height }` in logical points) in the same `settings.json`, through the store plugin's Rust API on the same absolute `store_path`, only when `store_allowed`; restore in `setup` (size at least the window minimum; the position only when the window then lies at least 100 × 100 points on a current monitor, else centered); on `Resized` / `Moved` set the value in the store cache (no `save()`: the page's debounced saves and the plugin's exit save write it); not while full screen or minimized. Dev options: `GITVIEW_WINDOW` wins over the saved value; with `GITVIEW_OPEN` nothing is read or written.
+2. [ ] Tests: Rust unit tests of parsing (wrong fields → no restore), the visibility rule (off-screen, partly visible, second monitor), the minimum size; a packaged check with `GITVIEW_SETTINGS_BASE`: a seeded `window` value is restored (start log), and a size set by `GITVIEW_WINDOW` is in the file after a normal exit.
+
+#### Verification & Tests
+
+- All validation commands pass, the packaged check; the user re-checks (User check 2: quit and start keeps the window size and position).
+
+— Review batch 3 (Codex): Tasks 7–8. —
+
 ## Decisions
 
 - User answers to the Open questions (2026-12-08). The user answered "diffwood.com" for questions 1–2; the dispatcher session read it as: **product name "Diffwood"** (Q1) and **bundle identifier `com.diffwood.diffwood`** (Q2, the reverse domain of diffwood.com plus the name in lower case). This reading is easy to change before Task 5 (one value each). Whether the user owns diffwood.com is not checked (outward). Q3–Q8: the recommended answers — version `1.0.0`; the shortcuts panel; 2–3 icon variants, the user picks one; Apple silicon only; no Developer ID signing or notarization in M6 (ad-hoc signed, "Open Anyway" steps); clean-Mac test in a UTM VM. User (dispatcher's reading for Q1–Q2).
@@ -420,6 +448,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - The panel list test reads the accelerators from the `spec()` part of `menu.rs` and probes `onHistoryKey` and `onAppKey` with a list of candidate keys; the commit tab group (↑ ↓, ⌥↑ ⌥↓) is checked only by the existing CommitView tests, because its handler is local to `CommitView.tsx` [code-trace]. Agent.
   - New dev mode `GITVIEW_AUTOSCROLL=menu:<event>` (Rust `dev_menu_event`, events of `PAGE_EVENTS` only): 2 s after the start, the page logs its state, Rust sends the event, and 1.5 s later the page logs the state again. Agent.
   - Checks: Rust 205 passed / 5 ignored (4 new menu tests, 1 dev mode test); `npm test` 436 passed / 2 skipped (16 new: 9 shortcuts and menu handlers and panel list, 5 Modal, 3 dialog lock, 2 menu events, 1 close-tab with a panel, 1 CommitView ⌥↓ behind a panel; 3 old page ⌘O / ⌘R tests replaced); lint (2 old warnings), typecheck, build (main chunk 390.66 kB, +3.3 % on M5b), fmt, clippy exit 0 [agent-check]. Measurement bundle on `history-50k` with `GITVIEW_OPEN`: the start log "menu: [GitView] … [File] item:open-repository item:close-tab item:close-window [Edit] … [View] item:refresh Full Screen [Window] … [Help] item:show-shortcuts; owners: CmdOrCtrl+W 1, CmdOrCtrl+Shift+W 1, CmdOrCtrl+O 1, CmdOrCtrl+R 1, CmdOrCtrl+/ 1"; `menu:show-shortcuts` → "modal shortcuts" and screenshot `tmp/m6-t3/show-shortcuts.png` (the panel over the dimmed History); `menu:refresh` → history session 2 → 3; `menu:open-repository` → the folder dialog (screenshot `tmp/m6-t3/open-repository.png`); no CSP line; the real `settings.json` unchanged [agent-check: `tmp/m6-t3/run-*.log`]. Agent.
+- Task 7 implementation (agent, 2026-12-08): the menu row's accessible name stays the full display path (`aria-label`) and its tooltip the root, so the rows stay distinct for VoiceOver and tests; the title-bar button shows only the folder name (`aria-label` and tooltip have the path). Checks: `npm test` 454 passed / 2 skipped (3 new), typecheck, build (392.16 kB, +3.7 % on M5b), ESLint exit 0, `prettier --check` of all tracked files exit 0. `npm run lint` exits 1 only because of two untracked files in `skills/shepard/` that appeared in the worktree at 23:07 and are not ours (left untouched) [agent-check]. Agent.
 - User check 1 (keys) passed, 2026-12-08 (user: "all pass"). Measurement bundle rebuilt at `592b0d3` (new icon, current notices), started with `GITVIEW_SETTINGS_BASE=tmp/m6-settings/keys` (a test file with `history-50k` in the recent list, so the welcome screen showed and the real settings were not read) and `GITVIEW_KEYLOG=1`. Key log `tmp/m6-t6/keys.log`: ↑ ↓ moved the file in the commit tab ("→ true; file"); with the panel open, Tab ×5 and Esc reached the commit view handler as "ignored: panel open"; ⌘W, ⌘/ and ⌘Q came as menu keys. The user noted that ⌘R in History shows no visible change: expected, because a refresh keeps the list until the new first page (same commits) replaces it; the refresh itself was shown by the packaged `menu:refresh` run (history session 2 → 3, Task 3). The app wrote only the test file (it now also lists a repository the user opened with ⌘O); the real `com.diffwood.diffwood/settings.json` and `dev.gitview.app/settings.json` kept their mtime and size [agent-check]. User + agent.
 - Codex approved batch 2 with its fixes and the icon commit at `7e3e03e` (chat-013 msg-009): no remaining Critical or Major finding; its documentation follow-up (notices doc wording, plan icon design and User check 1) is done in `b4f57f3`. Peer.
 - Codex review of batch 2 (chat-013 msg-007, `7af1c25..9a8a049`): no Critical; all three findings confirmed by Codex's probes `tmp/m6-review-b2/snapshot/scripts/review-b2.test.mjs` (3 failing at `9a8a049`, 3 passing on the fixed files) [code-trace+agent-check]:
@@ -465,7 +494,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Deferred
 
-- Window size and position saved between starts: needs `tauri-plugin-window-state` (a new crate) or own code; the roadmap lists only panel widths. Ask the user for a backlog item.
+- ~~Window size and position saved between starts~~ — moved into M6 as Task 8 by the user (2026-12-08).
 - Atomic writes of `settings.json` (temporary file and rename): the plugin writes in place; the file is small and the damaged-file guard keeps a copy of a broken file. Ask the user for a backlog item.
 - Code signing with a Developer ID and notarization: roadmap Deferred; needs an Apple Developer account (cost) and a distribution decision (Open question 7).
 - Universal (Intel) build: Open question 6.

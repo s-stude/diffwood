@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Folder, Plus } from "lucide-react";
 import { isModalOpen } from "../app/modal";
+import { middleTruncate, splitPath } from "../services/paths";
+
+// About one line of 11 px text in the 560 px menu.
+const PARENT_CHARS = 80;
 
 type Props = {
   current: { root: string; label: string };
@@ -54,16 +58,17 @@ export default function RepositorySelector({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         title={current.root}
+        aria-label={current.label}
         className={`flex h-[26px] max-w-full min-w-0 items-center gap-1.5 rounded-md pr-1.5 pl-2 ${open ? "bg-[#e8e9ec]" : "hover:bg-[#eeeff1]"}`}
       >
         <Folder size={14} strokeWidth={1.75} className="shrink-0 text-mute" />
-        <span className="truncate font-medium">{current.label}</span>
+        <span className="truncate font-medium">{splitPath(current.label).name}</span>
         <ChevronDown size={13} strokeWidth={1.75} className="shrink-0 text-mute" />
       </button>
       {open ? (
         <div
           role="menu"
-          className="absolute top-[calc(100%+4px)] left-0 z-30 w-[340px] rounded-lg border border-line bg-win py-1.5 shadow-[0_12px_32px_-10px_rgba(0,0,0,.28)]"
+          className="absolute top-[calc(100%+4px)] left-0 z-30 w-[min(560px,calc(100vw-24px))] rounded-lg border border-line bg-win py-1.5 shadow-[0_12px_32px_-10px_rgba(0,0,0,.28)]"
         >
           <button
             type="button"
@@ -82,6 +87,7 @@ export default function RepositorySelector({
           </div>
           {recent.map((r) => {
             const isCurrent = r.root === current.root;
+            const { name, parent } = splitPath(r.label);
             return (
               <button
                 key={r.root}
@@ -90,12 +96,20 @@ export default function RepositorySelector({
                 aria-checked={isCurrent}
                 disabled={busy}
                 title={r.root}
+                aria-label={r.label}
                 onClick={run(() => {
                   if (!isCurrent) onOpenRecent(r.root);
                 })}
-                className={`mx-1.5 flex h-7 w-[calc(100%-12px)] items-center rounded-md px-2 text-left ${isCurrent ? "bg-[#eef3fc]" : "hover:bg-[#f0f1f3]"}`}
+                className={`mx-1.5 flex w-[calc(100%-12px)] items-center gap-2 rounded-md px-2 py-1 text-left ${isCurrent ? "bg-[#eef3fc]" : "hover:bg-[#f0f1f3]"}`}
               >
-                <span className="flex-1 truncate">{r.label}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{name}</span>
+                  {parent ? (
+                    <span className="truncate text-[11px] leading-[14px] text-mute">
+                      {middleTruncate(parent, PARENT_CHARS)}
+                    </span>
+                  ) : null}
+                </span>
                 {isCurrent ? (
                   <Check size={14} strokeWidth={2} className="shrink-0 text-acc" />
                 ) : null}
