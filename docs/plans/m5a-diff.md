@@ -1,6 +1,6 @@
 # Plan: M5a — One commit view with a text diff
 
-Status: implemented (Tasks 1–6 code, Codex approved both batches at `abb7099` and `16d9893`); open: the packaged-app checks that need a visible window (Task 4 step 3, Task 5 screenshots, Task 6 step 2) and the User checks. Updated: 2026-12-08.
+Status: implemented (Tasks 1–6 code and checks; Codex approved both batches at `abb7099` and `16d9893`; packaged checks done 2026-12-08); open: the User checks and the user's decision on the memory gate miss. Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Mock: `docs/mocks/index.html` (`openCommit()`, `tabbarHtml()`, `filesSidebarHtml()`, `commitMainHtml()`, the keydown handler; presets "Commit tab: side by side", "Commit tab: inline", "Rename and delete"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m5a-diff` (made from `m4-details`; M1–M4 are not merged into `master` yet).
 
@@ -440,18 +440,18 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 — Review batch 1 (Codex): Tasks 1–3. —
 
-### [ ] Task 4: Monaco diff viewer, CSP, packaged offline check
+### [x] Task 4: Monaco diff viewer, CSP, packaged offline check
 
 #### Steps:
 
 1. [x] If the user accepted Open question 1: ADR-004 (`workflows:record-decision-made`): Monaco bundled locally, and the style CSP change. Add `monaco-editor@0.58.0` (exact). `src/diff/monaco.ts` (lazy loader, worker, language registers). CSP in `tauri.conf.json` (Design → CSP).
 2. [x] `DiffViewer.tsx` (Design → Monaco wrapper), the diff store (`fileDiff.ts`), and `DiffHeader` (status, path, counts, column titles, mode switch; counter wiring in Task 5). The `binary`, `too_large`, `unavailable`, error and loading states replace the editor.
-3. [ ] Packaged checks with the measurement bundle on `tmp/m5a-probe/repo` (`tab:0:F` for several F):
+3. [x] Packaged checks with the measurement bundle on `tmp/m5a-probe/repo` (`tab:0:F` for several F):
    - no `csp:` log line;
    - the diff shows: screenshot, line positions not all at top 0, colors on;
    - `getModels()` is 0 after the tab closes.
 
-   Status (2026-12-08): open. Done: the CSP log check in the packaged app (0 `csp:` lines; the old-CSP control logs 2), the normal bundle builds, the `dist` URL list. Not done in the packaged app, because its window stayed hidden and did not paint: the screenshot with line positions and colors, and `getModels()` after a close. Those ran in headless WebKit and Chromium on the built `dist` instead (Decisions); they are supplementary evidence, not this step.
+   Status (2026-12-08): done in the packaged app with the window brought to the front (Decisions, "Packaged-app checks"); the earlier headless runs stay as supplementary evidence.
 
    Positive control: a bundle built with the old CSP logs `csp:` lines and shows the broken layout. The normal bundle builds. List all URLs in the built `dist` that start with `http` (only license and comment text is allowed, no loads) [inferred: CSP blocks remote loads anyway].
 4. [x] Tests (Monaco mocked through `src/diff/monaco.ts`):
@@ -470,7 +470,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass, and the packaged checks above.
 
-### [ ] Task 5: Notices, change navigation, keyboard
+### [x] Task 5: Notices, change navigation, keyboard
 
 #### Steps:
 
@@ -493,15 +493,15 @@ One task = one commit; each commit keeps the app working and the checks green. R
 #### Verification & Tests
 
 - All validation commands pass. Dev app screenshots (`tab:N:F`) of the probe commit: CRLF, whitespace, UTF-16, Latin-1, mode, rename, submodule, symlink, binary, too large (`big.txt` at 18 MB), deleted, added; `partial` → unavailable. Compare with the mock presets "Commit tab: side by side" and "Commit tab: inline".
-- Status (2026-12-08): the screenshots ran on the built `dist` in headless WebKit with the real reader output of the probe commit (Decisions), not in the dev app, whose window stayed hidden. The dev-app screenshots stay open; Task 5's code and tests are done.
+- Status (2026-12-08): done in the packaged measurement bundle (all 15 probe files, `tmp/m5a-pkg/probe/`), after the headless check.
 
 ### [ ] Task 6: Measurements, user checks, roadmap
 
 #### Steps:
 
 1. [x] `diff_fixture` builds `tmp/fixtures/diff-large` (Design → Measurements); `diffs:N[:K]` dev mode.
-2. [ ] Measure all gates; numbers into Decisions; a miss gets a fix or a recorded decision.
-   Status (2026-12-08): open. Done in the real setup: the Rust gates (release, real Git) and the bundle gate. Measured only in headless WebKit with a mocked IPC (supplementary, Decisions): first commit tab, file switches, `diffs:N`, memory. They wait for the packaged app with a visible window (the release measurement bundle, `GITVIEW_AUTOSCROLL=tab:…` / `diffs:…`).
+2. [x] Measure all gates; numbers into Decisions; a miss gets a fix or a recorded decision.
+   Status (2026-12-08): all gates measured in the packaged app (Decisions). Misses with recorded decisions: 300 000 lines (M5b editor limits), memory (M5b heap check; user decision), main chunk +8.6 % (own code); the 9.9 MB frame miss lowered `MAX_SIDE_BYTES` to 8 MiB.
 3. [x] Roadmap: M5a status and plan link; Deferred items moved to M5b / M6.
 
 #### Verification & Tests
@@ -564,7 +564,15 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - **`diffs:0:100`** (1 000-file commit, 100 moves; headless timers make the 33 ms step about 47 ms): 0 `get_file_diff` calls during the moves, 1 after (≤ 5 and exactly 1: pass); frame p95 18.0 ms idle and 18.0 ms moving (≤ +2 ms: pass); after the mode closes the tab: models 0, diff editors 0, live editor workers 0 (pass). Same results in 3 runs after the batch 2 fixes, with no page error. The Git-process check needs the real app (the IPC is mocked); the Rust slot tests cover process cleanup.
   - **Memory** (`diffs:0:200:slow`, RSS of the headless WebKit WebContent process): the first runs (+116 / +74 MB) were invalid: the mode skipped every second file (Codex batch 2 finding 2) and the old diff view models were never disposed (finding 1). After both fixes, with all 200 files really read (the IPC log lists f0000 … in order): 10 → 200 loads +36 MB (225 → 262 MB; 371 MB at 150) and +15 MB (265 → 280 MB) (≤ 60 MB: pass in headless WebKit).
   - **Bundle**: main `index` chunk 361.9 KB against 333.2 KB at M4 (`2d4aa15`), +8.6 % (gate ±5 %: **miss**). The source map shows no Monaco module in it except our 1.4 KB loader `src/diff/monaco.ts`; the growth is M5a's own UI code (commit view, tabs, diff store, notices, dev modes: 49 KB of source). Monaco chunk 3 005 KB (gzip 768 KB), worker 341 KB, CSS 127 KB, codicon 155 KB.
-- Task 6 decisions on the misses (agent, awaiting user confirmation): (1) 300 000 short lines take about 4 s to diff while the main thread stays responsive (frames ≤ 195 ms) and the text shows at once; the decorations and the counter come when the worker ends. `MAX_SIDE_BYTES` does not help (the file is 2 MB), so it stays at 10 MiB (its 9.9 MB gate passes), and a line-count or time limit goes to M5b "editor limits". (2) All view gates (first tab, switches, `diffs`, memory) are measured again in the packaged app with a visible window; until then Task 6 step 2 stays open (Codex batch 2 finding 3). The 5 MB longest frame (482–509 ms, over 500 ms in 2 of 5 runs) and the small switch at the limit are checked there too. (3) The bundle gate meant "Monaco stays out of the main chunk"; that holds, so the +8.6 % of own code is accepted.
+- **Packaged-app checks, 2026-12-08 (after the user's "run yourself what you can do").** Started from the terminal the window stays hidden; `open` on the running bundle brings it to the front, and then WebKit paints (61 frames in 1 s, `visible`). Script `tmp/m5a-pkg/run-front.sh` (launch, `open`, wait for the log line, screenshot, Git processes, quit); `open -n --stderr …` fails with LaunchServices error -10810, so the log still comes from the directly started process. Measurement bundle with `dev-options`; logs and screenshots in `tmp/m5a-pkg/` [code-trace+agent-check]:
+  - **Task 4 step 3:** `tab:0:12` on the probe repo: 0 `csp:` lines, 9 view lines at 5 tops, the diff and its backgrounds drawn (`tab-0-12.png`); a TypeScript change (`tmp/fixtures/diff-8m`, `code.ts`): 7 token colors (`code.png`); `tab:0:12:close`: models 0, diff editors 0, workers 0; no Git process.
+  - **Task 5:** all 15 probe files in the packaged app (`probe/f*.png`, `probe/montage.png`): the same notices, states, column titles and counters as in the headless check.
+  - **First commit tab** (small file): 631 ms (row 2) and 410–454 ms (row 1), longest frame ≤ 161 ms: pass.
+  - **File switch** (these are also the first open, Monaco load included): small 296 ms (pass, at the limit); 1 MB 492 ms; 5 MB 1 110–1 116 ms, frames ≤ 285 ms (pass); **9.9 MB 1 961–2 027 ms (time passes) with a longest frame of 526–535 ms (miss)**; one 2 MB line 446 ms (pass); **300 000 lines 3 619 ms (miss)**, frames ≤ 168 ms.
+  - **`MAX_SIDE_BYTES` lowered to 8 MiB** by the plan's rule for a 9.9 MB miss: an 8 388 635-byte pair passed 3 of 3 runs (longest frame 424–430 ms, about 1.6–1.7 s), a 9 MiB pair missed 1 of 3 (456 / 487 / 512 ms). The 9.9 MB file is now `too_large` ("limit 8 MB").
+  - **`diffs:0:100`** (2 runs): 0 `get_file_diff` calls during the moves, 1 after; frame p95 17–18 ms idle, 18–19 ms moving (≤ +2 ms: pass); no Git process 1 s later; models, diff editors and workers 0 after the close (pass). The 33 ms timer runs at about 45 ms.
+  - **Memory** (`diffs:0:200:slow`, the one `com.apple.WebKit.WebContent` process that appeared after the launch and was gone after the quit): 10 → 200 loads +157 MB (205 → 362 MB) and +121 MB (226 → 347 MB) in a 400-load run (**miss**, gate ≤ 60 MB). The 400-load run: 226, 320, 366, 435, 347, 371, 359, 381, 396 MB at 10, 50 … 400 loads; after a collection near 150 loads it rises about 50 MB over the next 200 loads. Monaco holds 0 models after the close.
+- Task 6 decisions on the misses (agent, awaiting user confirmation): (1) 300 000 short lines take about 4 s to diff while the main thread stays responsive (frames ≤ 195 ms) and the text shows at once; the decorations and the counter come when the worker ends. `MAX_SIDE_BYTES` does not help (the file is 2 MB), so it stays at 10 MiB (its 9.9 MB gate passes), and a line-count or time limit goes to M5b "editor limits". (2) The view gates are now measured in the packaged app (entry above). The 9.9 MB frame miss is fixed by the 8 MiB cap. (4) Memory: the packaged app grows 121–157 MB from 10 to 200 loads (gate 60 MB) and still about 50 MB over loads 200–400. No leak was found in our code (Monaco models, view models, editors and workers are 0 after the close), but a slow growth in WebKit or Monaco is not ruled out. It goes to M5b with a Web Inspector heap snapshot comparison; the user decides whether M5a may close with it. (3) The bundle gate meant "Monaco stays out of the main chunk"; that holds, so the +8.6 % of own code is accepted.
 - Codex review of batch 1 (chat-008 msg-004), all accepted by agent after checking the code [code-trace+agent-check]; fixed in a `fix:` commit:
   - (Major) Enter at window level took the action from a focused button (Refresh, Copy hash, parent links, menus) → Enter opens the commit tab only when the target is not a control (`button`, `a[href]`, `summary`, `[role=button|menuitem|tab|option]`);
   - (Minor) the commit tab's sidebar did not show the `renames_skipped` and `lines_unavailable` notes → the drawer's two notices are shown there too;
@@ -591,7 +599,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - A "hide whitespace" switch (roadmap Open question 7, "later").
 - A diff cache (each file read is about 5 Git processes, 65–75 ms).
 - `.gitattributes` `diff=` drivers and `working-tree-encoding` (the view does not read attributes).
-- The packaged-app checks that need a painted window (frame gates, memory, the real-window visual check) wait for a visible window; the user checks cover the visual part.
+- An added file shows one empty red line on the "File did not exist" side (a Monaco model always has one line); a deleted file shows one empty line on the other side. Cosmetic; M5b can hide the empty side [code-trace+agent-check: `tmp/m5a-pkg/probe/montage.png`].
+- Memory growth over many file loads (Decisions, Task 6): a heap snapshot comparison in Web Inspector (M5b).
 - `locate.rs` test `git_with_a_background_child_holding_stdout_is_found_in_time` failed once in a full `cargo test` under load (2.76 s against its 2 s limit; 0.22 s alone) in Codex's batch 1 run. A pre-existing timing test, not changed by M5a; it waits for a decision on a wider limit (Codex msg-004) [code-trace+agent-check: Codex].
 
 ## Open questions
@@ -602,5 +611,5 @@ All six decided by the user (2026-12-08): the recommended answers.
 2. How much tab structure in M5a? — recommended: History plus at most one commit tab; opening another commit replaces it; ✕ closes it. M5b adds more tabs and their shortcuts. Both views stay mounted, so the history keeps its state now [inferred; roadmap M5b].
 3. File text that is not valid UTF-8 (and has no BOM) — recommended: decode as Windows-1252 and show a notice, because Latin-1 and Windows-1252 are the common legacy encodings, and every byte decodes [inferred]. Alternative: UTF-8 with U+FFFD for bad bytes.
 4. Unchanged regions — recommended: fold them (`hideUnchangedRegions`, 3 context lines), as the mock's "N unchanged lines" rows; a click opens them [docs-trace: mock `hunkRow`]. Alternative: always show the whole file.
-5. Size limit per side — recommended: 10 MiB, then "too large". WebKit computed a 20 MB diff in 1.8 s with a 122 ms longest gap, and tokenization stops at 20 MB. Task 6 lowers it if its gate fails, and M5b sets the final editor limits [code-trace+agent-check: probe].
+5. Size limit per side (8 MiB after the Task 6 measurement) — recommended: 10 MiB, then "too large". WebKit computed a 20 MB diff in 1.8 s with a 122 ms longest gap, and tokenization stops at 20 MB. Task 6 lowers it if its gate fails, and M5b sets the final editor limits [code-trace+agent-check: probe].
 6. UTF-16 with BOM, and files marked `binary` / `-diff` in `.gitattributes` — recommended: decide by content. UTF-16 with a BOM shows as text with a notice (Git shows "binary"). An attribute does not hide text that has no NUL [inferred].

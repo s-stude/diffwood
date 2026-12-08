@@ -90,7 +90,7 @@ Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
 
 ### M5a — One commit view with a text diff
 
-Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user; implemented on branch `m5a-diff`; waits for the packaged-app checks with a visible window and the user checks). Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
+Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user; implemented on branch `m5a-diff`; packaged checks done; waits for the user checks). Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
 
 - Commit tab for one commit: open by double-click on a commit, on a drawer file, or Enter. Changed files sidebar with filter; a click changes the diff.
 - Rust: `get_file_diff(oid, parent, path)` — the path as M4 gives it (`pathBytes` hex for a name that is not UTF-8); old and new blob content as bytes, read with `cat-file` (no checkout filters). States: text, binary, too large, object not available (partial clone).
@@ -102,8 +102,8 @@ Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex and the user; implemented on
 
 - Tab manager (Zustand): History tab is permanent; one tab per commit (repository + full OID); activate an open tab instead of a duplicate; ⌘W, ⌘1…9.
 - Merge commits: parent selector (comparison base from M4).
-- Limits: maximum open tabs and file size for the editor; a message instead of a freeze. From M5a: a line-count or time limit (a 300 000-line file with 4 478 changes takes about 4 s to compute, the main thread stays responsive), and a decision on `MAX_SIDE_BYTES` (10 MiB passed its gate).
-- From M5a: measure the frame and memory gates again in the packaged app with a visible window (M5a measured them in headless WebKit; see the M5a plan, Decisions); more commit tabs, deduplication, ⌘W, ⌘1…9; per-tab saved file, parent and scroll.
+- Limits: maximum open tabs and file size for the editor; a message instead of a freeze. From M5a: a line-count or time limit (a 300 000-line file with 4 478 changes takes about 4 s to compute, the main thread stays responsive), and a final per-side limit (M5a lowered `MAX_SIDE_BYTES` to 8 MiB: a 9.9 MB pair had a 526–535 ms frame in the packaged app).
+- From M5a: a heap check of the memory growth over many file loads (+121–157 MB over 190 loads in the packaged app; see the M5a plan, Decisions); more commit tabs, deduplication, ⌘W, ⌘1…9; per-tab saved file, parent and scroll.
 - History tab keeps branch, selection, drawer and scroll position when I come back. Each commit tab keeps its file, parent and scroll.
 - Done when: I can open three commits in tabs, switch between them, and every tab keeps its own selected file and scroll.
 

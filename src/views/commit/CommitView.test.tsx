@@ -198,7 +198,7 @@ describe("CommitView", () => {
     await settle();
     await waitFor(() =>
       expect(screen.getByTestId("diff-state").textContent).toBe(
-        "This file is too large to show (12.3 MB; limit 10 MB)",
+        "This file is too large to show (12.3 MB; limit 8 MB)",
       ),
     );
     act(() => tabs.getState().selectFile("u:src/u:b.ts"));

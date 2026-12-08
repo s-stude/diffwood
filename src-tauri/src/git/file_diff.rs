@@ -76,7 +76,8 @@ pub struct Limits {
     pub max_side_bytes: u64,
 }
 
-pub const MAX_SIDE_BYTES: u64 = 10 << 20;
+// 8 MiB: a 9 MiB pair had a 512 ms frame in the packaged app (M5a Task 6, Decisions).
+pub const MAX_SIDE_BYTES: u64 = 8 << 20;
 
 impl Default for Limits {
     fn default() -> Self {

@@ -16,7 +16,7 @@ import DiffViewer, { type DiffInput, type DiffResult, type LineChange } from "./
 
 type Props = { tabs: TabsStore; details: DetailsStore; fileDiff: FileDiffStore };
 
-const LIMIT_TEXT = "10 MB";
+const LIMIT_TEXT = "8 MB";
 
 // The tab reads its own details (the `tab` slot), with the first parent as the base. Closing the
 // tab clears the store, which stops a slow read.
