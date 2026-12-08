@@ -1,6 +1,6 @@
 import type { ChangedFile, FileKind, FileStatus } from "./types";
 
-// Rows of the changed files tree (docs/plans/m4-details.md, Design → Changed files tree and
+// Rows of the changed files tree (docs/plans/completed/m4-details.md, Design → Changed files tree and
 // Path identity). Display text never identifies a file: three different names that are not
 // UTF-8 can decode to the same text. A segment's key is `u:<text>` for UTF-8 and `x:<hex>`
 // otherwise; a folder or file key joins the segment keys of its path.

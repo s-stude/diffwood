@@ -1,4 +1,4 @@
-// Compact, append-only graph rows (docs/plans/m3-graph.md, Design → Compact rows).
+// Compact, append-only graph rows (docs/plans/completed/m3-graph.md, Design → Compact rows).
 // Lane numbers are Uint32: Uint16 would wrap lane 65 536 to 0.
 
 export const MERGE = 1;

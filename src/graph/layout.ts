@@ -1,4 +1,4 @@
-// Incremental lane layout, one page at a time (ADR-003; docs/plans/m3-graph.md, Design → Layout).
+// Incremental lane layout, one page at a time (ADR-003; docs/plans/completed/m3-graph.md, Design → Layout).
 // No step looks ahead, so the rows of a page never depend on later pages.
 
 import type { Commit } from "../services/types";

@@ -2,7 +2,7 @@
 
 Status: done (2026-12-09; User check 6 moved to the backlog) — approved by Codex (chat-012 msg-006) and the user (Open questions decided 2026-12-08). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. Updated: 2026-12-08.
 
-Part of [roadmap](roadmap.md), phase 4 (Ship). Builds on [completed/m5b-tabs.md](completed/m5b-tabs.md) and [completed/m1-app-shell.md](completed/m1-app-shell.md) (Git prerequisite, settings store, macOS 13.3+). Mock: `docs/mocks/index.html` (key list line 54, keydown handler ~865, panel resize ~894, `switchRepo()` ~350 keeps `sidebarW`, `drawerW`, `diffMode`). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m6-desktop` (made from `m5b-tabs`; M1–M5b are not merged into `master` yet).
+Part of [roadmap](roadmap.md), phase 4 (Ship). Builds on [completed/m5b-tabs.md](m5b-tabs.md) and [completed/m1-app-shell.md](m1-app-shell.md) (Git prerequisite, settings store, macOS 13.3+). Mock: `docs/mocks/index.html` (key list line 54, keydown handler ~865, panel resize ~894, `switchRepo()` ~350 keeps `sidebarW`, `drawerW`, `diffMode`). Git access: [ADR-002](../../adr/002-git-cli-backend.md). Branch: `m6-desktop` (made from `m5b-tabs`; M1–M5b are not merged into `master` yet).
 
 ## Validation Commands
 

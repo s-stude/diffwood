@@ -2,7 +2,7 @@
 
 Status: done — approved by Codex (both review batches) and the user; user checks passed (2026-12-07). Updated: 2026-12-07.
 
-Part of [roadmap](../roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`layout()`, `graphSvg()`, `refBadge()`, `historyMainHtml()`), presets "History" and "History: other branch". Layout contract: [ADR-003](../../adr/003-graph-layout-in-frontend.md). Branch: `m3-graph` (made from `m2-history`; M1 and M2 are not merged into `master` yet).
+Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html` (`layout()`, `graphSvg()`, `refBadge()`, `historyMainHtml()`), presets "History" and "History: other branch". Layout contract: [ADR-003](../../adr/003-graph-layout-in-frontend.md). Branch: `m3-graph` (made from `m2-history`; M1 and M2 are not merged into `master` yet).
 
 ## Validation Commands
 

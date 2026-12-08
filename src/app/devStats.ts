@@ -1,7 +1,7 @@
 import type { DetailsDeps } from "./details";
 import type { FileDiffDeps } from "./fileDiff";
 
-// Counts of get_commit_details calls, for the dev step measurement (docs/plans/m4-details.md,
+// Counts of get_commit_details calls, for the dev step measurement (docs/plans/completed/m4-details.md,
 // Measurements). A call is "cancelled" when the backend answered `cancelled`.
 export const detailsCalls = { started: 0, finished: 0, cancelled: 0, failed: 0 };
 

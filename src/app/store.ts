@@ -94,7 +94,7 @@ export function createAppStore(deps: Deps) {
     let memoryOnly = false;
     let startupStarted = false;
     // Only an open folder dialog blocks another one; a pending repository open does not
-    // (docs/plans/m6-desktop.md, Design → Shortcuts, dialog lock).
+    // (docs/plans/completed/m6-desktop.md, Design → Shortcuts, dialog lock).
     let choosing = false;
     const pending: Change[] = [];
 

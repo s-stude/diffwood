@@ -2,7 +2,7 @@
 
 Status: done — Tasks 1–6, Codex approved both batches (chat-010 msg-005, chat-011 msg-009) and the fixes from the user checks (msg-013, msg-017); packaged checks 2026-12-08; user checks passed 2026-12-08; the Safari heap result is inconclusive, accepted by the user as a limit. Updated: 2026-12-08.
 
-Part of [roadmap](../roadmap.md), phase 3 (Inspect changes). Builds on [completed/m5a-diff.md](m5a-diff.md). Mock: `docs/mocks/index.html` (`S.tabs`, `openCommit()` ~336, `closeTab()` ~343, `tabbarHtml()` ~459, the parent `<select>` ~734, the keydown handler ~865; presets "Commit tab: side by side" (two commit tabs), "Merge commit: parent 2"). Git access: [ADR-002](../../adr/002-git-cli-backend.md). Monaco: [ADR-004](../../adr/004-monaco-and-style-csp.md). Branch: `m5b-tabs` (made from `m5a-diff`; M1–M5a are not merged into `master` yet).
+Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Builds on [completed/m5a-diff.md](m5a-diff.md). Mock: `docs/mocks/index.html` (`S.tabs`, `openCommit()` ~336, `closeTab()` ~343, `tabbarHtml()` ~459, the parent `<select>` ~734, the keydown handler ~865; presets "Commit tab: side by side" (two commit tabs), "Merge commit: parent 2"). Git access: [ADR-002](../../adr/002-git-cli-backend.md). Monaco: [ADR-004](../../adr/004-monaco-and-style-csp.md). Branch: `m5b-tabs` (made from `m5a-diff`; M1–M5a are not merged into `master` yet).
 
 ## Validation Commands
 

@@ -95,7 +95,7 @@ export type HistoryState = {
 
 export type HistoryStore = StoreApi<HistoryState>;
 
-// Saved preferences that a new history store starts with (docs/plans/m6-desktop.md, Preferences).
+// Saved preferences that a new history store starts with (docs/plans/completed/m6-desktop.md, Preferences).
 export type HistoryPrefs = {
   collapsed: readonly string[];
   allLanes: boolean;
@@ -120,7 +120,7 @@ const noSelection = () => ({
 
 const shortName = (rev: string) => rev.replace(/^refs\/(heads|remotes|tags)\//, "");
 
-// One store per open repository (see docs/plans/m2-history.md, Frontend history store).
+// One store per open repository (see docs/plans/completed/m2-history.md, Frontend history store).
 // Every action takes the next generation; each async step writes only while the store is
 // alive and its generation is still the newest. A page writes only while its session is the
 // current one.

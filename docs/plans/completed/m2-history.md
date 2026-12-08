@@ -2,7 +2,7 @@
 
 Status: done — all tasks done and reviewed (Codex chat-002 msg-005, msg-009); user checks passed (user 2026-12-07: "all goood."). Updated: 2026-12-07.
 
-Part of [roadmap](../roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html`, presets "History", "History: other branch", "Branch search: no match", "Loading". Branch: `m2-history` (made from `m1-app-shell`, because M1 is not merged into `master` yet).
+Part of [roadmap](roadmap.md), phase 2 (Browse history). Mock: `docs/mocks/index.html`, presets "History", "History: other branch", "Branch search: no match", "Loading". Branch: `m2-history` (made from `m1-app-shell`, because M1 is not merged into `master` yet).
 
 ## Validation Commands
 

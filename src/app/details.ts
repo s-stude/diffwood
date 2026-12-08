@@ -52,7 +52,7 @@ export function estimateBytes(d: CommitDetails): number {
 
 export type DetailsOptions = { cache?: { budget?: number } };
 
-// The details of the selected commit (docs/plans/m4-details.md, Design → Details store). Each
+// The details of the selected commit (docs/plans/completed/m4-details.md, Design → Details store). Each
 // key change takes a new generation; only the newest read writes. A key change while a read is
 // active (sent, no answer yet) closes it at once, so the old Git process stops.
 export function createDetailsStore(

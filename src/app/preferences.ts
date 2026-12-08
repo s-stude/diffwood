@@ -1,6 +1,6 @@
 import { DRAWER_MAX, DRAWER_MIN, TABLE_MIN } from "../views/history/drawerWidth";
 
-// Saved preferences (docs/plans/m6-desktop.md, Design → Preferences): key `preferences` in
+// Saved preferences (docs/plans/completed/m6-desktop.md, Design → Preferences): key `preferences` in
 // settings.json, next to the recent list.
 export type DiffMode = "split" | "inline";
 

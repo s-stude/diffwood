@@ -2,7 +2,7 @@
 
 Status: done (approved by user 2026-12-07; user checks passed 2026-12-07; revised after Codex review, chat-000 msg-002). Updated: 2026-12-07.
 
-Part of [roadmap](../roadmap.md), phase 1 (Foundation). Mock: `docs/mocks/index.html`, presets "Welcome", "Welcome: not a Git repository", "Welcome: last repository missing", "Repository menu".
+Part of [roadmap](roadmap.md), phase 1 (Foundation). Mock: `docs/mocks/index.html`, presets "Welcome", "Welcome: not a Git repository", "Welcome: last repository missing", "Repository menu".
 
 ## Validation Commands
 

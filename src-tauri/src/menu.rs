@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 pub const CLOSE_TAB: &str = "close-tab";
 pub const CLOSE_WINDOW: &str = "close-window";
-// M6: the menu owns ⌘O, ⌘R and ⌘/ (docs/plans/m6-desktop.md, Design → Shortcuts); each item sends
+// M6: the menu owns ⌘O, ⌘R and ⌘/ (docs/plans/completed/m6-desktop.md, Design → Shortcuts); each item sends
 // the event of the same name to the page.
 pub const OPEN_REPOSITORY: &str = "open-repository";
 pub const REFRESH: &str = "refresh";

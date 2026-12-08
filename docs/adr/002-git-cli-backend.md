@@ -3,7 +3,7 @@
 - **Date:** 2026-12-07
 - **Status:** accepted
 - **Who decided:** user
-- **Related:** `docs/plans/roadmap.md` open question 3; `docs/research/idea.md` §10 ("Rust + Git CLI")
+- **Related:** `docs/plans/completed/roadmap.md` open question 3; `docs/research/idea.md` §10 ("Rust + Git CLI")
 
 ## Context
 

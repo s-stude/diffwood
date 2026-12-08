@@ -1,4 +1,4 @@
-// Column widths of the commit table from its width (docs/plans/m3-graph.md, Design → Table width).
+// Column widths of the commit table from its width (docs/plans/completed/m3-graph.md, Design → Table width).
 
 export const LANE = 14;
 export const MAX_CAP = 16;

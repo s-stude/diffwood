@@ -1236,7 +1236,7 @@ fn a_resolve_without_the_shallow_path_is_git_failed() {
     assert_eq!(err.code, ErrorCode::GitFailed);
 }
 
-// A merge-heavy fixture for the M3 width and smoothness measurements (docs/plans/m3-graph.md,
+// A merge-heavy fixture for the M3 width and smoothness measurements (docs/plans/completed/m3-graph.md,
 // Measurements): a main line, up to 45 open feature branches of 1–20 commits that start at
 // the last 100 main commits, some "merge main into feature" merges, 5 octopus merges and tags.
 struct Lcg(u64);

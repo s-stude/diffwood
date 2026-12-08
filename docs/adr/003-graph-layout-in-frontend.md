@@ -3,7 +3,7 @@
 - **Date:** 2026-12-07
 - **Status:** accepted
 - **Who decided:** user
-- **Related:** `docs/plans/roadmap.md` open question 4, milestone M3; `docs/mocks/index.html` (`layout()`)
+- **Related:** `docs/plans/completed/roadmap.md` open question 4, milestone M3; `docs/mocks/index.html` (`layout()`)
 
 ## Context
 

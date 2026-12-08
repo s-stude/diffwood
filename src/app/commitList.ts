@@ -1,5 +1,5 @@
 // The commits of one history session, kept by page (no copy of the whole list per page), with
-// the graph rows laid out page by page in the same order (docs/plans/m3-graph.md, History store).
+// the graph rows laid out page by page in the same order (docs/plans/completed/m3-graph.md, History store).
 
 import { emptyLayout, layoutPage, type LayoutState } from "../graph/layout";
 import { GraphRows } from "../graph/rows";

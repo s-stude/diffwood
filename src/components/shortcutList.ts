@@ -1,4 +1,4 @@
-// The one list of keys the "Keyboard Shortcuts" panel shows (docs/plans/m6-desktop.md, Design →
+// The one list of keys the "Keyboard Shortcuts" panel shows (docs/plans/completed/m6-desktop.md, Design →
 // Shortcuts). `shortcuts.test.ts` compares it with the menu spec and the page key handlers.
 export type ShortcutRow = { keys: string; label: string };
 export type ShortcutGroup = { title: string; rows: ShortcutRow[] };

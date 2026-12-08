@@ -1,6 +1,6 @@
 import { createStore, useStore } from "zustand";
 
-// The panel over the app (docs/plans/m6-desktop.md, Design → Modal frame). While one is open the
+// The panel over the app (docs/plans/completed/m6-desktop.md, Design → Modal frame). While one is open the
 // page key handlers return at once and the menu commands that change a hidden view do nothing.
 export type ModalKind = "shortcuts" | "notices";
 

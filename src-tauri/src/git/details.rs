@@ -1,4 +1,4 @@
-// Commit details for the drawer (docs/plans/m4-details.md, Design → Rust command): metadata from
+// Commit details for the drawer (docs/plans/completed/m4-details.md, Design → Rust command): metadata from
 // `git show -s`, changed files from one `git diff-tree --raw --numstat` call.
 
 use std::ffi::OsStr;

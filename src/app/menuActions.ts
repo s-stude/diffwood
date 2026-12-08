@@ -8,7 +8,7 @@ export const SHOW_NOTICES_EVENT = "show-notices";
 
 type Deps = { chooseAndOpen: () => Promise<void>; history: () => HistoryStore | null };
 
-// The page side of the menu items ⌘O, ⌘R and ⌘/ (docs/plans/m6-desktop.md, Design → Shortcuts).
+// The page side of the menu items ⌘O, ⌘R and ⌘/ (docs/plans/completed/m6-desktop.md, Design → Shortcuts).
 // ⌘O closes a panel, then opens the folder dialog; ⌘R does nothing while a panel is open, on the
 // welcome screen and while the branches load (a held ⌘R repeats the event).
 export function menuHandlers(deps: Deps): Record<string, () => void> {

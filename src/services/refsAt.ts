@@ -1,4 +1,4 @@
-// Ref labels per commit for the Refs column (docs/plans/m3-graph.md, Design → Refs column).
+// Ref labels per commit for the Refs column (docs/plans/completed/m3-graph.md, Design → Refs column).
 
 import type { Head, Ref } from "./types";
 

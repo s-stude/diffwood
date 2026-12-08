@@ -1,4 +1,4 @@
-// The settings preflight (docs/plans/m6-desktop.md, Design → Settings file). It runs before the
+// The settings preflight (docs/plans/completed/m6-desktop.md, Design → Settings file). It runs before the
 // Tauri Builder: the store plugin ignores load errors and saves every loaded store at exit, so a
 // damaged or not yet migrated file must be handled before the page can load the store.
 

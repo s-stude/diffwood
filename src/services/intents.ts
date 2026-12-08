@@ -9,7 +9,7 @@ export type IntentDeps = {
 
 export type Intents = { claim: () => Promise<number>; next: () => Promise<SessionId> };
 
-// One epoch per page load (see docs/plans/m2-history.md, Intents). `claim()` gets the epoch
+// One epoch per page load (see docs/plans/completed/m2-history.md, Intents). `claim()` gets the epoch
 // and sends close_history, close_details (drawer and tab) and close_file_diff with (epoch, 0),
 // which cancel the work of a page that was reloaded. The
 // app calls it once at start, also when it never shows history; `next()` waits for the same

@@ -7,7 +7,7 @@ type Props = { title: string; onClose: () => void; children: ReactNode; wide?: b
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// The frame of the panels over the app (docs/plans/m6-desktop.md, Design → Modal frame): focus on
+// The frame of the panels over the app (docs/plans/completed/m6-desktop.md, Design → Modal frame): focus on
 // the close button, Tab and ⇧Tab stay inside, focus goes back on close; the backdrop takes the
 // pointer and a click on it closes; the app root is inert while the panel is open. Esc is handled
 // here and stops at the panel, so it never reaches the page key handlers.

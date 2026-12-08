@@ -1,4 +1,4 @@
-// Window size and position between starts (docs/plans/m6-desktop.md, Task 8): key `window` in
+// Window size and position between starts (docs/plans/completed/m6-desktop.md, Task 8): key `window` in
 // settings.json, set through the store plugin's Rust API on the preflight's store path. Only the
 // cache is set; the page's debounced saves and the plugin's exit save write it.
 

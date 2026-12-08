@@ -57,7 +57,7 @@ export function targetTab(s: Pick<TabsState, "active" | "retained" | "tabs">): C
   return id === null ? null : (s.tabs.get(id) ?? null);
 }
 
-// The saved preferences (docs/plans/m6-desktop.md, Preferences): the diff mode is app-wide; a new
+// The saved preferences (docs/plans/completed/m6-desktop.md, Preferences): the diff mode is app-wide; a new
 // tab starts with a copy of the repository's `commitFolders`, and each folder toggle is written
 // through to it.
 export type TabsOptions = {

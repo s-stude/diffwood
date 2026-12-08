@@ -2,7 +2,7 @@
 
 Diffwood (codename GitView) is a read-only Git repository explorer for macOS: browse branches, history and commits without changing the repository. Tauri v2 + React + TypeScript; the Rust backend runs the Git command line.
 
-Plans: [roadmap](docs/plans/roadmap.md). Decisions: [ADRs](docs/adr/README.md). UI mock: `npm run mocks`, then open http://localhost:3000.
+Plans: [roadmap](docs/plans/completed/roadmap.md) (M0–M6 done). Release notes: [docs/release-notes.md](docs/release-notes.md). Open work: [docs/backlog/](docs/backlog/). Decisions: [ADRs](docs/adr/README.md). UI mock: `npm run mocks`, then open http://localhost:3000.
 
 ## Requirements
 
@@ -20,7 +20,8 @@ npm run typecheck          # tsc -b
 npm test                   # Vitest
 npm run build              # frontend build
 (cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
-npm run tauri build -- --bundles app   # unsigned .app in src-tauri/target/release/bundle/macos
+npm run release            # ad-hoc signed .app and .dmg in src-tauri/target/release/bundle (checks the third-party notices first)
+npm run notices            # rewrite src-tauri/resources/THIRD-PARTY-NOTICES.txt after a dependency change
 ```
 
 Rust test fixtures are created in `tmp/rust-tests`.

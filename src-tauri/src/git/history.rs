@@ -1,4 +1,4 @@
-// One history session = one streaming `git log` process (see docs/plans/m2-history.md, Design).
+// One history session = one streaming `git log` process (see docs/plans/completed/m2-history.md, Design).
 // Calls carry an intent `(epoch, seq)`; only a call newer than every call seen so far changes
 // the slot, so a late call of an old page or an old action cannot cancel newer work.
 

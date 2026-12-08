@@ -45,7 +45,7 @@ Phases group milestones by what the user can do at the end.
 
 ### M1 — App shell and repository opening
 
-Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
+Plan: [completed/m1-app-shell.md](m1-app-shell.md).
 
 - Scaffold Tauri v2 + React + TypeScript + Vite + Tailwind. Window with an overlay title bar (traffic lights + repository selector in one row, as in the mock).
 - Find a usable `git` executable for a Finder launch (login-shell `PATH`, known install paths, version check). Clear errors for missing or unusable Git.
@@ -90,7 +90,7 @@ Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
 
 ### M5a — One commit view with a text diff
 
-Plan: [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`. Monaco and the style CSP: [ADR-004](../adr/004-monaco-and-style-csp.md).
+Plan: [completed/m5a-diff.md](m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`. Monaco and the style CSP: [ADR-004](../../adr/004-monaco-and-style-csp.md).
 
 - Commit tab for one commit: open by double-click on a commit, on a drawer file, or Enter. Changed files sidebar with filter; a click changes the diff.
 - Rust: `get_file_diff(oid, parent, path)` — the path as M4 gives it (`pathBytes` hex for a name that is not UTF-8); old and new blob content as bytes, read with `cat-file` (no checkout filters). States: text, binary, too large, object not available (partial clone).
@@ -100,7 +100,7 @@ Plan: [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch 
 
 ### M5b — Commit tabs and saved view state
 
-Plan: [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m5b-tabs`.
+Plan: [completed/m5b-tabs.md](m5b-tabs.md). Done 2026-12-08 on branch `m5b-tabs`.
 
 - Tab manager (Zustand): History tab is permanent; one tab per commit (repository + full OID); activate an open tab instead of a duplicate; ⌘W, ⌘1…9.
 - Merge commits: parent selector (comparison base from M4).
@@ -111,7 +111,7 @@ Plan: [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch 
 
 ### M6 — Desktop polish and packaging
 
-Plan: [completed/m6-desktop.md](completed/m6-desktop.md) (done 2026-12-09; the clean-Mac check is in the backlog).
+Plan: [completed/m6-desktop.md](m6-desktop.md) (done 2026-12-09; the clean-Mac check is in the backlog).
 
 - All keyboard shortcuts (see the mock key list).
 - Saved preferences: panel widths, diff mode, collapsed folders (M5a keeps the diff mode for the app session).
@@ -138,38 +138,38 @@ The task lists go into each milestone file when we start that milestone.
 
 ### [x] M1: App shell and repository opening
 
-See [completed/m1-app-shell.md](completed/m1-app-shell.md). Done 2026-12-07; user checks passed.
+See [completed/m1-app-shell.md](m1-app-shell.md). Done 2026-12-07; user checks passed.
 
 ### [x] M2: Branches, commit list, refresh
 
-See [completed/m2-history.md](completed/m2-history.md). Done 2026-12-07; user checks passed. Refresh is the history store's `refresh()` (`get_repository_info` + `get_branches` + a new session), not a `refresh_repository` command.
+See [completed/m2-history.md](m2-history.md). Done 2026-12-07; user checks passed. Refresh is the history store's `refresh()` (`get_repository_info` + `get_branches` + a new session), not a `refresh_repository` command.
 
 ### [x] M3: Commit graph and refs
 
-See [completed/m3-graph.md](completed/m3-graph.md). Done 2026-12-07 on branch `m3-graph`; Codex approved both review batches; user checks passed.
+See [completed/m3-graph.md](m3-graph.md). Done 2026-12-07 on branch `m3-graph`; Codex approved both review batches; user checks passed.
 
 ### [x] M4: Commit details drawer
 
-See [completed/m4-details.md](completed/m4-details.md). Done 2026-12-08 on branch `m4-details`; Codex approved both review batches; user checks passed.
+See [completed/m4-details.md](m4-details.md). Done 2026-12-08 on branch `m4-details`; Codex approved both review batches; user checks passed.
 
 ### [x] M5a: One commit view with a text diff
 
-See [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`; Codex approved both review batches; packaged checks and user checks passed; three gate misses accepted by the user (300 000 lines → M5b, memory heap check → M5b, main chunk +8.6 %).
+See [completed/m5a-diff.md](m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`; Codex approved both review batches; packaged checks and user checks passed; three gate misses accepted by the user (300 000 lines → M5b, memory heap check → M5b, main chunk +8.6 %).
 
 ### [x] M5b: Commit tabs and saved view state
 
-See [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m5b-tabs`; Codex approved both review batches and the fixes from the user checks; packaged checks and the Chromium heap check passed; user checks passed; the Safari heap result is inconclusive (conflicting node IDs in two exports), accepted by the user as a limit (backlog `safari-heap-check-inconclusive.md`). The M5b Deferred items are in `docs/backlog/`.
+See [completed/m5b-tabs.md](m5b-tabs.md). Done 2026-12-08 on branch `m5b-tabs`; Codex approved both review batches and the fixes from the user checks; packaged checks and the Chromium heap check passed; user checks passed; the Safari heap result is inconclusive (conflicting node IDs in two exports), accepted by the user as a limit (backlog `safari-heap-check-inconclusive.md`). The M5b Deferred items are in `docs/backlog/`.
 
 ### [x] M6: Desktop polish and packaging
 
-See [completed/m6-desktop.md](completed/m6-desktop.md). Done 2026-12-09 on branch `m6-desktop`: the app is Diffwood (`com.diffwood.diffwood`, 1.0.0), with saved preferences and window place, menu shortcuts and a shortcuts panel, its own icon, bundled third-party notices, and an ad-hoc signed `.app` and `.dmg` with release notes. Codex approved three review batches and their fixes; User checks 1–5 passed. The clean-Mac install check (User check 6, part of "Done when") is open: `docs/backlog/clean-mac-install-check.md`.
+See [completed/m6-desktop.md](m6-desktop.md). Done 2026-12-09 on branch `m6-desktop`: the app is Diffwood (`com.diffwood.diffwood`, 1.0.0), with saved preferences and window place, menu shortcuts and a shortcuts panel, its own icon, bundled third-party notices, and an ad-hoc signed `.app` and `.dmg` with release notes. Codex approved three review batches and their fixes; User checks 1–5 passed. The clean-Mac install check (User check 6, part of "Done when") is open: `docs/backlog/clean-mac-install-check.md`.
 
 ## Decisions
 
-- Frontend language: TypeScript, not JavaScript. User, 2026-12-07. [ADR-001](../adr/001-typescript-frontend.md)
-- Git access: Git command line from Rust, not `gix` / `git2`. User, 2026-12-07. [ADR-002](../adr/002-git-cli-backend.md)
-- Commit graph layout: computed in the frontend, page by page. User, 2026-12-07. [ADR-003](../adr/003-graph-layout-in-frontend.md)
-- Diff view: Monaco bundled locally, with `style-src-elem` / `style-src-attr` `'unsafe-inline'`. User, 2026-12-08. [ADR-004](../adr/004-monaco-and-style-csp.md)
+- Frontend language: TypeScript, not JavaScript. User, 2026-12-07. [ADR-001](../../adr/001-typescript-frontend.md)
+- Git access: Git command line from Rust, not `gix` / `git2`. User, 2026-12-07. [ADR-002](../../adr/002-git-cli-backend.md)
+- Commit graph layout: computed in the frontend, page by page. User, 2026-12-07. [ADR-003](../../adr/003-graph-layout-in-frontend.md)
+- Diff view: Monaco bundled locally, with `style-src-elem` / `style-src-attr` `'unsafe-inline'`. User, 2026-12-08. [ADR-004](../../adr/004-monaco-and-style-csp.md)
 - Codex review of roadmap, M1 plan and ADRs (chat-000 msg-002), applied by agent 2026-12-07: M1 Git isolation and error handling; M2 history session contract, timeouts, refresh moved from M6; M3 incremental `layoutPage`; M4 shared comparison base; M5 split into M5a/M5b; M6 Git prerequisite and unsigned build notes. Two claims checked by hand [code-trace+agent-check].
 - Mock adds items that are not in `idea.md`. Each is a proposal, decided by agent, to confirm by user:
   - A **Tags** section in the branch explorer, and tag labels in the refs column [inferred: the refs column already shows tags].
@@ -186,7 +186,7 @@ See [completed/m6-desktop.md](completed/m6-desktop.md). Done 2026-12-09 on branc
 - Multiple windows, one repository per window: `idea.md` §2 says "one active repository per window". MVP uses one window.
 - Dark theme: `idea.md` §11 says "Light initially".
 - Code signing and notarization: wait for M6 and a decision about distribution.
-- From M4: a details cache (stepping back reads Git again, ~20–50 ms); author time zone, signature status and notes in the drawer; a file filter in the drawer (the commit tab has one in M5a); the cause of one long frame (49–68 ms, release) when the drawer opens (see [completed/m4-details.md](completed/m4-details.md) Decisions).
+- From M4: a details cache (stepping back reads Git again, ~20–50 ms); author time zone, signature status and notes in the drawer; a file filter in the drawer (the commit tab has one in M5a); the cause of one long frame (49–68 ms, release) when the drawer opens (see [completed/m4-details.md](m4-details.md) Decisions).
 
 ## Open questions
 
