@@ -111,6 +111,8 @@ Plan: [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch 
 
 ### M6 — Desktop polish and packaging
 
+Plan: [m6-desktop.md](m6-desktop.md) (approved by Codex, waiting for the user; branch `m6-desktop`).
+
 - All keyboard shortcuts (see the mock key list).
 - Saved preferences: panel widths, diff mode, collapsed folders (M5a keeps the diff mode for the app session).
 - Product name, app icon, final bundle identifier (with a settings migration if the identifier changes).
@@ -160,7 +162,7 @@ See [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m
 
 ### [ ] M6
 
-Gets its plan file when it starts.
+Plan: [m6-desktop.md](m6-desktop.md) (approved by Codex 2026-12-08, waiting for the user).
 
 ## Decisions
 
