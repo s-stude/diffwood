@@ -122,7 +122,7 @@ describe("CommitView", () => {
     const { tabs, reads } = setup(c);
     act(() => tabs.getState().open(c));
     await settle();
-    expect(reads).toEqual([[c.oid, P1]]);
+    await waitFor(() => expect(reads).toEqual([[c.oid, P1]]));
     expect(tabs.getState().commit?.fileKey).toBe("u:src/u:a.ts");
     expect(screen.getByTestId("diff-file").textContent).toBe("src/a.ts");
     expect(screen.getByText("Changed files (3)")).toBeTruthy();
@@ -144,7 +144,7 @@ describe("CommitView", () => {
     const { tabs, diffReads } = setup(c, (x) => details(x, { files: [renamed] }));
     act(() => tabs.getState().open(c));
     await settle();
-    expect(diffReads).toEqual([[c.oid, P1, "src/new.ts", "src/old.ts"]]);
+    await waitFor(() => expect(diffReads).toEqual([[c.oid, P1, "src/new.ts", "src/old.ts"]]));
     expect(screen.getByText(/← src\/old.ts/)).toBeTruthy();
     expect((await screen.findByText(/^Parent ·/)).textContent).toBe(
       `Parent · ${P1.slice(0, 7)} · src/old.ts`,
@@ -213,6 +213,29 @@ describe("CommitView", () => {
     );
   });
 
+  it("replacing the commit stops a pending file read before the new details arrive (batch 2 review)", async () => {
+    const c = commit([P1]);
+    let answer: ((d: FileDiff) => void) | null = null;
+    const { tabs, fileDiff, diffCloses, store } = setup(
+      c,
+      details,
+      () => new Promise((r) => (answer = r)),
+    );
+    act(() => tabs.getState().open(c));
+    await settle();
+    await waitFor(() => expect(answer).not.toBeNull());
+    const next = commit([P1], { oid: "e".repeat(40), subject: "Empty commit" });
+    act(() => tabs.getState().open(next));
+    await settle();
+    act(() =>
+      store.setState({ details: details(next, { files: [], totalFiles: 0 }), loading: false }),
+    );
+    act(() => answer?.(textDiff("a", "b")));
+    await settle();
+    expect(diffCloses).toHaveLength(1);
+    expect(fileDiff.getState()).toMatchObject({ key: null, diff: null });
+  });
+
   it("closing the tab while a diff read is pending closes it and drops the late result", async () => {
     const c = commit([P1]);
     let answer: ((d: FileDiff) => void) | null = null;
@@ -237,7 +260,7 @@ describe("CommitView", () => {
     const { tabs, reads } = setup(c);
     act(() => tabs.getState().open(c));
     await settle();
-    expect(reads).toEqual([[c.oid, null]]);
+    await waitFor(() => expect(reads).toEqual([[c.oid, null]]));
   });
 
   it("a click selects a file; the filter keeps matching rows", async () => {

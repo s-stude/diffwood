@@ -106,4 +106,17 @@ describe("diff text", () => {
   it("no notices for other states", () => {
     expect(diffNotices({ state: "binary", old: null, new: null }, "M")).toEqual([]);
   });
+
+  it("encoding notices hold for added, deleted and unchanged files (batch 2 review)", () => {
+    expect(notices(null, side("hello", "utf-16le"))).toEqual(["Decoded from UTF-16LE"]);
+    expect(notices(side("hello", "utf-16be"), null)).toEqual(["Decoded from UTF-16BE"]);
+    expect(notices(side("x", "windows-1252"), side("x", "windows-1252"), "R")).toEqual([
+      "Renamed without changes",
+      "Shown as Windows-1252: the file is not valid UTF-8",
+    ]);
+    expect(notices(null, side("", "utf-16le"))).toEqual([
+      "Empty file added",
+      "Decoded from UTF-16LE",
+    ]);
+  });
 });

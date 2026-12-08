@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import type { DetailsStore } from "../../app/details";
 import { fileDiffCalls } from "../../app/devStats";
-import type { FileDiffStore } from "../../app/fileDiff";
+import { diffKey, type FileDiffStore } from "../../app/fileDiff";
 import type { HistoryStore } from "../../app/history";
 import type { TabsStore } from "../../app/tabs";
 import { devDiff } from "../../diff/devDiff";
+import { comparisonBase } from "../../services/compare";
 import { NO_FOLDERS, visibleFileRows } from "../../services/fileTree";
 import { devAutoScroll, devLog } from "../../services/git";
 import { frameGaps, sleep, until } from "./devTab";
@@ -33,10 +34,14 @@ export function useDevDiffs(
   useEffect(() => {
     let stopped = false;
     const alive = () => !stopped;
-    const shown = () => {
+    // The diff of this file is done: the store holds its key and a result, and Monaco finished
+    // that pair (a text diff). The store key changes only after React's effect, so the wait
+    // compares with the key the selection will make (batch 2 review).
+    const shown = (key: string) => () => {
       const s = fileDiff.getState();
-      if (s.error || (s.diff && s.diff.state !== "text")) return s.diff !== null || !!s.error;
-      return s.diff !== null && devDiff.key === s.key;
+      if (s.key !== key) return false;
+      if (s.error || (s.diff && s.diff.state !== "text")) return true;
+      return s.diff !== null && devDiff.key === key;
     };
     void devAutoScroll().then(async (dev) => {
       if (!dev || dev.mode !== "diffs") return;
@@ -51,20 +56,31 @@ export function useDevDiffs(
       const keys = visibleFileRows(files, NO_FOLDERS, "").flatMap((r) =>
         r.type === "file" ? [r.key] : [],
       );
-      tabs.getState().selectFile(keys[0]);
-      await until(alive, shown, 60_000);
+      const base = comparisonBase(commit.parents, 0);
+      const load = async (fileKey: string) => {
+        tabs.getState().selectFile(fileKey);
+        return until(alive, shown(diffKey(commit.oid, base, fileKey)), 60_000);
+      };
+      if (!(await load(keys[0]))) {
+        devLog("diffs: the first file did not load; stopped");
+        return;
+      }
       if (dev.slow) {
+        let loads = 0;
         for (let i = 1; i <= dev.moves && alive(); i++) {
-          tabs.getState().selectFile(keys[i % keys.length]);
-          await until(alive, shown, 60_000);
-          if (i === 10 || (i % 50 === 0 && i < dev.moves)) {
+          if (!(await load(keys[i % keys.length]))) {
+            devLog(`diffs: file ${i} did not load in 60 s; stopped after ${loads} loads`);
+            return;
+          }
+          loads++;
+          if (loads === 10 || (loads % 50 === 0 && loads < dev.moves)) {
             await sleep(5000);
-            devLog(`diffs: memory sample after ${i} loads`);
+            devLog(`diffs: memory sample after ${loads} loads`);
             await sleep(10_000);
           }
         }
         await sleep(5000);
-        devLog(`diffs: memory sample after ${dev.moves} loads`);
+        devLog(`diffs: memory sample after ${loads} loads`);
         await sleep(10_000);
       } else {
         const idle = frameGaps();
@@ -79,7 +95,11 @@ export function useDevDiffs(
         }
         moving.stop();
         const during = fileDiffCalls.started - before.started;
-        await until(alive, shown, 60_000);
+        const last = keys[dev.moves % keys.length];
+        if (!(await until(alive, shown(diffKey(commit.oid, base, last)), 60_000))) {
+          devLog("diffs: the last file did not load in 60 s; stopped");
+          return;
+        }
         await sleep(1000);
         devLog(
           `diffs: ${dev.moves} moves in ${(performance.now() - start).toFixed(0)} ms; ` +

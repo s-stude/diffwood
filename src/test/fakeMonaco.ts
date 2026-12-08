@@ -4,14 +4,22 @@ import type { LineChange } from "../views/commit/DiffViewer";
 // browser). It records models, editors and options.
 export type FakeModel = { text: string; language: string; disposed: boolean; dispose: () => void };
 
+export type FakeViewModel = {
+  model: { original: FakeModel; modified: FakeModel };
+  disposed: boolean;
+  dispose: () => void;
+};
+
 export type FakeEditor = {
   options: Record<string, unknown>;
   model: { original: FakeModel; modified: FakeModel } | null;
+  viewModels: FakeViewModel[];
+  createViewModel: (m: { original: FakeModel; modified: FakeModel }) => FakeViewModel;
   disposed: boolean;
   changes: LineChange[];
   listeners: Set<() => void>;
   updateOptions: (o: Record<string, unknown>) => void;
-  setModel: (m: { original: FakeModel; modified: FakeModel } | null) => void;
+  setModel: (vm: FakeViewModel | null) => void;
   dispose: () => void;
   onDidUpdateDiff: (cb: () => void) => { dispose: () => void };
   getLineChanges: () => LineChange[];
@@ -25,6 +33,7 @@ export type FakeEditor = {
 
 export function fakeMonaco() {
   const models: FakeModel[] = [];
+  const order: string[] = [];
   const editors: FakeEditor[] = [];
   const monaco = {
     editor: {
@@ -35,6 +44,7 @@ export function fakeMonaco() {
           disposed: false,
           dispose: () => {
             m.disposed = true;
+            order.push("model");
           },
         };
         models.push(m);
@@ -44,12 +54,25 @@ export function fakeMonaco() {
         const e: FakeEditor = {
           options: { ...options },
           model: null,
+          viewModels: [],
+          createViewModel: (model) => {
+            const vm: FakeViewModel = {
+              model,
+              disposed: false,
+              dispose: () => {
+                vm.disposed = true;
+                order.push("view model");
+              },
+            };
+            e.viewModels.push(vm);
+            return vm;
+          },
           disposed: false,
           changes: [],
           listeners: new Set(),
           updateOptions: (o) => Object.assign(e.options, o),
-          setModel: (m) => {
-            e.model = m;
+          setModel: (vm) => {
+            e.model = vm ? vm.model : null;
           },
           dispose: () => {
             e.disposed = true;
@@ -87,6 +110,7 @@ export function fakeMonaco() {
     monaco,
     models,
     editors,
+    order,
     live: () => models.filter((m) => !m.disposed),
     loaded: { monaco, workers: { created: 0, terminated: 0 } },
   };

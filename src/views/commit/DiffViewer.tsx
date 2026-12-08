@@ -28,21 +28,16 @@ type Live = {
   loaded: Loaded;
   editor: MonacoEditor.IStandaloneDiffEditor;
   models: MonacoEditor.ITextModel[];
-  retired: MonacoEditor.ITextModel[];
-  timer: ReturnType<typeof setTimeout> | null;
+  viewModel: MonacoEditor.IDiffEditorViewModel | null;
   generation: number;
 };
 
-// The old pair goes one task after `setModel`: Monaco cancels the old diff when it disposes the
-// old view model, and a model that is gone before that makes the worker's answer empty, which
-// Monaco throws as "no diff result available" (docs/plans/m5a-diff.md, batch 2).
-function retire(l: Live, old: MonacoEditor.ITextModel[]) {
-  l.retired.push(...old);
-  if (l.timer !== null) return;
-  l.timer = setTimeout(() => {
-    l.timer = null;
-    for (const m of l.retired.splice(0)) m.dispose();
-  }, 0);
+// A raw model pair given to `setModel` makes a diff view model that the widget never disposes
+// (Monaco 0.58.0 `diffEditorWidget.js` `setModel`), so its diff computation and observers live on.
+// The view model is ours: made with `createViewModel` and disposed before its text models.
+function release(vm: MonacoEditor.IDiffEditorViewModel | null, models: MonacoEditor.ITextModel[]) {
+  vm?.dispose();
+  for (const m of models) m.dispose();
 }
 
 // `quitEarly` is not in the public type of the widget (docs/plans/m5a-diff.md, Monaco wrapper).
@@ -54,8 +49,9 @@ function quitEarly(editor: MonacoEditor.IStandaloneDiffEditor): boolean {
 }
 
 // One Monaco diff editor for the life of the commit view. Each file gets two new models (LF
-// text, language by file name); the old pair is disposed one task after `setModel`. Unmount
-// disposes the editor and all models; a load that ends after the unmount creates nothing.
+// text, language by file name) in a view model of ours; the old view model and pair are disposed
+// after `setModel`. Unmount disposes the editor, the view model and the models; a load that ends
+// after the unmount creates nothing.
 export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
@@ -71,7 +67,7 @@ export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
       if (!mounted || !host.current) return;
       devDiff.loaded = loaded;
       const editor = loaded.monaco.editor.createDiffEditor(host.current, DIFF_OPTIONS);
-      live.current = { loaded, editor, models: [], retired: [], timer: null, generation: 0 };
+      live.current = { loaded, editor, models: [], viewModel: null, generation: 0 };
       callbacks.current.onEditor?.(editor);
       setReady(true);
     });
@@ -81,9 +77,9 @@ export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
       live.current = null;
       if (!l) return;
       callbacks.current.onEditor?.(null);
+      l.editor.setModel(null);
       l.editor.dispose();
-      if (l.timer !== null) clearTimeout(l.timer);
-      for (const m of [...l.models, ...l.retired]) m.dispose();
+      release(l.viewModel, l.models);
     };
   }, []);
 
@@ -96,19 +92,23 @@ export default function DiffViewer({ input, mode, onDiff, onEditor }: Props) {
     if (!ready || !l) return;
     const generation = ++l.generation;
     const old = l.models;
+    const oldViewModel = l.viewModel;
     if (!input) {
       l.editor.setModel(null);
       l.models = [];
-      retire(l, old);
+      l.viewModel = null;
+      release(oldViewModel, old);
       return;
     }
     const { monaco } = l.loaded;
     const language = languageFor(monaco.languages.getLanguages(), input.path);
     const original = monaco.editor.createModel(toLF(input.original), language);
     const modified = monaco.editor.createModel(toLF(input.modified), language);
-    l.editor.setModel({ original, modified });
+    const viewModel = l.editor.createViewModel({ original, modified });
+    l.editor.setModel(viewModel);
     l.models = [original, modified];
-    retire(l, old);
+    l.viewModel = viewModel;
+    release(oldViewModel, old);
     const key = input.key;
     const sub = l.editor.onDidUpdateDiff(() => {
       if (live.current !== l || l.generation !== generation) return;

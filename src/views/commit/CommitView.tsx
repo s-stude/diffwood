@@ -50,7 +50,11 @@ function useSelectedDiff(tab: CommitTab | null, file: ChangedFile | null, fileDi
       fileDiff.getState().clear();
       return;
     }
-    if (!file) return;
+    if (!file) {
+      // A new commit with no file yet (loading, empty, shallow, an error): the old read stops.
+      fileDiff.getState().clear();
+      return;
+    }
     const base = comparisonBase(parents, 0);
     const path = { text: file.path, ...(file.pathBytes ? { bytes: file.pathBytes } : {}) };
     const oldPath =

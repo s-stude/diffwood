@@ -52,22 +52,21 @@ const KIND_NAME: Record<FileKind, string> = {
 export function diffNotices(diff: FileDiff, status: FileStatus): string[] {
   if (diff.state !== "text") return [];
   const { old, new: now } = diff;
+  return [...contentNotices(old, now, status), ...encodingNotices(old, now)];
+}
+
+function contentNotices(old: DiffSide | null, now: DiffSide | null, status: FileStatus): string[] {
   if (!old || !now) {
     const side = old ?? now;
     if (side && side.text === "" && side.kind !== "submodule") {
       return [old ? "Empty file deleted" : "Empty file added"];
     }
-    return encodingOf(side) === "windows-1252" ? [NOT_UTF8] : [];
+    return [];
   }
   const a = old.text ?? "";
   const b = now.text ?? "";
-  const ea = encodingOf(old);
-  const eb = encodingOf(now);
-  const encodingChanged = ea !== null && eb !== null && ea !== eb;
   if (a === b) {
-    if (encodingChanged) {
-      return [`Only the encoding changed: ${ENCODING_NAME[ea]} → ${ENCODING_NAME[eb]}`];
-    }
+    if (encodingOf(old) !== encodingOf(now)) return [];
     if (old.kind !== now.kind) {
       return [`Only the file mode changed: ${KIND_NAME[old.kind]} → ${KIND_NAME[now.kind]}`];
     }
@@ -76,22 +75,30 @@ export function diffNotices(diff: FileDiff, status: FileStatus): string[] {
   }
   const ka = eolKind(a);
   const kb = eolKind(b);
-  const notices: string[] = [];
-  if (toLF(a) === toLF(b)) {
-    notices.push(`Only line endings changed: ${EOL_NAME[ka]} → ${EOL_NAME[kb]}`);
-  } else if (ka === "mixed" || kb === "mixed") {
-    notices.push("Mixed line endings (shown as LF)");
-  } else if (ka !== "none" && kb !== "none" && ka !== kb) {
-    notices.push(`Line endings also changed: ${EOL_NAME[ka]} → ${EOL_NAME[kb]}`);
+  if (toLF(a) === toLF(b)) return [`Only line endings changed: ${EOL_NAME[ka]} → ${EOL_NAME[kb]}`];
+  if (ka === "mixed" || kb === "mixed") return ["Mixed line endings (shown as LF)"];
+  if (ka !== "none" && kb !== "none" && ka !== kb) {
+    return [`Line endings also changed: ${EOL_NAME[ka]} → ${EOL_NAME[kb]}`];
   }
-  if (encodingChanged) {
-    notices.push(`Encoding changed: ${ENCODING_NAME[ea]} → ${ENCODING_NAME[eb]}`);
-  } else if (ea === "windows-1252") {
-    notices.push(NOT_UTF8);
-  } else if (ea === "utf-16le" || ea === "utf-16be") {
-    notices.push(`Decoded from ${ENCODING_NAME[ea]}`);
+  return [];
+}
+
+// The encoding notices hold for every case above, also an added, deleted or unchanged file.
+function encodingNotices(old: DiffSide | null, now: DiffSide | null): string[] {
+  const ea = encodingOf(old);
+  const eb = encodingOf(now);
+  if (ea !== null && eb !== null && ea !== eb) {
+    const same = (old?.text ?? "") === (now?.text ?? "");
+    return [
+      same
+        ? `Only the encoding changed: ${ENCODING_NAME[ea]} → ${ENCODING_NAME[eb]}`
+        : `Encoding changed: ${ENCODING_NAME[ea]} → ${ENCODING_NAME[eb]}`,
+    ];
   }
-  return notices;
+  const e = ea ?? eb;
+  if (e === "windows-1252") return [NOT_UTF8];
+  if (e === "utf-16le" || e === "utf-16be") return [`Decoded from ${ENCODING_NAME[e]}`];
+  return [];
 }
 
 const NOT_UTF8 = "Shown as Windows-1252: the file is not valid UTF-8";
