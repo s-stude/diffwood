@@ -151,7 +151,7 @@ export type DevAutoScroll =
   | { mode: "end" | "sweep" | "details" }
   | { mode: "step"; steps: number; open: boolean }
   | { mode: "tab"; row: number; file: number; then: "back" | "close" | "step" | null }
-  | { mode: "diffs"; row: number; moves: number; slow: boolean }
+  | { mode: "diffs"; row: number; moves: number; slow: boolean; pause: boolean }
   | { mode: "tabs"; rows: number[]; file: number; line: number; close: boolean }
   | { mode: "tabs-max"; count: number }
   | { mode: "parent"; row: number; parent: number | null }
@@ -161,13 +161,14 @@ export type DevAutoScroll =
 export async function devAutoScroll(): Promise<DevAutoScroll> {
   const mode = await devCall<string | null>("dev_autoscroll", {}, null);
   if (mode === "end" || mode === "sweep" || mode === "details") return { mode };
-  const diffs = /^diffs:(\d+)(?::(\d+))?(:slow)?$/.exec(mode ?? "");
+  const diffs = /^diffs:(\d+)(?::(\d+))?(:slow)?(:pause)?$/.exec(mode ?? "");
   if (diffs) {
     return {
       mode: "diffs",
       row: Number(diffs[1]),
       moves: Number(diffs[2] ?? 100),
       slow: !!diffs[3],
+      pause: !!diffs[4],
     };
   }
   const limit = /^limit:(\d+):(\d+)$/.exec(mode ?? "");

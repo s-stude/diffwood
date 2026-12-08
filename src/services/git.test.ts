@@ -55,3 +55,30 @@ describe("commands", () => {
     ]);
   });
 });
+
+describe("devAutoScroll", () => {
+  it("parses the diffs mode with :slow and :pause", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const mock = vi.mocked(invoke);
+    const { devAutoScroll } = await import("./git");
+    const parse = async (mode: string) => {
+      mock.mockResolvedValueOnce(mode);
+      return devAutoScroll();
+    };
+    expect(await parse("diffs:0:200:slow:pause")).toEqual({
+      mode: "diffs",
+      row: 0,
+      moves: 200,
+      slow: true,
+      pause: true,
+    });
+    expect(await parse("diffs:1")).toEqual({
+      mode: "diffs",
+      row: 1,
+      moves: 100,
+      slow: false,
+      pause: false,
+    });
+    expect(await parse("diffs:1:pause:slow")).toBeNull();
+  });
+});

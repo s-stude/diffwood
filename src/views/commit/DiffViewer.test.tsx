@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { change, fakeMonaco } from "../../test/fakeMonaco";
+import { FOLD_MAX_CHANGES } from "../../diff/options";
 import DiffViewer, { type DiffInput, type DiffResult } from "./DiffViewer";
 
 let fake = fakeMonaco();
@@ -49,7 +50,7 @@ describe("DiffViewer", () => {
       ignoreTrimWhitespace: false,
       useInlineViewWhenSpaceIsLimited: false,
       renderSideBySide: true,
-      hideUnchangedRegions: { enabled: true, contextLineCount: 3 },
+      hideUnchangedRegions: { enabled: false, contextLineCount: 3 },
       renderMarginRevertIcon: false,
     });
     expect(fake.live().map((m) => [m.text, m.language])).toEqual([
@@ -112,5 +113,24 @@ describe("DiffViewer", () => {
     expect(results).toEqual([]);
     editor.fire();
     expect(results).toEqual([{ key: "2", changes: editor.changes, quitEarly: false }]);
+  });
+
+  it("hides unchanged regions after the diff only up to FOLD_MAX_CHANGES changes", async () => {
+    const folded = () =>
+      (fake.editors[0].options.hideUnchangedRegions as { enabled: boolean }).enabled;
+    const many = (n: number) => Array.from({ length: n }, (_, i) => change(i * 10 + 1, i * 10 + 1));
+    const view = render(<DiffViewer input={input("1", "a", "b")} mode="split" />);
+    await loaded();
+    const editor = fake.editors[0];
+    expect(folded()).toBe(false);
+    editor.changes = many(FOLD_MAX_CHANGES);
+    editor.fire();
+    expect(folded()).toBe(true);
+    view.rerender(<DiffViewer input={input("2", "c", "d")} mode="split" />);
+    expect(folded()).toBe(false);
+    editor.changes = many(FOLD_MAX_CHANGES + 1);
+    editor.fire();
+    expect(folded()).toBe(false);
+    expect(editor.options.hideUnchangedRegions).toEqual({ enabled: false, contextLineCount: 3 });
   });
 });

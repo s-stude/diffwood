@@ -8,6 +8,7 @@ import { NO_FOLDERS, visibleFileRows } from "../../services/fileTree";
 import { devDiff } from "../../diff/devDiff";
 import { devAutoScroll, devCloseTab, devLog } from "../../services/git";
 import { frameGaps, sleep, until } from "./devTab";
+import { fileDiffCalls } from "../../app/devStats";
 
 const monacoCounts = () => {
   const m = devDiff.loaded;
@@ -58,6 +59,7 @@ export function useDevTabs(
         ];
         if (!file || file.type !== "file") return;
         const gaps = frameGaps();
+        const calls = fileDiffCalls.started;
         const start = performance.now();
         tabs.getState().selectFile(file.key);
         const key = `${commit.oid}\u0000${comparisonBase(commit.parents, 0) ?? ""}\u0000${file.key}`;
@@ -75,7 +77,9 @@ export function useDevTabs(
           `limit: ${file.file.path} state ${f.diff?.state ?? f.error?.code ?? "none"}` +
             `${ok ? "" : " (timeout)"} after ${at.toFixed(0)} ms; lines ` +
             `${f.diff?.old?.lines ?? "-"} / ${f.diff?.new?.lines ?? "-"}; longest frame ` +
-            `${gaps.longest().toFixed(0)} ms`,
+            `${gaps.longest().toFixed(0)} ms; get_file_diff calls ${fileDiffCalls.started - calls}, ` +
+            `last started at ${(fileDiffCalls.startedAt - start).toFixed(0)} ms, settled at ` +
+            `${(fileDiffCalls.settledAt - start).toFixed(0)} ms`,
         );
         return;
       }
@@ -158,6 +162,7 @@ export function useDevTabs(
           if (from !== "history") before.set(from, place());
           const start = performance.now();
           const view = to === "history" ? null : tabs.getState().tabs.get(to)?.view;
+          const gaps = frameGaps();
           tabs.getState().activate(to);
           if (to === "history") {
             await sleep(500);
@@ -172,12 +177,14 @@ export function useDevTabs(
               from === "history" ? 0 : (view ? devDiff.restoredAt : devDiff.at) - start
             ).toFixed(0);
             await sleep(300);
+            gaps.stop();
             devLog(
               `tabs: switch to ${to.slice(0, 7)} (${ok ? "restored" : "not restored"} after ${ms} ms); ` +
                 `before ${before.get(to) ?? "-"}; after ${place()}; ` +
-                `file ${tabs.getState().tabs.get(to)?.fileKey}`,
+                `file ${tabs.getState().tabs.get(to)?.fileKey}; longest frame ${gaps.longest().toFixed(0)} ms`,
             );
           }
+          gaps.stop();
           from = to;
           await sleep(500);
         }

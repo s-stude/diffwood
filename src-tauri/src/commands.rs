@@ -216,7 +216,7 @@ pub fn dev_open_path() -> Option<String> {
 // N times (300) at 33 ms; step-closed[:N] starts the moves with the drawer closed;
 // GITVIEW_AUTOSCROLL=details selects each of the first 10 commits and times its drawer.
 // GITVIEW_AUTOSCROLL=tab:N[:F][:back|:close|:step] opens row N in the commit tab and selects file F (M5a);
-// diffs:N[:K][:slow] moves the file selection of the commit tab (M5a measurements).
+// diffs:N[:K][:slow][:pause] moves the file selection of the commit tab (M5a measurements).
 // tabs:R1,R2,R3[:F][:L][:close] and tabs-max:R open several commit tabs; parent:N[:P] switches
 // the parent of a merge; limit:N:F times a file near the line limit (M5b).
 // Returns "end", "sweep", "step[:N]", "step-closed[:N]", "details", "tab:…" or nothing.
@@ -290,6 +290,7 @@ fn is_diffs_mode(v: &str) -> bool {
     let Some(rest) = v.strip_prefix("diffs:") else {
         return false;
     };
+    let rest = rest.strip_suffix(":pause").unwrap_or(rest);
     let rest = rest.strip_suffix(":slow").unwrap_or(rest);
     let parts: Vec<&str> = rest.split(':').collect();
     (1..=2).contains(&parts.len()) && parts.iter().all(|p| p.parse::<u32>().is_ok())
@@ -399,10 +400,24 @@ mod tests {
 
     #[test]
     fn diffs_modes() {
-        for ok in ["diffs:0", "diffs:0:100", "diffs:1:200:slow", "diffs:2:slow"] {
+        for ok in [
+            "diffs:0",
+            "diffs:0:100",
+            "diffs:1:200:slow",
+            "diffs:2:slow",
+            "diffs:0:200:slow:pause",
+            "diffs:0:pause",
+        ] {
             assert!(is_diffs_mode(ok), "{ok}");
         }
-        for bad in ["diffs", "diffs:x", "diffs:1:2:3", "diffs:1:slow:2"] {
+        for bad in [
+            "diffs",
+            "diffs:x",
+            "diffs:1:2:3",
+            "diffs:1:slow:2",
+            "diffs:1:pause:slow",
+            "diffs:1:2:pause:pause",
+        ] {
             assert!(!is_diffs_mode(bad), "{bad}");
         }
     }

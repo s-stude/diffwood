@@ -3,7 +3,7 @@ import type { editor as MonacoEditor } from "monaco-editor/editor";
 import type { DiffMode } from "../../app/tabs";
 import { languageFor, loadMonaco, type Loaded } from "../../diff/monaco";
 import { devDiff } from "../../diff/devDiff";
-import { DIFF_OPTIONS } from "../../diff/options";
+import { DIFF_OPTIONS, FOLD_MAX_CHANGES } from "../../diff/options";
 import { toLF } from "../../services/diffText";
 
 // `owner` is the commit tab the pair belongs to (docs/plans/m5b-tabs.md, Design → Shared editor).
@@ -64,7 +64,12 @@ type Live = {
   viewModel: MonacoEditor.IDiffEditorViewModel | null;
   generation: number;
   pair: Pair | null;
+  folded: boolean;
 };
+
+const folding = (enabled: boolean) => ({
+  hideUnchangedRegions: { ...DIFF_OPTIONS.hideUnchangedRegions, enabled },
+});
 
 // A raw model pair given to `setModel` makes a diff view model that the widget never disposes
 // (Monaco 0.58.0 `diffEditorWidget.js` `setModel`), so its diff computation and observers live on.
@@ -89,7 +94,9 @@ function quitEarly(editor: MonacoEditor.IStandaloneDiffEditor): boolean {
 // still pending. A new pair whose key equals the owner's saved view is restored in order C: the
 // diff editor state after the first diff, then both editor states again in the next frame, after a
 // re-check (docs/plans/m5b-tabs.md, Research). Unmount disposes the editor, the view model and the
-// models; a load that ends after the unmount creates nothing.
+// models; a load that ends after the unmount creates nothing. Unchanged regions are hidden only
+// after the first diff of a pair, and only up to FOLD_MAX_CHANGES changes; a new pair starts with
+// them shown, so no region of the old pair is folded again (docs/plans/m5b-tabs.md, Decisions).
 export default function DiffViewer({
   input,
   sides = null,
@@ -114,8 +121,19 @@ export default function DiffViewer({
     void loadMonaco().then((loaded) => {
       if (!mounted || !host.current) return;
       devDiff.loaded = loaded;
-      const editor = loaded.monaco.editor.createDiffEditor(host.current, DIFF_OPTIONS);
-      live.current = { loaded, editor, models: [], viewModel: null, generation: 0, pair: null };
+      const editor = loaded.monaco.editor.createDiffEditor(host.current, {
+        ...DIFF_OPTIONS,
+        ...folding(false),
+      });
+      live.current = {
+        loaded,
+        editor,
+        models: [],
+        viewModel: null,
+        generation: 0,
+        pair: null,
+        folded: false,
+      };
       devDiff.editor = editor;
       callbacks.current.onEditor?.(editor);
       setReady(true);
@@ -167,6 +185,10 @@ export default function DiffViewer({
     const modified = monaco.editor.createModel(toLF(input.modified), language);
     const viewModel = l.editor.createViewModel({ original, modified });
     l.editor.setModel(viewModel);
+    if (l.folded) {
+      l.editor.updateOptions(folding(false));
+      l.folded = false;
+    }
     l.models = [original, modified];
     l.viewModel = viewModel;
     release(oldViewModel, old);
@@ -191,6 +213,10 @@ export default function DiffViewer({
       callbacks.current.onDiff?.({ key: pair.key, changes, quitEarly: quitEarly(l.editor) });
       if (pair.diffed) return;
       pair.diffed = true;
+      if (changes.length <= FOLD_MAX_CHANGES) {
+        l.editor.updateOptions(folding(true));
+        l.folded = true;
+      }
       const view = pair.restore;
       if (!view) return;
       const state = view.state as MonacoEditor.IDiffEditorViewState;

@@ -12,6 +12,7 @@ import { frameGaps, sleep, until } from "./devTab";
 
 const STEP_MS = 33;
 const IDLE_FRAMES = 120;
+const PAUSE_MS = 120_000;
 
 const pct = (xs: number[], p: number) =>
   [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))] ?? 0;
@@ -25,6 +26,9 @@ const stats = (xs: number[]) =>
 // reference, and Monaco's models, editors and workers after the mode closes the tab.
 // `diffs:N:K:slow` loads K files one after the other, each shown before the next, and logs
 // "memory sample" lines after 10 and after K loads (5 s wait each) for an RSS sample.
+// `:pause` (M5b heap check) loads files 1…10, shows file 0 and pauses ("paused at 10"), loads
+// files 11…K, shows file 0 and pauses ("paused at K"), then closes the tab and pauses again
+// ("paused after close"), so the first two heap samples see the same live state.
 export function useDevDiffs(
   store: HistoryStore,
   tabs: TabsStore,
@@ -63,6 +67,36 @@ export function useDevDiffs(
       };
       if (!(await load(keys[0]))) {
         devLog("diffs: the first file did not load; stopped");
+        return;
+      }
+      if (dev.pause) {
+        const pause = async (what: string) => {
+          await sleep(2000);
+          devLog(`diffs: paused ${what}`);
+          await sleep(PAUSE_MS);
+        };
+        for (let i = 1; i <= dev.moves && alive(); i++) {
+          if (!(await load(keys[i % keys.length]))) {
+            devLog(`diffs: file ${i} did not load in 60 s; stopped`);
+            return;
+          }
+          if (i === 10 || i === dev.moves) {
+            if (!(await load(keys[0]))) {
+              devLog("diffs: file 0 did not load again; stopped");
+              return;
+            }
+            await pause(`at ${i}`);
+          }
+        }
+        tabs.getState().close();
+        await sleep(5000);
+        await pause("after close");
+        const m = devDiff.loaded;
+        devLog(
+          `diffs done: models ${m?.monaco.editor.getModels().length ?? -1}, diff editors ` +
+            `${m?.monaco.editor.getDiffEditors().length ?? -1}, workers ` +
+            `${m ? m.workers.created - m.workers.terminated : -1}`,
+        );
         return;
       }
       if (dev.slow) {

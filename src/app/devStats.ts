@@ -24,11 +24,20 @@ export function countedDetails(
 }
 
 // The same counts for get_file_diff (docs/plans/completed/m5a-diff.md, Measurements).
-export const fileDiffCalls = { started: 0, finished: 0, cancelled: 0, failed: 0 };
+// `startedAt` / `settledAt` are performance.now() of the last call's start and end (M5b limits).
+export const fileDiffCalls = {
+  started: 0,
+  finished: 0,
+  cancelled: 0,
+  failed: 0,
+  startedAt: 0,
+  settledAt: 0,
+};
 
 export function countedFileDiff(get: FileDiffDeps["getFileDiff"]): FileDiffDeps["getFileDiff"] {
   return async (...args) => {
     fileDiffCalls.started++;
+    fileDiffCalls.startedAt = performance.now();
     try {
       const d = await get(...args);
       fileDiffCalls.finished++;
@@ -38,6 +47,8 @@ export function countedFileDiff(get: FileDiffDeps["getFileDiff"]): FileDiffDeps[
       if (code === "cancelled") fileDiffCalls.cancelled++;
       else fileDiffCalls.failed++;
       throw err;
+    } finally {
+      fileDiffCalls.settledAt = performance.now();
     }
   };
 }

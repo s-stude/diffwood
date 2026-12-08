@@ -243,6 +243,7 @@ The tab work adds one gate: 20 open tabs (small commits, shared editor) cost ≤
 - `GITVIEW_AUTOSCROLL=limit:N:F`: open row N, file F; log the state (`too_many_lines`, `too_large`) and the time.
 - `GITVIEW_KEYLOG=1`: the key log (above).
 - `diffs:N[:K][:slow][:pause]` (M5a, plus `:pause` for the heap procedure above).
+- `parent:N[:P]` (Task 3) and `tab:N:F:step` (Task 5).
 
 ### Measurements (Task 6)
 
@@ -366,7 +367,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 #### Steps:
 
-1. [ ] Measure all gates (Design → Measurements) in the packaged measurement bundle; the Chromium heap comparison; numbers into Decisions; a miss gets a fix or a recorded decision.
+1. [x] Measure all gates (Design → Measurements) in the packaged measurement bundle; the Chromium heap comparison; numbers into Decisions; a miss gets a fix or a recorded decision.
 2. [ ] Ask the user for the Safari heap snapshots and the key log (User checks); record the results; close or keep the ⌥ arrows backlog item by the result.
 3. [ ] Roadmap: M5b status and plan link; Deferred items moved to M6 or the backlog (with the user's agreement).
 
@@ -421,6 +422,17 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 1 checks, measurement bundle: `tabs:0,1,2:0:200:close` on `tmp/fixtures/history-50k` (the probe repository has only 2 commits) logged 3 tabs, then 2, 1, 0 after the three Rust `close-tab` events, then 0 models and 0 diff editors; `tabs-max:21` logged 20 tabs and the notice; screenshot `tmp/m5b-t1/max.png` [code-trace+agent-check]. Agent.
 
 - Codex approved the plan after round 3 (chat-009 msg-008), with no Critical or Major finding left. Peer.
+- Task 6, long frame of the 199 999-line file (Task 4 miss: 1 307 ms packaged). Cause: with `hideUnchangedRegions` on, Monaco 0.58.0 makes one `CollapsedCodeOverlayWidget` per hidden region, and each `addWidget` calls `_updateMaxMinWidth`, which scans all widgets, so the cost grows with the square of the region count (the fixture has 2 985 changes) [code-trace+agent-check: Chromium CPU profile of the unminified build, `tmp/m5b-t6/prof.cpuprofile`: 1 109 ms in `CollapsedCodeOverlayWidget` creation, 786 ms self time in `_updateMaxMinWidth`]. The headless probe of the plan research had no such frame, so the cost is the change count, not the line count. Longest frame by change count before the fix, 100 000-line file, headless [code-trace+agent-check: `tmp/m5b-t6/regions-before.txt`]: WebKit 500 → 189 ms, 1 000 → 365 ms, 1 500 → 660 ms, 2 000 → 901 ms, 3 000 → 1 691 ms (Chromium 117 / 250 / 467 / 700 / 1 467 ms). **Fix:** the editor starts each pair with hidden regions off; after the pair's first diff it turns them on only when the diff has ≤ `FOLD_MAX_CHANGES` = 1 000 changes (`src/diff/options.ts`, `DiffViewer.tsx`). Monaco computes the regions also while the option is off, and the option only decides whether they show (`diffEditorViewModel` `unchangedRegions`), so turning it on in the diff handler, before the restore of order C, folds at once [code-trace]. Above 1 000 changes the unchanged lines stay shown (no notice). After the fix, headless [code-trace+agent-check: `tmp/m5b-t6/regions-after.txt`]: 1 000 changes 406 ms (WebKit) / 267 ms (Chromium), 3 000 changes 87 / 67 ms, the 199 999-line file 125 / 117 ms. Agent.
+- Task 6 measurements, measurement bundle after the fix, window in front [code-trace+agent-check: logs in `tmp/m5b-t6/`]:
+  - **Lines:** `limit:0:0` on `tmp/fixtures/diff-lines`: the 199 999-line file is text after 851 / 871 / 862 ms, longest frame 214 / 221 / 212 ms (gates 3 s, 500 ms: pass). `limit:0:1`: "too many lines" after 166 / 165 / 276 ms (gate 300 ms: pass); the call itself starts at ~50 ms (the store delay) and settles at ~150 ms. The Task 4 value 349 ms did not come again. Logs `limit-{0,1}-{1,2,3}.log`.
+  - **Tab switch:** new fixture `tmp/fixtures/tabs-text` (three commits, each changes one 5 000-line text file every 40 lines; Codex chat-010 asked for three text diffs with a non-zero scroll), `tabs:0,1,2:0:200`: restore after the switch 247–264 ms, first visible line 200 / scrollTop 732 before and after on every return, longest frame 17–52 ms, in 3 of 3 valid runs (gate 300 ms: pass). One more run had no animation frames at all (window not in front: longest frame 0 ms, restore never ran) and was repeated. Logs `tabs-{2,3,4}.log`; the dev mode now logs the longest frame per switch.
+  - **Parent switch:** `parent:0:1` on `history-50k` (merge `b318c73`): 288 / 272 / 276 ms (gate 500 ms: pass).
+  - **Tabs:** `tabs-max:21` gave 20 tabs and the notice (Task 1). WebContent RSS, `tabs-max:1` / `tabs-max:20` on `history-50k`, 3 pairs: 120 / 124, 186 / 137, 117 / 140 MB, so 20 tabs minus 1 tab = +4, −49, +22 MB (gate 50 MB: pass). RSS varies by ±35 MB between runs of the same mode. Script `run-rss.sh`.
+  - **Regression** `diffs:0:100` on `diff-large`, 2 runs: 0 `get_file_diff` calls during the moves, 1 after, frame p95 18 / 19 ms against idle 18 ms (+1 / +0 ms), 0 models, editors, workers after the close, no Git process 1 s later (pass).
+  - **Bundle:** main chunk 378.16 kB against M5a 361.9 kB = +4.5 % (gate +5 %: pass, little margin).
+- Task 6, heap check in headless Chromium (`tmp/m5b-heap/heap.cjs`: the check harness with CDP; `diffs:0:200:slow:pause` on the M5a dump `tmp/m5a-t6/data`; GC twice, `Runtime.getHeapUsage` and a heap snapshot at each pause; the editor worker through `Target.setAutoAttach`) [code-trace+agent-check: `chromium-plain.log`, `summary-chromium-plain.txt`]: page heap 15.6 MB at 10 loads, 17.3 MB at 200 loads (+1.7 MB; gate 10 MB: pass), 15.4 MB after the close; worker 0.8 MB at both pauses, and it is gone after the close. Counts by constructor (unminified build, so class names stay; a minified run gave the same heap sizes): `TextModel` 2 → 2 → 0, `DiffEditorViewModel` 1 → 1 → 0, `StandaloneDiffEditor2` 1 → 1 → 0, `PieceTreeTextBuffer` 2 → 2 → 0, `DisposableStore` 397 → 397 → 148; no type grows with the loads; 0 detached DOM nodes. The one `DiffEditorWidget` and `CodeEditorWidget` left after the close are the class prototypes (held by `StandaloneDiffEditor2.prototype`), not instances (`who.cjs`). The largest growth from 10 to 200 is Blink's resource timing data (~0.3 MB). Result: no growing retention found in the measured heaps (page, and worker in Chromium). Agent.
+- Task 6 tools: `dev-options` now turns on `tauri/devtools` (the measurement bundle is inspectable in Safari); the normal build has no `devtools` feature [code-trace+agent-check: `cargo tree -e features -i tauri` with and without `--features dev-options`]. Dev mode suffix `:pause` (`diffs:N[:K][:slow][:pause]`; "paused at 10", "paused at K", "paused after close", 120 s each). `fileDiffCalls` keeps the start and end time of the last call for the `limit:` log. Agent.
+- Codex review of Tasks 4–5 (chat-011 msg-003), both Minor, accepted after the failing probes [code-trace+agent-check]: a file return without a saved view brought back the old change index → the navigation state resets when the comparison key changes, and a restored view sets its change also when null; the step callback stayed in `devDiff.step` and the parent's ref after an unmount → cleared in the effect cleanup. Fix `33c7927`. Codex approved Tasks 4–5 and the fix (msg-005). Peer.
 
 ## Deferred
 
@@ -428,6 +440,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - A diff cache (M5a Deferred): a tab switch reads the file again (65–75 ms).
 - Tab reorder by drag, middle-click close, "close other tabs": not in the roadmap or the mock.
 - Inline mode keeps one empty removed line for an added file (Design → Commit view).
+- A file with more than 1 000 changes shows its unchanged lines (no folding) and no notice says why (Decisions, Task 6). A notice, or folding without Monaco's per-region widgets, can come later.
 - Other backlog items (`details-drawer-has-no-cache.md`, `drawer-has-no-file-filter.md`, `drawer-open-long-frame.md`, `drawer-shows-no-time-zone-signature-or-notes.md`, `webcontent-memory-grows-130mb-with-50k-commits.md`, `app-icon-git-logo-with-fork.md`): out of M5b scope; the M5b heap tooling (inspectable measurement bundle) can serve the 50k-commit memory item later.
 - `locate.rs` timing test (M5a Deferred): unchanged.
 
