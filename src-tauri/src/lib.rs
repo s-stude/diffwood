@@ -57,6 +57,7 @@ pub fn run() {
             commands::get_file_diff,
             commands::close_file_diff,
             commands::settings_status,
+            commands::third_party_notices,
             commands::dev_open_path,
             commands::dev_autoscroll,
             commands::dev_log,

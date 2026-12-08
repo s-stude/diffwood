@@ -137,3 +137,17 @@ describe("the repository menu behind a panel", () => {
     expect(screen.queryByRole("menu")).not.toBeNull();
   });
 });
+
+describe("NoticesView", () => {
+  it("shows the bundled text, or the error", async () => {
+    const { default: NoticesView } = await import("./NoticesView");
+    const close = vi.fn();
+    const { unmount } = render(
+      <NoticesView onClose={close} load={async () => "THIRD-PARTY NOTICES — x"} />,
+    );
+    expect(await screen.findByText("THIRD-PARTY NOTICES — x")).toBeTruthy();
+    unmount();
+    render(<NoticesView onClose={close} load={() => Promise.reject(new Error("gone"))} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("The notices could not be read.");
+  });
+});

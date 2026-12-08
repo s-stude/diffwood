@@ -4,6 +4,7 @@ import { isModalOpen, modalStore } from "./modal";
 export const OPEN_REPOSITORY_EVENT = "open-repository";
 export const REFRESH_EVENT = "refresh";
 export const SHOW_SHORTCUTS_EVENT = "show-shortcuts";
+export const SHOW_NOTICES_EVENT = "show-notices";
 
 type Deps = { chooseAndOpen: () => Promise<void>; history: () => HistoryStore | null };
 
@@ -22,5 +23,6 @@ export function menuHandlers(deps: Deps): Record<string, () => void> {
       if (store && !store.getState().loadingRefs) void store.getState().refresh();
     },
     [SHOW_SHORTCUTS_EVENT]: () => modalStore.getState().toggle("shortcuts"),
+    [SHOW_NOTICES_EVENT]: () => modalStore.getState().toggle("notices"),
   };
 }

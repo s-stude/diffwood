@@ -12,7 +12,13 @@ pub const CLOSE_WINDOW: &str = "close-window";
 pub const OPEN_REPOSITORY: &str = "open-repository";
 pub const REFRESH: &str = "refresh";
 pub const SHOW_SHORTCUTS: &str = "show-shortcuts";
-pub const PAGE_EVENTS: &[&str] = &[CLOSE_TAB, OPEN_REPOSITORY, REFRESH, SHOW_SHORTCUTS];
+pub const SHOW_NOTICES: &str = "show-notices";
+pub const PAGE_EVENTS: &[&str] = &[CLOSE_TAB, OPEN_REPOSITORY, REFRESH, SHOW_SHORTCUTS, SHOW_NOTICES];
+
+// CC BY 3.0 attribution of the app icon (docs/third-party-notices.md); the same text is in
+// scripts/third-party-notices.mjs (a test compares them).
+pub const ICON_ATTRIBUTION: &str = "App icon based on the Git Logo by Jason Long, licensed under CC BY 3.0 \
+(https://creativecommons.org/licenses/by/3.0/). Changed: a fork symbol added, colors and shape adapted.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Predefined {
@@ -62,6 +68,10 @@ pub enum Item {
         text: &'static str,
         accelerator: &'static str,
     },
+    Plain {
+        id: &'static str,
+        text: &'static str,
+    },
 }
 
 impl Item {
@@ -69,6 +79,7 @@ impl Item {
         match self {
             Item::Predefined(p) => p.accelerator(),
             Item::Custom { accelerator, .. } => Some(accelerator),
+            Item::Plain { .. } => None,
         }
     }
 }
@@ -139,11 +150,17 @@ pub fn spec(app_name: &'static str) -> Vec<SubmenuSpec> {
         },
         SubmenuSpec {
             text: "Help",
-            items: vec![Item::Custom {
-                id: SHOW_SHORTCUTS,
-                text: "Keyboard Shortcuts",
-                accelerator: "CmdOrCtrl+/",
-            }],
+            items: vec![
+                Item::Custom {
+                    id: SHOW_SHORTCUTS,
+                    text: "Keyboard Shortcuts",
+                    accelerator: "CmdOrCtrl+/",
+                },
+                Item::Plain {
+                    id: SHOW_NOTICES,
+                    text: "Third-Party Notices",
+                },
+            ],
         },
     ]
 }
@@ -152,14 +169,11 @@ fn build_item<R: Runtime>(app: &AppHandle<R>, item: Item) -> tauri::Result<Box<d
     let h = app;
     Ok(match item {
         Item::Custom { id, text, accelerator } => Box::new(MenuItem::with_id(h, id, text, true, Some(accelerator))?),
+        Item::Plain { id, text } => Box::new(MenuItem::with_id(h, id, text, true, None::<&str>)?),
         Item::Predefined(kind) => Box::new(match kind {
             Predefined::About => {
                 let info = app.package_info();
-                let metadata = AboutMetadata {
-                    name: Some(info.name.clone()),
-                    version: Some(info.version.to_string()),
-                    ..Default::default()
-                };
+                let metadata = about_metadata(&info.name, &info.version.to_string());
                 PredefinedMenuItem::about(h, None, Some(metadata))?
             }
             Predefined::Services => PredefinedMenuItem::services(h, None)?,
@@ -179,6 +193,16 @@ fn build_item<R: Runtime>(app: &AppHandle<R>, item: Item) -> tauri::Result<Box<d
             Predefined::Separator => PredefinedMenuItem::separator(h)?,
         }),
     })
+}
+
+// The About panel: name, version and the icon attribution (muda shows `credits` on macOS).
+pub fn about_metadata(name: &str, version: &str) -> AboutMetadata<'static> {
+    AboutMetadata {
+        name: Some(name.to_string()),
+        version: Some(version.to_string()),
+        credits: Some(ICON_ATTRIBUTION.to_string()),
+        ..Default::default()
+    }
 }
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -332,10 +356,27 @@ mod tests {
     #[test]
     fn every_custom_item_but_close_window_sends_a_page_event() {
         for item in spec("GitView").into_iter().flat_map(|s| s.items) {
-            if let Item::Custom { id, .. } = item {
+            if let Item::Custom { id, .. } | Item::Plain { id, .. } = item {
                 assert_eq!(PAGE_EVENTS.contains(&id), id != CLOSE_WINDOW, "{id}");
             }
         }
+    }
+
+    #[test]
+    fn about_has_the_icon_attribution() {
+        let m = about_metadata("GitView", "1.0.0");
+        assert_eq!(m.credits.as_deref(), Some(ICON_ATTRIBUTION));
+        assert!(ICON_ATTRIBUTION.contains("Jason Long") && ICON_ATTRIBUTION.contains("CC BY 3.0"));
+        assert_eq!(m.version.as_deref(), Some("1.0.0"));
+    }
+
+    #[test]
+    fn help_has_the_notices_item_without_a_key() {
+        let help = spec("GitView").into_iter().find(|s| s.text == "Help").unwrap().items;
+        assert!(help.contains(&Item::Plain {
+            id: SHOW_NOTICES,
+            text: "Third-Party Notices"
+        }));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { homeDir } from "@tauri-apps/api/path";
 import Notice from "../components/Notice";
+import NoticesView from "../components/NoticesView";
 import ShortcutsHelp from "../components/ShortcutsHelp";
 import TitleBar from "../components/TitleBar";
 import { devAutoScroll, devLog, devMenuEvent, devRefreshSeconds } from "../services/git";
@@ -126,6 +127,7 @@ export default function App() {
       {modal === "shortcuts" ? (
         <ShortcutsHelp onClose={() => modalStore.getState().close()} />
       ) : null}
+      {modal === "notices" ? <NoticesView onClose={() => modalStore.getState().close()} /> : null}
     </>
   );
 }

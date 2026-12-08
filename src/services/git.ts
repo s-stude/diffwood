@@ -207,6 +207,10 @@ export function devCloseTab(): Promise<null> {
   return devCall("dev_close_tab", {}, null);
 }
 
+export function thirdPartyNotices(): Promise<string> {
+  return call("third_party_notices", {}, "The notices could not be read.");
+}
+
 // Sends the event of a menu item from Rust (dev mode `menu:<event>`).
 export function devMenuEvent(event: string): Promise<null> {
   return devCall("dev_menu_event", { event }, null);

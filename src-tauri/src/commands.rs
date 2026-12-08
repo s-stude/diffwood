@@ -198,6 +198,24 @@ pub fn shutdown(history: &History, details: &DetailsSlots, diffs: &FileDiffs) {
 
 pub struct SettingsState(pub Preflight);
 
+pub const NOTICES_FILE: &str = "THIRD-PARTY-NOTICES.txt";
+
+// The bundled third-party notices (Contents/Resources/THIRD-PARTY-NOTICES.txt), for the Help panel.
+#[tauri::command]
+pub async fn third_party_notices<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> AppResult<String> {
+    use tauri::Manager;
+    let dir = app.path().resource_dir().map_err(|e| {
+        AppError::new(ErrorCode::GitFailed, "The notices file could not be found.").with_detail(e.to_string())
+    })?;
+    blocking(move || read_notices(&dir)).await
+}
+
+pub fn read_notices(dir: &std::path::Path) -> AppResult<String> {
+    std::fs::read_to_string(dir.join(NOTICES_FILE)).map_err(|e| {
+        AppError::new(ErrorCode::GitFailed, "The notices file could not be read.").with_detail(e.to_string())
+    })
+}
+
 #[tauri::command]
 pub fn settings_status(state: State<'_, SettingsState>) -> Preflight {
     state.0.clone()
@@ -466,6 +484,14 @@ mod tests {
         for bad in ["1280", "x800", "960x640@552", "960x640@a,1", "960x640@"] {
             assert_eq!(parse_window(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn notices_are_read_from_the_resource_folder() {
+        let t = crate::test_support::tempdir();
+        assert!(super::read_notices(t.path()).is_err());
+        std::fs::write(t.path().join(super::NOTICES_FILE), "THIRD-PARTY NOTICES").unwrap();
+        assert_eq!(super::read_notices(t.path()).unwrap(), "THIRD-PARTY NOTICES");
     }
 
     #[test]
