@@ -7,7 +7,7 @@ import { comparisonBase } from "../../services/compare";
 import { NO_FOLDERS, visibleFileRows } from "../../services/fileTree";
 import { devDiff } from "../../diff/devDiff";
 import { devAutoScroll, devCloseTab, devLog } from "../../services/git";
-import { sleep, until } from "./devTab";
+import { frameGaps, sleep, until } from "./devTab";
 
 const monacoCounts = () => {
   const m = devDiff.loaded;
@@ -46,6 +46,39 @@ export function useDevTabs(
       return commit;
     };
     void devAutoScroll().then(async (dev) => {
+      if (dev?.mode === "limit") {
+        if (!(await until(alive, () => store.getState().count > dev.row))) return;
+        await sleep(500);
+        const commit = openRow(dev.row);
+        if (!commit) return;
+        if (!(await until(alive, () => details.getState().details?.oid === commit.oid))) return;
+        const files = details.getState().details?.files ?? [];
+        const file = visibleFileRows(files, NO_FOLDERS, "").filter((r) => r.type === "file")[
+          dev.file
+        ];
+        if (!file || file.type !== "file") return;
+        const gaps = frameGaps();
+        const start = performance.now();
+        tabs.getState().selectFile(file.key);
+        const key = `${commit.oid}\u0000${comparisonBase(commit.parents, 0) ?? ""}\u0000${file.key}`;
+        const ok = await until(alive, () => {
+          const f = fileDiff.getState();
+          if (f.key !== key) return false;
+          if (f.error || (f.diff && f.diff.state !== "text")) return true;
+          return f.diff !== null && devDiff.key === key;
+        });
+        const f = fileDiff.getState();
+        const at = (f.diff?.state === "text" ? devDiff.at : performance.now()) - start;
+        await sleep(500);
+        gaps.stop();
+        devLog(
+          `limit: ${file.file.path} state ${f.diff?.state ?? f.error?.code ?? "none"}` +
+            `${ok ? "" : " (timeout)"} after ${at.toFixed(0)} ms; lines ` +
+            `${f.diff?.old?.lines ?? "-"} / ${f.diff?.new?.lines ?? "-"}; longest frame ` +
+            `${gaps.longest().toFixed(0)} ms`,
+        );
+        return;
+      }
       if (dev?.mode === "parent") {
         if (!(await until(alive, () => store.getState().count > dev.row))) return;
         await sleep(500);

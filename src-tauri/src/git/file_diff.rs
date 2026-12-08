@@ -45,6 +45,7 @@ pub enum DiffState {
     Text,
     Binary,
     TooLarge,
+    TooManyLines,
     Unavailable,
 }
 
@@ -57,6 +58,8 @@ pub struct DiffSide {
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub encoding: Option<TextEncoding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lines: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -74,10 +77,36 @@ pub struct Limits {
     pub read_timeout: Duration,
     pub small_bytes: usize,
     pub max_side_bytes: u64,
+    pub max_side_lines: u64,
 }
 
-// 8 MiB: a 9 MiB pair had a 512 ms frame in the packaged app (M5a Task 6, Decisions).
+// 8 MiB, final (M5b): a 9 MiB pair had a 512 ms frame in the packaged app (M5a Task 6, Decisions).
 pub const MAX_SIDE_BYTES: u64 = 8 << 20;
+
+// 200 000 lines per side took about 2 s to diff in WebKit; 300 000 took 3.6–3.8 s (M5b Research).
+pub const MAX_SIDE_LINES: u64 = 200_000;
+
+// Lines as the editor shows them: the frontend turns CRLF and a lone CR into LF (`toLF`), and a
+// Monaco model has breaks + 1 lines (`""` is one line; a final break adds an empty last line).
+pub fn line_count(text: &str) -> u64 {
+    let bytes = text.as_bytes();
+    let mut breaks = 0u64;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\r' => {
+                breaks += 1;
+                if bytes.get(i + 1) == Some(&b'\n') {
+                    i += 1;
+                }
+            }
+            b'\n' => breaks += 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    breaks + 1
+}
 
 impl Default for Limits {
     fn default() -> Self {
@@ -88,6 +117,7 @@ impl Default for Limits {
             read_timeout: Duration::from_secs(20),
             small_bytes: 64 << 10,
             max_side_bytes: MAX_SIDE_BYTES,
+            max_side_lines: MAX_SIDE_LINES,
         }
     }
 }
@@ -448,6 +478,20 @@ impl Reader {
                 s.encoding = None;
             }
             state = DiffState::Binary;
+            return Ok(FileDiff { state, old, new });
+        }
+        let counts: Vec<u64> = [&old, &new]
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.text.as_deref().map(line_count))
+            .collect();
+        if counts.iter().any(|&n| n > self.limits.max_side_lines) {
+            for s in [&mut old, &mut new].into_iter().flatten() {
+                s.lines = s.text.as_deref().map(line_count);
+                s.text = None;
+                s.encoding = None;
+            }
+            state = DiffState::TooManyLines;
         }
         Ok(FileDiff { state, old, new })
     }
@@ -550,6 +594,7 @@ fn side(e: Entry) -> DiffSide {
         size: None,
         text: None,
         encoding: None,
+        lines: None,
     }
 }
 

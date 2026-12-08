@@ -37,6 +37,7 @@ export type Restored = { owner: string; key: string; change: number | null };
 
 type Props = {
   input: DiffInput | null;
+  sides?: { old: boolean; new: boolean } | null;
   mode: DiffMode;
   shown?: boolean;
   views?: ViewStore;
@@ -91,6 +92,7 @@ function quitEarly(editor: MonacoEditor.IStandaloneDiffEditor): boolean {
 // models; a load that ends after the unmount creates nothing.
 export default function DiffViewer({
   input,
+  sides = null,
   mode,
   shown = true,
   views,
@@ -206,7 +208,16 @@ export default function DiffViewer({
     });
   }, [ready, input]);
 
-  return <div ref={host} className="absolute inset-0 overflow-hidden" data-testid="diff-editor" />;
+  // An added (no old side) or deleted (no new side) file: the empty side has no red or green
+  // fill in side by side mode (rules in app.css).
+  const empty = `${sides && !sides.old ? " gv-no-old" : ""}${sides && !sides.new ? " gv-no-new" : ""}`;
+  return (
+    <div
+      ref={host}
+      className={`absolute inset-0 overflow-hidden${empty}`}
+      data-testid="diff-editor"
+    />
+  );
 }
 
 type SaveCallbacks = { views?: ViewStore; change?: () => number | null };

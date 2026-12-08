@@ -218,7 +218,7 @@ pub fn dev_open_path() -> Option<String> {
 // GITVIEW_AUTOSCROLL=tab:N[:F][:back|:close] opens row N in the commit tab and selects file F (M5a);
 // diffs:N[:K][:slow] moves the file selection of the commit tab (M5a measurements).
 // tabs:R1,R2,R3[:F][:L][:close] and tabs-max:R open several commit tabs; parent:N[:P] switches
-// the parent of a merge (M5b).
+// the parent of a merge; limit:N:F times a file near the line limit (M5b).
 // Returns "end", "sweep", "step[:N]", "step-closed[:N]", "details", "tab:…" or nothing.
 #[tauri::command]
 pub fn dev_autoscroll() -> Option<String> {
@@ -229,7 +229,9 @@ pub fn dev_autoscroll() -> Option<String> {
     match v.as_str() {
         "1" => Some("end".into()),
         "sweep" | "step" | "step-closed" | "details" => Some(v),
-        _ if is_tab_mode(&v) || is_diffs_mode(&v) || is_tabs_mode(&v) || is_parent_mode(&v) => Some(v),
+        _ if is_tab_mode(&v) || is_diffs_mode(&v) || is_tabs_mode(&v) || is_parent_mode(&v) || is_limit_mode(&v) => {
+            Some(v)
+        }
         _ => v
             .strip_prefix("step:")
             .or_else(|| v.strip_prefix("step-closed:"))
@@ -263,6 +265,15 @@ fn is_tabs_mode(v: &str) -> bool {
     let parts: Vec<&str> = rest.split(':').collect();
     let rows: Vec<&str> = parts[0].split(',').collect();
     parts.len() <= 3 && !rows.is_empty() && rows.iter().all(|p| num(p)) && parts[1..].iter().all(|p| num(p))
+}
+
+// limit:N:F (M5b): open row N and file F, log the state and the time.
+fn is_limit_mode(v: &str) -> bool {
+    let Some(rest) = v.strip_prefix("limit:") else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split(':').collect();
+    parts.len() == 2 && parts.iter().all(|p| p.parse::<u32>().is_ok())
 }
 
 // parent:N[:P] (M5b): open row N (a merge), then compare with parent P + 1.
@@ -317,7 +328,15 @@ pub fn dev_window_size() -> Option<(f64, f64)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_diffs_mode, is_parent_mode, is_tab_mode, is_tabs_mode};
+    use super::{is_diffs_mode, is_limit_mode, is_parent_mode, is_tab_mode, is_tabs_mode};
+
+    #[test]
+    fn limit_modes() {
+        assert!(is_limit_mode("limit:0:1"));
+        for bad in ["limit", "limit:0", "limit:0:x", "limit:0:1:2"] {
+            assert!(!is_limit_mode(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn parent_modes() {

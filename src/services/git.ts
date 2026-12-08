@@ -155,6 +155,7 @@ export type DevAutoScroll =
   | { mode: "tabs"; rows: number[]; file: number; line: number; close: boolean }
   | { mode: "tabs-max"; count: number }
   | { mode: "parent"; row: number; parent: number | null }
+  | { mode: "limit"; row: number; file: number }
   | null;
 
 export async function devAutoScroll(): Promise<DevAutoScroll> {
@@ -169,6 +170,8 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
       slow: !!diffs[3],
     };
   }
+  const limit = /^limit:(\d+):(\d+)$/.exec(mode ?? "");
+  if (limit) return { mode: "limit", row: Number(limit[1]), file: Number(limit[2]) };
   const parent = /^parent:(\d+)(?::(\d+))?$/.exec(mode ?? "");
   if (parent) {
     return { mode: "parent", row: Number(parent[1]), parent: parent[2] ? Number(parent[2]) : null };

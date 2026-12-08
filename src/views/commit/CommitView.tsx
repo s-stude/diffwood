@@ -24,6 +24,7 @@ import DiffViewer, {
 type Props = { tabs: TabsStore; details: DetailsStore; fileDiff: FileDiffStore };
 
 const LIMIT_TEXT = "8 MB";
+export const MAX_SIDE_LINES = 200_000;
 
 // The reader target (docs/plans/m5b-tabs.md, Design → Requests): the active commit tab, or the
 // retained one while History is active. Only its keys are read.
@@ -112,6 +113,15 @@ function StateText({ diff }: { diff: FileDiff }) {
   if (diff.state === "binary") {
     const s = sizes(diff);
     return <>Binary file — not shown{s ? ` (${s})` : ""}</>;
+  }
+  if (diff.state === "too_many_lines") {
+    const lines = Math.max(diff.old?.lines ?? 0, diff.new?.lines ?? 0);
+    return (
+      <>
+        {`This file has too many lines to compare (${lines.toLocaleString("en-US")} lines; ` +
+          `limit ${MAX_SIDE_LINES.toLocaleString("en-US")})`}
+      </>
+    );
   }
   if (diff.state === "too_large") {
     const largest = Math.max(diff.old?.size ?? 0, diff.new?.size ?? 0);
@@ -280,6 +290,7 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
       ) : null}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <DiffViewer
+          sides={diff?.state === "text" ? { old: diff.old !== null, new: diff.new !== null } : null}
           input={input}
           mode={mode}
           shown={shown}

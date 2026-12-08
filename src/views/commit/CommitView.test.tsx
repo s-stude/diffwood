@@ -213,6 +213,50 @@ describe("CommitView", () => {
     );
   });
 
+  it("too many lines replaces the editor with both counts and no editor content", async () => {
+    const c = commit([P1]);
+    const side = (lines: number) => ({
+      oid: "o".repeat(40),
+      kind: "file" as const,
+      size: lines * 7,
+      lines,
+    });
+    const { tabs } = setup(c, details, async () => ({
+      state: "too_many_lines",
+      old: side(150_000),
+      new: side(300_000),
+    }));
+    act(() => tabs.getState().open(c, { fileKey: "u:z.txt" }));
+    await settle();
+    await waitFor(() =>
+      expect(screen.getByTestId("diff-state").textContent).toBe(
+        "This file has too many lines to compare (300,000 lines; limit 200,000)",
+      ),
+    );
+    expect(fake.editors.at(-1)?.model ?? null).toBeNull();
+  });
+
+  it("the editor host marks the empty side of an added or deleted file, not of a modified one", async () => {
+    const c = commit([P1]);
+    const { tabs } = setup(c, details, async (p) =>
+      p.text === "z.txt"
+        ? textDiff(null, "x")
+        : p.text === "src/a.ts"
+          ? textDiff("x", null)
+          : textDiff("x", "y"),
+    );
+    const host = () => screen.getByTestId("diff-editor").className;
+    act(() => tabs.getState().open(c, { fileKey: "u:z.txt" }));
+    await waitFor(() => expect(host()).toContain("gv-no-old"));
+    expect(host()).not.toContain("gv-no-new");
+    act(() => tabs.getState().selectFile("u:src/u:a.ts"));
+    await waitFor(() => expect(host()).toContain("gv-no-new"));
+    expect(host()).not.toContain("gv-no-old");
+    act(() => tabs.getState().selectFile("u:src/u:b.ts"));
+    await waitFor(() => expect(fake.editors.at(-1)?.model?.modified.text).toBe("y"));
+    expect(host()).not.toMatch(/gv-no-/);
+  });
+
   it("replacing the commit stops a pending file read before the new details arrive (batch 2 review)", async () => {
     const c = commit([P1]);
     let answer: ((d: FileDiff) => void) | null = null;

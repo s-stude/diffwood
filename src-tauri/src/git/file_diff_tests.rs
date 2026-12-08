@@ -755,6 +755,7 @@ fn serialized_shape_matches_the_typescript_types() {
             size: None,
             text: Some("t".into()),
             encoding: Some(TextEncoding::Utf8Bom),
+            lines: None,
         }),
     };
     assert_eq!(
@@ -763,6 +764,26 @@ fn serialized_shape_matches_the_typescript_types() {
             "state": "too_large",
             "old": null,
             "new": { "oid": C, "kind": "exec", "size": null, "text": "t", "encoding": "utf-8-bom" }
+        })
+    );
+    let many = FileDiff {
+        state: DiffState::TooManyLines,
+        old: None,
+        new: Some(DiffSide {
+            oid: C.into(),
+            kind: FileKind::File,
+            size: Some(9),
+            text: None,
+            encoding: None,
+            lines: Some(300_000),
+        }),
+    };
+    assert_eq!(
+        serde_json::to_value(&many).unwrap(),
+        serde_json::json!({
+            "state": "too_many_lines",
+            "old": null,
+            "new": { "oid": C, "kind": "file", "size": 9, "lines": 300_000 }
         })
     );
     for (e, s) in [
@@ -947,6 +968,7 @@ fn diff_fixture() {
         child.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
         assert!(child.wait().unwrap().success());
     }
+    lines_fixture();
     let dir = canon(&dir);
     let reader = Reader::default();
     let large = sh(&dir, &["rev-parse", "main~2"]);
@@ -1003,4 +1025,200 @@ fn diff_fixture() {
             }
         }
     }
+}
+
+#[test]
+fn line_count_follows_the_editor_line_rule() {
+    for (text, n) in [
+        ("", 1),
+        ("a", 1),
+        ("a\n", 2),
+        ("a\r\n", 2),
+        ("a\r", 2),
+        ("\r\n\r", 3),
+        ("a\r\rb\n\nc\r\n", 6),
+        ("\n\r", 3),
+    ] {
+        assert_eq!(line_count(text), n, "{text:?}");
+    }
+    assert_eq!(line_count(&"x\r".repeat(199_999)), 200_000);
+    assert_eq!(line_count(&"x\r".repeat(200_000)), 200_001);
+    assert_eq!(line_count(&"x\r\n".repeat(199_999)), 200_000);
+    assert_eq!(line_count(&"x\n".repeat(200_000)), 200_001);
+    assert_eq!(line_count(&format!("{}x", "x\n".repeat(199_999))), 200_000);
+}
+
+// Commit "before" has the old sides, "after" the new ones; each case names a file.
+fn lines_repo(files: &[(&str, &[u8], &[u8])]) -> (tempfile::TempDir, PathBuf, String, String) {
+    let t = tempdir();
+    let r = canon(t.path());
+    sh(&r, &["init", "-q"]);
+    let before: Vec<(String, &str)> = files.iter().map(|(n, old, _)| (blob(&r, old), *n)).collect();
+    let entries: Vec<(&str, &str, &[u8])> = before
+        .iter()
+        .map(|(o, n)| ("100644", o.as_str(), n.as_bytes()))
+        .collect();
+    index_set(&r, &entries);
+    commit(&r, "before");
+    let after: Vec<(String, &str)> = files.iter().map(|(n, _, new)| (blob(&r, new), *n)).collect();
+    let entries: Vec<(&str, &str, &[u8])> = after
+        .iter()
+        .map(|(o, n)| ("100644", o.as_str(), n.as_bytes()))
+        .collect();
+    index_set(&r, &entries);
+    commit(&r, "after");
+    let oid = oid_of(&r, "after");
+    let parent = parent_of(&r, &oid);
+    (t, r, oid, parent)
+}
+
+fn utf16le(text: &str) -> Vec<u8> {
+    let mut out = b"\xFF\xFE".to_vec();
+    out.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    out
+}
+
+#[test]
+fn a_side_above_the_line_limit_is_too_many_lines_with_both_counts() {
+    let at = "x\n".repeat(9).into_bytes();
+    let over_lf = "x\n".repeat(10).into_bytes();
+    let over_crlf = "x\r\n".repeat(10).into_bytes();
+    let at_cr = "x\r".repeat(9).into_bytes();
+    let over_cr = "x\r".repeat(10).into_bytes();
+    let over_mixed = b"a\nb\r\nc\rd\ne\r\nf\rg\nh\r\ni\rj\n".to_vec();
+    let at_u16 = utf16le(&"x\n".repeat(9));
+    let over_u16 = utf16le(&"x\n".repeat(10));
+    let (_t, r, oid, parent) = lines_repo(&[
+        ("both-at.txt", &at, &at_cr),
+        ("new-lf.txt", &at, &over_lf),
+        ("new-crlf.txt", &at, &over_crlf),
+        ("new-cr.txt", &at_cr, &over_cr),
+        ("old-mixed.txt", &over_mixed, &at),
+        ("u16.txt", &at_u16, &over_u16),
+        ("u16-at.txt", &at_u16, &at_u16[..at_u16.len() - 2]),
+    ]);
+    let reader = Reader::new(Limits {
+        max_side_lines: 10,
+        ..Limits::default()
+    });
+    let g = git();
+    let read = |name: &str| {
+        reader
+            .read(&g, &req(), &r, &oid, Some(&parent), &p(name), None)
+            .unwrap()
+    };
+    let lines = |d: &FileDiff| {
+        (
+            d.old.as_ref().and_then(|s| s.lines),
+            d.new.as_ref().and_then(|s| s.lines),
+        )
+    };
+    let d = read("both-at.txt");
+    assert_eq!(d.state, DiffState::Text);
+    assert_eq!(lines(&d), (None, None));
+    for (name, old, new) in [
+        ("new-lf.txt", 10, 11),
+        ("new-crlf.txt", 10, 11),
+        ("new-cr.txt", 10, 11),
+        ("old-mixed.txt", 11, 10),
+        ("u16.txt", 10, 11),
+    ] {
+        let d = read(name);
+        assert_eq!(d.state, DiffState::TooManyLines, "{name}");
+        assert_eq!(lines(&d), (Some(old), Some(new)), "{name}");
+        let (o, n) = (d.old.unwrap(), d.new.unwrap());
+        assert!(o.text.is_none() && n.text.is_none() && o.encoding.is_none(), "{name}");
+        assert!(o.size.is_some() && n.size.is_some(), "{name}");
+    }
+    assert_eq!(read("u16-at.txt").state, DiffState::Text);
+}
+
+#[test]
+fn the_default_line_limit_is_200_000() {
+    let at = "x\r".repeat(199_999).into_bytes();
+    let over = "x\r".repeat(200_000).into_bytes();
+    let (_t, r, oid, parent) = lines_repo(&[("at.txt", b"a\n", &at), ("over.txt", b"a\n", &over)]);
+    assert_eq!(read_ok(&r, &oid, Some(&parent), &p("at.txt")).state, DiffState::Text);
+    let d = read_ok(&r, &oid, Some(&parent), &p("over.txt"));
+    assert_eq!(d.state, DiffState::TooManyLines);
+    assert_eq!(d.new.and_then(|s| s.lines), Some(200_001));
+}
+
+#[test]
+fn too_large_comes_first_and_binary_stays_binary() {
+    let (_t, r) = clone(&[]);
+    let oid = oid_of(&r, "change");
+    let parent = parent_of(&r, &oid);
+    let reader = Reader::new(Limits {
+        max_side_bytes: 30,
+        max_side_lines: 0,
+        ..Limits::default()
+    });
+    let d = reader
+        .read(&counting(), &req(), &r, &oid, Some(&parent), &p("text.txt"), None)
+        .unwrap();
+    assert_eq!(d.state, DiffState::TooLarge);
+    assert!(!logged(&r).iter().any(|c| c == "--batch"));
+    let reader = Reader::new(Limits {
+        max_side_lines: 0,
+        ..Limits::default()
+    });
+    let d = reader
+        .read(&git(), &req(), &r, &oid, Some(&parent), &p("bin.dat"), None)
+        .unwrap();
+    assert_eq!(d.state, DiffState::Binary);
+    assert!(d.new.unwrap().lines.is_none());
+}
+
+// Fixture v2 (M5b): `tmp/fixtures/diff-lines`, a separate repository so the M5a `diff-large` rows
+// stay the same. Commit "lines around the limit" changes a 199 999-line and a 200 001-line file
+// (short lines, one change per 67 lines, well under 8 MiB).
+fn lines_fixture() {
+    let dir = test_root().join("../fixtures/diff-lines");
+    if dir.join(".ready").exists() {
+        return;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let r = canon(&dir);
+    sh(&r, &["init", "-q", "-b", "main"]);
+    let body = |n: usize, edit: bool| -> Vec<u8> {
+        let mut s = String::new();
+        for i in 0..n - 1 {
+            if edit && i % 67 == 13 {
+                s.push_str(&format!("x{i}\n"));
+            } else {
+                s.push_str(&format!("{i}\n"));
+            }
+        }
+        s.push_str("end");
+        s.into_bytes()
+    };
+    for (subject, edit) in [("lines base", false), ("lines around the limit", true)] {
+        let a = blob(&r, &body(199_999, edit));
+        let b = blob(&r, &body(200_001, edit));
+        index_set(
+            &r,
+            &[
+                ("100644", a.as_str(), b"lines199999.txt"),
+                ("100644", b.as_str(), b"lines200001.txt"),
+            ],
+        );
+        commit(&r, subject);
+    }
+    let oid = oid_of(&r, "lines around the limit");
+    let parent = parent_of(&r, &oid);
+    for (name, state, lines) in [
+        ("lines199999.txt", DiffState::Text, None),
+        ("lines200001.txt", DiffState::TooManyLines, Some(200_001)),
+    ] {
+        let d = read_ok(&r, &oid, Some(&parent), &p(name));
+        assert_eq!(d.state, state, "{name}");
+        assert_eq!(d.new.as_ref().and_then(|s| s.lines), lines, "{name}");
+        if let Some(t) = d.new.and_then(|s| s.text) {
+            assert_eq!(line_count(&t), 199_999);
+        }
+    }
+    std::fs::write(r.join(".ready"), "").unwrap();
+    println!("lines fixture: {}", r.display());
 }

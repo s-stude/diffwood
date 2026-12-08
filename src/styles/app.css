@@ -51,3 +51,12 @@
 .gv-no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Side by side: the empty side of an added or deleted file shows no change fill (Monaco 0.58.0
+   classes; the version is pinned, ADR-004). Inline mode keeps Monaco's marks. */
+.gv-no-old .editor.original .line-delete,
+.gv-no-old .editor.original .char-delete,
+.gv-no-new .editor.modified .line-insert,
+.gv-no-new .editor.modified .char-insert {
+  background: transparent;
+}

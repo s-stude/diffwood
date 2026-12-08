@@ -100,9 +100,11 @@ export type DiffSide = {
   size: number | null;
   text?: string;
   encoding?: TextEncoding;
+  // Set with the state `too_many_lines`: the side's lines as the editor counts them.
+  lines?: number;
 };
 
-export type FileDiffState = "text" | "binary" | "too_large" | "unavailable";
+export type FileDiffState = "text" | "binary" | "too_large" | "too_many_lines" | "unavailable";
 
 // `old` null: the side does not exist (added file, root commit); `new` null: deleted file.
 export type FileDiff = {

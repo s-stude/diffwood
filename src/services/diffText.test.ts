@@ -22,6 +22,25 @@ const notices = (a: DiffSide | null, b: DiffSide | null, status: "M" | "R" | "T"
   diffNotices(diff(a, b), status);
 
 describe("diff text", () => {
+  it("editor lines match the Rust line count (MAX_SIDE_LINES rule)", () => {
+    const lines = (t: string) => toLF(t).split("\n").length;
+    for (const [t, n] of [
+      ["", 1],
+      ["a", 1],
+      ["a\n", 2],
+      ["a\r\n", 2],
+      ["a\r", 2],
+      ["\r\n\r", 3],
+      ["a\r\rb\n\nc\r\n", 6],
+      ["\n\r", 3],
+    ] as const) {
+      expect(lines(t), JSON.stringify(t)).toBe(n);
+    }
+    expect(lines("x\r".repeat(199_999))).toBe(200_000);
+    expect(lines("x\r".repeat(200_000))).toBe(200_001);
+    expect(lines("x\r\n".repeat(199_999))).toBe(200_000);
+  });
+
   it("toLF, eolKind and sizes", () => {
     expect(toLF("a\r\nb\rc\n")).toBe("a\nb\nc\n");
     expect(eolKind("a")).toBe("none");
