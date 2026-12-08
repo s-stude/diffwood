@@ -4,12 +4,17 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { Commit } from "../services/types";
 import { CommitList } from "./commitList";
 import { createDetailsStore, type DetailsDeps } from "./details";
+import { createFileDiffStore } from "./fileDiff";
 import { createHistoryStore, type HistoryDeps } from "./history";
 import { createTabsStore } from "./tabs";
 import { Views } from "./Workspace";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
+vi.mock("../diff/monaco", () => ({
+  loadMonaco: () => new Promise(() => undefined),
+  languageFor: () => "plaintext",
+}));
 
 afterEach(cleanup);
 
@@ -64,6 +69,11 @@ describe("Views", () => {
         details={createDetailsStore("/r", detailsDeps)}
         tabs={tabs}
         tabDetails={createDetailsStore("/r", detailsDeps)}
+        fileDiff={createFileDiffStore("/r", {
+          getFileDiff: never,
+          closeFileDiff: async () => undefined,
+          nextIntent: async () => ({ epoch: 1, seq: 1 }),
+        })}
       />,
     );
     act(() => store.getState().selectAt(1));

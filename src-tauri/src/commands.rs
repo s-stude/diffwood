@@ -215,7 +215,7 @@ pub fn dev_open_path() -> Option<String> {
 // frame times. GITVIEW_AUTOSCROLL=step[:N] opens the drawer, then moves the commit selection
 // N times (300) at 33 ms; step-closed[:N] starts the moves with the drawer closed;
 // GITVIEW_AUTOSCROLL=details selects each of the first 10 commits and times its drawer.
-// GITVIEW_AUTOSCROLL=tab:N[:F][:back] opens row N in the commit tab and selects file F (M5a).
+// GITVIEW_AUTOSCROLL=tab:N[:F][:back|:close] opens row N in the commit tab and selects file F (M5a).
 // Returns "end", "sweep", "step[:N]", "step-closed[:N]", "details", "tab:…" or nothing.
 #[tauri::command]
 pub fn dev_autoscroll() -> Option<String> {
@@ -239,7 +239,10 @@ fn is_tab_mode(v: &str) -> bool {
     let Some(rest) = v.strip_prefix("tab:") else {
         return false;
     };
-    let rest = rest.strip_suffix(":back").unwrap_or(rest);
+    let rest = rest
+        .strip_suffix(":back")
+        .or_else(|| rest.strip_suffix(":close"))
+        .unwrap_or(rest);
     let parts: Vec<&str> = rest.split(':').collect();
     (1..=2).contains(&parts.len()) && parts.iter().all(|p| p.parse::<u32>().is_ok())
 }
@@ -282,7 +285,7 @@ mod tests {
 
     #[test]
     fn tab_modes() {
-        for ok in ["tab:0", "tab:3:2", "tab:0:0:back", "tab:5:back"] {
+        for ok in ["tab:0", "tab:3:2", "tab:0:0:back", "tab:5:back", "tab:1:4:close"] {
             assert!(is_tab_mode(ok), "{ok}");
         }
         for bad in ["tab", "tab:", "tab:x", "tab:1:2:3", "tab:1:back:2", "tab:-1"] {

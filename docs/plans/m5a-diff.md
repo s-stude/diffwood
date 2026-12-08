@@ -440,19 +440,19 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 — Review batch 1 (Codex): Tasks 1–3. —
 
-### [ ] Task 4: Monaco diff viewer, CSP, packaged offline check
+### [x] Task 4: Monaco diff viewer, CSP, packaged offline check
 
 #### Steps:
 
-1. [ ] If the user accepted Open question 1: ADR-004 (`workflows:record-decision-made`): Monaco bundled locally, and the style CSP change. Add `monaco-editor@0.58.0` (exact). `src/diff/monaco.ts` (lazy loader, worker, language registers). CSP in `tauri.conf.json` (Design → CSP).
-2. [ ] `DiffViewer.tsx` (Design → Monaco wrapper), the diff store (`fileDiff.ts`), and `DiffHeader` (status, path, counts, column titles, mode switch; counter wiring in Task 5). The `binary`, `too_large`, `unavailable`, error and loading states replace the editor.
-3. [ ] Packaged checks with the measurement bundle on `tmp/m5a-probe/repo` (`tab:0:F` for several F):
+1. [x] If the user accepted Open question 1: ADR-004 (`workflows:record-decision-made`): Monaco bundled locally, and the style CSP change. Add `monaco-editor@0.58.0` (exact). `src/diff/monaco.ts` (lazy loader, worker, language registers). CSP in `tauri.conf.json` (Design → CSP).
+2. [x] `DiffViewer.tsx` (Design → Monaco wrapper), the diff store (`fileDiff.ts`), and `DiffHeader` (status, path, counts, column titles, mode switch; counter wiring in Task 5). The `binary`, `too_large`, `unavailable`, error and loading states replace the editor.
+3. [x] Packaged checks with the measurement bundle on `tmp/m5a-probe/repo` (`tab:0:F` for several F):
    - no `csp:` log line;
    - the diff shows: screenshot, line positions not all at top 0, colors on;
    - `getModels()` is 0 after the tab closes.
 
    Positive control: a bundle built with the old CSP logs `csp:` lines and shows the broken layout. The normal bundle builds. List all URLs in the built `dist` that start with `http` (only license and comment text is allowed, no loads) [inferred: CSP blocks remote loads anyway].
-4. [ ] Tests (Monaco mocked through `src/diff/monaco.ts`):
+4. [x] Tests (Monaco mocked through `src/diff/monaco.ts`):
    - a file change creates two models and disposes the old two;
    - unmount disposes the editor and the models;
    - the language comes from the file name;
@@ -538,11 +538,21 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 3: `src/app/Workspace.tsx` owns the stores' lifetime (`useHistoryStore`), the tab bar and both overlapping views; `HistoryView` now takes its stores as props. A commit opened without a file (row double-click, Enter, "Open in tab") selects the first file of the tree once the tab's details are there (`firstFileKey`, folders first, nothing collapsed) [code-trace+agent-check: `CommitView.test.tsx`]. Agent.
 - Task 3 verification (measurement bundle, `dev-options`): `tab:0` on `tmp/m5a-probe/repo` shows the commit tab with 15 files and `dir/new.txt` selected 358 ms after the open (`tmp/m5a-t3/probe.png`); `tab:0:0:back` on `tmp/fixtures/history-50k` logs the table `scrollTop` 13 345 before and 13 345 after the switch back; no Git process after either run [code-trace+agent-check: `tmp/m5a-t3/*.log`]. The screenshot showed a vertical scrollbar in the tab bar (the active tab's 1 px bottom mark overflows `overflow-x-auto`); fixed with `overflow-y-hidden`. Agent.
 - Task 3: the tab details store sends `close_details(tab)` only when it had a key, so opening a repository sends no extra close; closing the tab sends exactly one [code-trace+agent-check: `CommitView.test.tsx`]. `FileTree` scrolls the selected row into view (needed for ↑ / ↓ in Task 5). Esc in the filter field leaves it; the other commit-tab keys come in Task 5. Agent.
+- Task 4: the packaged app's window was hidden for the whole session (the page reports `visibilityState` `hidden` and 0 animation frames in 1 s; the session is not locked and the display is awake), so WebKit paints nothing and Monaco renders no line there. The agent does not move windows on the user's desktop. So the render check ran on the built `dist` in headless WebKit 2370 and Chromium (Playwright 1.64.1) with the app's CSP as an HTTP header and a mocked Tauri IPC, through the same dev mode `tab:0:0` (`tmp/m5a-t4/webkit/check.cjs`) [code-trace+agent-check]:
+  - new CSP, WebKit: 0 CSP violations; 39 view lines at 20 distinct tops, 8 token colors, 3 changes, `1 / 3` counter, folded regions ("26 hidden lines") (`tmp/m5a-t4/webkit-new.png`); Chromium: the same numbers;
+  - positive control, M4 CSP, WebKit: 1 138 `csp:` lines (`style-src-elem`, `style-src-attr`), all lines at one top, one token color (`tmp/m5a-t4/webkit-old.png`);
+  - `tab:0:0:close`: after the tab closes, `getModels()` 0, `getDiffEditors()` 0, live editor workers 0.
+  Packaged app (measurement bundle, WKWebView, `tauri://`, hidden window) on `tmp/m5a-probe/repo` `tab:0:12` (`text.txt`): new CSP 0 `csp:` lines, the diff computed (2 changes), no Git process left; positive control (bundle built with the M4 CSP): 2 `csp: style-src-elem blocked inline` lines (Monaco's style elements; style attributes come only with a paint). A hidden page also throttles timers, so the `:close` step did not run there. The normal bundle (`npm run tauri build -- --bundles app`) builds (exit 0). The visual check in the real window stays with the User checks (the Wi-Fi-off check reads the diff) [code-trace+agent-check: `tmp/m5a-t4/pkg-*.log`]. Agent.
+- Task 4: the hidden window also showed page scrollbars: Monaco's last layout (683 px) was taller than its host (642 px) because `automaticLayout` had no frame to re-measure. The editor host and its container now clip (`overflow-hidden`), so a stale layout never scrolls the page [code-trace+agent-check: dev log `page 1280x826 in 1265x785`]. Agent.
+- Task 4: `dist` holds no remote load: the `http(s)://` strings are XML namespaces, license and issue links in comments, React error-doc and VS Code help links (14 distinct) [code-trace+agent-check: grep]. Agent.
+- Task 4: Monaco features loaded: codicon, diff editor, clipboard, find, plus the Monarch tokenizers (`languages/definitions/register.all`, each a lazy chunk). JetBrains Mono is bundled through `@fontsource` (no new font). Bundle at Task 4: main `index` chunk 353.9 KB, `monacoSetup` chunk 3 005 KB (gzip 768 KB), `editor.worker` 341 KB, Monaco CSS 127 KB, codicon 155 KB; the Task 6 gate compares the main chunk with M4 [code-trace+agent-check: `npm run build`]. Agent.
+- Task 4: `npm audit` reports `dompurify` advisories through `monaco-editor` (see ADR-004 Consequences); not fixed (the fix is a downgrade below the 0.56 entry points). Agent.
 - Codex review of batch 1 (chat-008 msg-004), all accepted by agent after checking the code [code-trace+agent-check]; fixed in a `fix:` commit:
   - (Major) Enter at window level took the action from a focused button (Refresh, Copy hash, parent links, menus) → Enter opens the commit tab only when the target is not a control (`button`, `a[href]`, `summary`, `[role=button|menuitem|tab|option]`);
   - (Minor) the commit tab's sidebar did not show the `renames_skipped` and `lines_unavailable` notes → the drawer's two notices are shown there too;
   - (Minor) the diff mode was reset on every repository open → `tabsSession` keeps it for the app session (disk in M6).
   - Codex confirmed the `--no-renames` fix, `spawn_with_input` and the shared exit deadline by its own probes.
+  - Codex approved batch 1 at `abb7099` (chat-008 msg-006).
 
 ## Deferred
 
@@ -556,6 +566,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - A "hide whitespace" switch (roadmap Open question 7, "later").
 - A diff cache (each file read is about 5 Git processes, 65–75 ms).
 - `.gitattributes` `diff=` drivers and `working-tree-encoding` (the view does not read attributes).
+- `locate.rs` test `git_with_a_background_child_holding_stdout_is_found_in_time` failed once in a full `cargo test` under load (2.76 s against its 2 s limit; 0.22 s alone) in Codex's batch 1 run. A pre-existing timing test, not changed by M5a; it waits for a decision on a wider limit (Codex msg-004) [code-trace+agent-check: Codex].
 
 ## Open questions
 

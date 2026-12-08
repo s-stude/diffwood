@@ -5,8 +5,15 @@ import CommitView from "../views/commit/CommitView";
 import { useDevTab } from "../views/commit/devTab";
 import HistoryView from "../views/history/HistoryView";
 import type { DetailsStore } from "./details";
+import type { FileDiffStore } from "./fileDiff";
 import type { HistoryStore } from "./history";
-import { useDetailsStore, useHistoryStore, useTabDetailsStore, useTabsStore } from "./historyMount";
+import {
+  useDetailsStore,
+  useFileDiffStore,
+  useHistoryStore,
+  useTabDetailsStore,
+  useTabsStore,
+} from "./historyMount";
 import type { TabsStore } from "./tabs";
 
 type Props = { repository: RepositoryInfo; openedId: number };
@@ -16,12 +23,13 @@ type ViewsProps = {
   details: DetailsStore | null;
   tabs: TabsStore;
   tabDetails: DetailsStore;
+  fileDiff: FileDiffStore;
 };
 
 // Both views stay mounted (docs/plans/m5a-diff.md, Design → Tabs): they overlap, and the inactive
 // one is invisible (it keeps its layout box and scroll position) and inert.
-export function Views({ store, details, tabs, tabDetails }: ViewsProps) {
-  useDevTab(store, tabs, tabDetails);
+export function Views({ store, details, tabs, tabDetails, fileDiff }: ViewsProps) {
+  useDevTab(store, tabs, tabDetails, fileDiff);
   const active = useStore(tabs, (s) => s.active);
   const history = active === "history";
   return (
@@ -38,7 +46,7 @@ export function Views({ store, details, tabs, tabDetails }: ViewsProps) {
         inert={history}
         data-testid="commit-view"
       >
-        <CommitView tabs={tabs} details={tabDetails} />
+        <CommitView tabs={tabs} details={tabDetails} fileDiff={fileDiff} />
       </div>
     </div>
   );
@@ -51,11 +59,18 @@ export default function Workspace({ repository, openedId }: Props) {
   const details = useDetailsStore(store);
   const tabs = useTabsStore(store);
   const tabDetails = useTabDetailsStore(store);
+  const fileDiff = useFileDiffStore(store);
   return (
     <>
       <TabBar tabs={tabs} />
-      {store && tabs && tabDetails ? (
-        <Views store={store} details={details} tabs={tabs} tabDetails={tabDetails} />
+      {store && tabs && tabDetails && fileDiff ? (
+        <Views
+          store={store}
+          details={details}
+          tabs={tabs}
+          tabDetails={tabDetails}
+          fileDiff={fileDiff}
+        />
       ) : (
         <div className="flex min-h-0 flex-1">
           <aside className="w-[240px] shrink-0 border-r border-line bg-side" />

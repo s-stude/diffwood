@@ -1,12 +1,27 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createDetailsStore, type DetailsDeps } from "../../app/details";
+import { createFileDiffStore, type FileDiffDeps } from "../../app/fileDiff";
 import { createTabsStore } from "../../app/tabs";
-import type { ChangedFile, Commit, CommitDetails, SessionId } from "../../services/types";
+import { fakeMonaco } from "../../test/fakeMonaco";
+import type {
+  ChangedFile,
+  Commit,
+  CommitDetails,
+  FileDiff,
+  PathArg,
+  SessionId,
+} from "../../services/types";
 import CommitView from "./CommitView";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+const fake = fakeMonaco();
+vi.mock("../../diff/monaco", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../diff/monaco")>();
+  return { languageFor: real.languageFor, loadMonaco: async () => fake.loaded };
+});
 
 afterEach(cleanup);
 
@@ -54,7 +69,30 @@ const details = (c: Commit, extra: Partial<CommitDetails> = {}): CommitDetails =
   ...extra,
 });
 
-function setup(c: Commit, d: (c: Commit) => CommitDetails = details) {
+const textDiff = (old: string | null, now: string | null): FileDiff => ({
+  state: "text",
+  old: old === null ? null : { oid: "o".repeat(40), kind: "file", size: old.length, text: old },
+  new: now === null ? null : { oid: "n".repeat(40), kind: "file", size: now.length, text: now },
+});
+
+function setup(
+  c: Commit,
+  d: (c: Commit) => CommitDetails = details,
+  diff: (path: PathArg, old: PathArg | null) => Promise<FileDiff> = async () => textDiff("a", "b"),
+) {
+  const diffReads: [string, string | null, string, string | null][] = [];
+  const diffCloses: SessionId[] = [];
+  const diffDeps: FileDiffDeps = {
+    getFileDiff: (_i, _root, oid, base, path, old) => {
+      diffReads.push([oid, base, path.text, old?.text ?? null]);
+      return diff(path, old);
+    },
+    closeFileDiff: async (i) => {
+      diffCloses.push(i);
+    },
+    nextIntent: async () => ({ epoch: 2, seq: 1 }),
+    delayMs: 0,
+  };
   const reads: [string, string | null][] = [];
   const closes: SessionId[] = [];
   let seq = 0;
@@ -69,10 +107,11 @@ function setup(c: Commit, d: (c: Commit) => CommitDetails = details) {
     nextIntent: async () => ({ epoch: 1, seq: ++seq }),
     delayMs: 0,
   };
-  const tabs = createTabsStore();
+  const tabs = createTabsStore({ diffMode: "split" });
   const store = createDetailsStore("/r", deps);
-  render(<CommitView tabs={tabs} details={store} />);
-  return { tabs, store, reads, closes };
+  const fileDiff = createFileDiffStore("/r", diffDeps);
+  render(<CommitView tabs={tabs} details={store} fileDiff={fileDiff} />);
+  return { tabs, store, reads, closes, fileDiff, diffReads, diffCloses };
 }
 
 const settle = () => act(() => new Promise((r) => setTimeout(r, 10)));
@@ -97,6 +136,100 @@ describe("CommitView", () => {
     await settle();
     expect(tabs.getState().commit?.fileKey).toBe("u:z.txt");
     expect(screen.getByTestId("diff-file").textContent).toBe("z.txt");
+  });
+
+  it("reads the selected file's diff and shows the column titles", async () => {
+    const c = commit([P1]);
+    const renamed = { ...file("src/new.ts"), status: "R" as const, oldPath: "src/old.ts" };
+    const { tabs, diffReads } = setup(c, (x) => details(x, { files: [renamed] }));
+    act(() => tabs.getState().open(c));
+    await settle();
+    expect(diffReads).toEqual([[c.oid, P1, "src/new.ts", "src/old.ts"]]);
+    expect(screen.getByText(/← src\/old.ts/)).toBeTruthy();
+    expect((await screen.findByText(/^Parent ·/)).textContent).toBe(
+      `Parent · ${P1.slice(0, 7)} · src/old.ts`,
+    );
+    expect(screen.getByText(/^Commit ·/).textContent).toBe(`Commit · ${c.oid.slice(0, 7)}`);
+    await waitFor(() => expect(fake.editors.at(-1)?.model?.original.text).toBe("a"));
+    const editor = fake.editors[fake.editors.length - 1];
+    fireEvent.click(screen.getByRole("button", { name: "Inline" }));
+    expect(tabs.getState().diffMode).toBe("inline");
+    expect(editor.options.renderSideBySide).toBe(false);
+    expect(screen.queryByText(/^Parent ·/)).toBeNull();
+  });
+
+  it("shows added and deleted column titles", async () => {
+    const c = commit([P1]);
+    const { tabs } = setup(c, details, async (p) =>
+      p.text === "z.txt" ? textDiff(null, "x") : textDiff("x", null),
+    );
+    act(() => tabs.getState().open(c, "u:z.txt"));
+    await settle();
+    expect(await screen.findByText("File did not exist")).toBeTruthy();
+    act(() => tabs.getState().selectFile("u:src/u:a.ts"));
+    await settle();
+    expect(await screen.findByText("File deleted")).toBeTruthy();
+  });
+
+  it("binary, too large, unavailable and error states replace the editor", async () => {
+    const c = commit([P1]);
+    const side = (size: number | null) => ({ oid: "o".repeat(40), kind: "file" as const, size });
+    const answers: Record<string, () => Promise<FileDiff>> = {
+      "z.txt": async () => ({ state: "binary", old: side(1000), new: side(2048) }),
+      "src/a.ts": async () => ({ state: "too_large", old: side(5), new: side(12_897_485) }),
+      "src/b.ts": async () => ({ state: "unavailable", old: side(null), new: side(null) }),
+    };
+    let fail = true;
+    const { tabs } = setup(c, details, (p) => {
+      if (p.text === "src/b.ts" && fail) {
+        fail = false;
+        return Promise.reject({ code: "git_failed", message: "boom" });
+      }
+      return answers[p.text]();
+    });
+    act(() => tabs.getState().open(c, "u:z.txt"));
+    await settle();
+    await waitFor(() =>
+      expect(screen.getByTestId("diff-state").textContent).toBe(
+        "Binary file — not shown (1000 B → 2.0 KB)",
+      ),
+    );
+    act(() => tabs.getState().selectFile("u:src/u:a.ts"));
+    await settle();
+    await waitFor(() =>
+      expect(screen.getByTestId("diff-state").textContent).toBe(
+        "This file is too large to show (12.3 MB; limit 10 MB)",
+      ),
+    );
+    act(() => tabs.getState().selectFile("u:src/u:b.ts"));
+    await settle();
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("boom"));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await settle();
+    await waitFor(() =>
+      expect(screen.getByTestId("diff-state").textContent).toBe(
+        "The file content is not in this partial clone.",
+      ),
+    );
+  });
+
+  it("closing the tab while a diff read is pending closes it and drops the late result", async () => {
+    const c = commit([P1]);
+    let answer: ((d: FileDiff) => void) | null = null;
+    const { tabs, fileDiff, diffCloses } = setup(
+      c,
+      details,
+      () => new Promise((r) => (answer = r)),
+    );
+    act(() => tabs.getState().open(c));
+    await settle();
+    expect(answer).not.toBeNull();
+    act(() => tabs.getState().close());
+    await settle();
+    expect(diffCloses).toHaveLength(1);
+    act(() => answer?.(textDiff("a", "b")));
+    await settle();
+    expect(fileDiff.getState()).toMatchObject({ key: null, diff: null });
   });
 
   it("a root commit reads with base null", async () => {

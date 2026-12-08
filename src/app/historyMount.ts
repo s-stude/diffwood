@@ -4,6 +4,7 @@ import {
   closeDetails,
   closeFileDiff,
   closeHistory,
+  getFileDiff,
   getBranches,
   getCommitDetails,
   getCommits,
@@ -15,6 +16,7 @@ import { createIntents } from "../services/intents";
 import type { DetailsSlot, RepositoryInfo } from "../services/types";
 import { currentHistory, registerHistory, unregisterHistory } from "./currentHistory";
 import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./details";
+import { createFileDiffStore, type FileDiffDeps, type FileDiffStore } from "./fileDiff";
 import { countedDetails } from "./devStats";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
 import { appStore } from "./store";
@@ -58,9 +60,16 @@ export const detailsDeps: DetailsDeps = {
 
 export const tabDetailsDeps = detailsDepsFor("tab");
 
+export const fileDiffDeps: FileDiffDeps = {
+  getFileDiff,
+  closeFileDiff,
+  nextIntent: intents.next,
+};
+
 const detailsOf = new WeakMap<HistoryStore, DetailsStore>();
 const tabsOf = new WeakMap<HistoryStore, TabsStore>();
 const tabDetailsOf = new WeakMap<HistoryStore, DetailsStore>();
+const fileDiffOf = new WeakMap<HistoryStore, FileDiffStore>();
 
 // The details store of a history store: made and disposed with it in `useHistoryStore`.
 export function useDetailsStore(history: HistoryStore | null): DetailsStore | null {
@@ -77,6 +86,10 @@ export function useTabDetailsStore(history: HistoryStore | null): DetailsStore |
   return history ? (tabDetailsOf.get(history) ?? null) : null;
 }
 
+export function useFileDiffStore(history: HistoryStore | null): FileDiffStore | null {
+  return history ? (fileDiffOf.get(history) ?? null) : null;
+}
+
 // Makes the history store in an effect (not in render) and disposes it in the cleanup.
 // Returns the live store of this root#openedId, or null until the effect has run.
 export function useHistoryStore(
@@ -85,6 +98,7 @@ export function useHistoryStore(
   deps: HistoryDeps = historyDeps,
   details: DetailsDeps = detailsDeps,
   tabDetails: DetailsDeps = tabDetailsDeps,
+  fileDiffs: FileDiffDeps = fileDiffDeps,
 ): HistoryStore | null {
   const head = useRef(repository.head);
   const root = repository.root;
@@ -95,6 +109,8 @@ export function useHistoryStore(
     detailsOf.set(store, detailsStore);
     tabsOf.set(store, createTabsStore());
     tabDetailsOf.set(store, tabDetailsStore);
+    const fileDiffStore = createFileDiffStore(root, fileDiffs);
+    fileDiffOf.set(store, fileDiffStore);
     registerHistory(store);
     void store.getState().load();
     return () => {
@@ -102,8 +118,9 @@ export function useHistoryStore(
       store.getState().dispose();
       detailsStore.getState().dispose();
       tabDetailsStore.getState().dispose();
+      fileDiffStore.getState().dispose();
     };
-  }, [root, openedId, deps, details, tabDetails]);
+  }, [root, openedId, deps, details, tabDetails, fileDiffs]);
   const store = useStore(currentHistory, (s) => s.store);
   if (!store) return null;
   const { root: storeRoot, openedId: storeOpened } = store.getState();

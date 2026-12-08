@@ -150,15 +150,16 @@ export function devOpenPath(): Promise<string | null> {
 export type DevAutoScroll =
   | { mode: "end" | "sweep" | "details" }
   | { mode: "step"; steps: number; open: boolean }
-  | { mode: "tab"; row: number; file: number; back: boolean }
+  | { mode: "tab"; row: number; file: number; then: "back" | "close" | null }
   | null;
 
 export async function devAutoScroll(): Promise<DevAutoScroll> {
   const mode = await devCall<string | null>("dev_autoscroll", {}, null);
   if (mode === "end" || mode === "sweep" || mode === "details") return { mode };
-  const tab = /^tab:(\d+)(?::(\d+))?(:back)?$/.exec(mode ?? "");
+  const tab = /^tab:(\d+)(?::(\d+))?(?::(back|close))?$/.exec(mode ?? "");
   if (tab) {
-    return { mode: "tab", row: Number(tab[1]), file: Number(tab[2] ?? 0), back: !!tab[3] };
+    const then = tab[3] === "back" || tab[3] === "close" ? tab[3] : null;
+    return { mode: "tab", row: Number(tab[1]), file: Number(tab[2] ?? 0), then };
   }
   const step = /^step(-closed)?(?::(\d+))?$/.exec(mode ?? "");
   if (!step) return null;
