@@ -111,7 +111,7 @@ Plan: [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch 
 
 ### M6 — Desktop polish and packaging
 
-Plan: [m6-desktop.md](m6-desktop.md) (approved, branch `m6-desktop`).
+Plan: [completed/m6-desktop.md](completed/m6-desktop.md) (done 2026-12-09; the clean-Mac check is in the backlog).
 
 - All keyboard shortcuts (see the mock key list).
 - Saved preferences: panel widths, diff mode, collapsed folders (M5a keeps the diff mode for the app session).
@@ -160,9 +160,9 @@ See [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m
 
 See [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m5b-tabs`; Codex approved both review batches and the fixes from the user checks; packaged checks and the Chromium heap check passed; user checks passed; the Safari heap result is inconclusive (conflicting node IDs in two exports), accepted by the user as a limit (backlog `safari-heap-check-inconclusive.md`). The M5b Deferred items are in `docs/backlog/`.
 
-### [ ] M6
+### [x] M6: Desktop polish and packaging
 
-Plan: [m6-desktop.md](m6-desktop.md) (approved 2026-12-08). Tasks 1–3, 4 (part 1: notices, About), 5 and 6 implemented on branch `m6-desktop`; batch 1 approved by Codex; waiting for the icon pick (Task 4 part 2), the Codex review of Tasks 4–6 and the user checks. Product name Diffwood, identifier `com.diffwood.diffwood`, version 1.0.0; release notes: [docs/release-notes.md](../release-notes.md).
+See [completed/m6-desktop.md](completed/m6-desktop.md). Done 2026-12-09 on branch `m6-desktop`: the app is Diffwood (`com.diffwood.diffwood`, 1.0.0), with saved preferences and window place, menu shortcuts and a shortcuts panel, its own icon, bundled third-party notices, and an ad-hoc signed `.app` and `.dmg` with release notes. Codex approved three review batches and their fixes; User checks 1–5 passed. The clean-Mac install check (User check 6, part of "Done when") is open: `docs/backlog/clean-mac-install-check.md`.
 
 ## Decisions
 

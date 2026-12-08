@@ -1,6 +1,6 @@
 # Plan: M6 — Desktop polish and packaging
 
-Status: in progress — approved by Codex (chat-012 msg-006) and the user (Open questions decided 2026-12-08). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. Updated: 2026-12-08.
+Status: done (2026-12-09; User check 6 moved to the backlog) — approved by Codex (chat-012 msg-006) and the user (Open questions decided 2026-12-08). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 4 (Ship). Builds on [completed/m5b-tabs.md](completed/m5b-tabs.md) and [completed/m1-app-shell.md](completed/m1-app-shell.md) (Git prerequisite, settings store, macOS 13.3+). Mock: `docs/mocks/index.html` (key list line 54, keydown handler ~865, panel resize ~894, `switchRepo()` ~350 keeps `sidebarW`, `drawerW`, `diffMode`). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m6-desktop` (made from `m5b-tabs`; M1–M5b are not merged into `master` yet).
 
@@ -353,13 +353,13 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - All validation commands pass, the migration check above, no `.app` warning in the build log.
 
-### [ ] Task 6: Release build, release notes, measurements, user checks
+### [x] Task 6: Release build, release notes, measurements, user checks
 
 #### Steps:
 
 1. [x] `tauri.conf.json` `bundle.targets`, `signingIdentity`; `npm run release` (frontend build, notices check, Rust build and bundle); `docs/release-notes.md` (Design → Release notes); roadmap M6 status.
 2. [x] Release build and all Packaging checks, the notices file in the mounted `.dmg` app; the quarantine simulation text; measurements (Design → Measurements and gates); numbers in Decisions.
-3. [ ] User checks (below); record results; fixes as follow-up commits.
+3. [x] User checks (below); record results; fixes as follow-up commits (checks 1–5 passed; check 6 moved to `docs/backlog/clean-mac-install-check.md` by the user).
 
 #### Verification & Tests
 
@@ -370,7 +370,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - [x] 3. Migration: after the first start of the renamed app, the recent list is the one you had; the old folder `dev.gitview.app` is still there.
   - [x] 4. Icon: pick a variant (Task 4) — picked 2026-12-08: "A2", the fork of variant A on a dark tile; check the Dock, Finder and ⌘Tab icon.
   - [x] 5. Install on this Mac from the `.dmg` downloaded through the browser (the local server of the clean-Mac steps, `--bind 127.0.0.1`): the Gatekeeper dialog, "Open Anyway", the app works.
-  - [ ] 6. Clean Mac (Design → Clean-Mac check): without Command Line Tools → the Git message; with them → the app works and keeps the repository after a restart.
+  - [ ] 6. (Not done; moved to the backlog, `docs/backlog/clean-mac-install-check.md`, user decision 2026-12-09.) Clean Mac (Design → Clean-Mac check): without Command Line Tools → the Git message; with them → the app works and keeps the repository after a restart.
 - How to run the user checks (prepared by the agent, 2026-12-08):
   - 1 (keys): the agent starts the measurement bundle with `GITVIEW_KEYLOG=1` when you say so (it does not load your settings). Or from the project root: `zsh tmp/m6-t5/run-front.sh $PWD/tmp/fixtures/history-50k details "never" tmp/m6-t6/keys.log "" 600`, then try the keys in the list above and close the app.
   - 2, 3 (preferences, migration): the release build `src-tauri/target/release/bundle/macos/Diffwood.app` reads `~/Library/Application Support/com.diffwood.diffwood/settings.json` (already copied from `dev.gitview.app` by the Task 5 check). Start it from Finder, do the steps, quit with ⌘Q, start again.
@@ -452,6 +452,7 @@ The user: "other settings remember except window size". User choice (2026-12-08)
   - The CSS `truncate` cut the end of the already middle-cut path, so with wide characters the path's end was clipped (Codex: 783 px of text in a 508 px box). Fix: the parent path is two spans: the start (`truncate`, cut at its end) and the parent's last folder (`shrink-0`, at most 70 % of the line, `direction: rtl` with LRM marks, so a long last folder is cut at its start); `middleTruncate` is removed. Browser check (headless Chrome, 900 × 560, probe `tmp/m6-fix3/review.html` with ten rows of the same folder name `repo`): with 90 wide characters in the parent and with plain paths, every row's last folder lies inside the row and is not cut ("inside true, cut at start false"); with an 80-wide-character last folder, it is inside the row and cut at its start, and `-end-N` stays visible; screenshots `tmp/m6-fix3/menu-wide.png`, `menu-longtail.png` [agent-check]. Peer.
   - The release notes still listed the window size as not saved, and the plan's Preferences design said "Deferred". Fix: the notes list the window size and position under saved settings (with the centering rule) and drop the limit; the plan text points to Task 8. Peer.
   - Codex answered the five window questions: one shared store resource (the plugin returns the existing resource before it applies builder options), no store when not allowed, `window` is outside the `preferences` newer-version rule as intended, the mixed-scale conversion matches tao 0.38.0 on macOS, and each `set` also emits `store://change` (no page listener, so nothing is sent) [code-trace: Codex]. Peer.
+- User check 6 (clean Mac) was not done; at the branch close the user chose to file it as `docs/backlog/clean-mac-install-check.md` (with the full steps). The four ADRs stay (user: they are standing rules). User, 2026-12-09.
 - User check 5 (install from a download) passed, 2026-12-09 (user: "done"). Release build of `83de27a` (`.dmg` SHA-256 prefix `b7a69dd5c46f47b5`), served by `python3 -m http.server 8000 --bind 127.0.0.1` (log: `GET /Diffwood_1.0.0_aarch64.dmg` 200 at 23:58); downloaded with Firefox, installed to `/Applications`, opened with the "Open Anyway" steps. `xattr -p` in the user's terminal failed with "Operation not permitted" (the terminal has no access to `~/Downloads`, a macOS privacy rule), so the evidence is on the installed app: `com.apple.quarantine` = `03c1;…;Firefox;…` (a downloaded copy; flag 0x40 is, as far as known, set after the user approves it [inferred]), `codesign -dv`: Identifier com.diffwood.diffwood, Signature=adhoc [agent-check]. The server was stopped after the check. User + agent.
 - User checks 2, 3 and 4 passed, 2026-12-08 (user: "pass"), with the release build of `1530100` (Tasks 7 and 8 in it): preferences, window size and place after quit and start, the repository menu rows, the migrated recent list with `dev.gitview.app` still in place, and the fork icon in the Dock, Finder and ⌘Tab. During check 2 the user asked for Tasks 7 and 8 (Decisions above). User.
 - Codex verified the batch 3 fixes at `a53f5c5` (chat-013 msg-014; batch 3 stays approved) and noted one non-blocking display bug: a repository directly under `/` showed its parent as `//` (`splitPath("/")` gives name and parent `/`). Fixed: `ParentPath` renders `/` once; one DOM test [agent-check]. Peer.
