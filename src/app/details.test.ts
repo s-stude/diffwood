@@ -277,6 +277,18 @@ describe("details cache (commit tabs)", () => {
     expect(reads.map((r) => r.oid)).toEqual(["a", "b", "c", "d", "a"]);
   });
 
+  it("a miss also trims: the former target counts in the budget (batch 1 review)", async () => {
+    const { store, reads } = setup({ cache: { budget: 100 } });
+    await show(store, "a");
+    reads[0].resolve({ ...details("a"), message: "x".repeat(1000) });
+    await flush();
+    await show(store, "b");
+    reads[1].reject({ code: "git_failed", message: "boom" });
+    await flush();
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b", "a"]);
+  });
+
   it("the drawer store (no cache option) reads again", async () => {
     const { store, reads } = setup();
     await show(store, "a");

@@ -5,13 +5,15 @@ import type { TabsStore } from "./tabs";
 export const CLOSE_TAB_EVENT = "close-tab";
 
 // One listener for the life of the app for the "Close Tab" menu item (⌘W; docs/plans/m5b-tabs.md,
-// Design → ⌘W). A `listen()` that resolves after the cleanup is removed at once, so a remount
-// never leaves two listeners. On History the event does nothing.
+// Design → ⌘W). A `listen()` that resolves after the cleanup is removed at once, and until then
+// its handler does nothing, so a remount never closes two tabs. On History the event does nothing.
 export function useCloseTabEvent(tabs: () => TabsStore | null) {
   useEffect(() => {
     let disposed = false;
     let unlisten: UnlistenFn | null = null;
-    listen(CLOSE_TAB_EVENT, () => tabs()?.getState().close()).then(
+    listen(CLOSE_TAB_EVENT, () => {
+      if (!disposed) tabs()?.getState().close();
+    }).then(
       (u) => {
         if (disposed) u();
         else unlisten = u;

@@ -70,12 +70,34 @@ describe("TabBar", () => {
     };
     try {
       render(<TabBar tabs={tabs} />);
+      seen.length = 0;
       act(() => tabs.getState().open(other(1)));
       act(() => tabs.getState().open(other(2)));
       act(() => tabs.getState().activate(other(1).oid));
       expect(seen.map((t) => t.slice(0, 7))).toEqual(["1111111", "2222222", "1111111"]);
       act(() => tabs.setState({ notice: TAB_LIMIT_NOTICE }));
       expect(seen.map((t) => t.slice(0, 7))).toEqual(["1111111", "2222222", "1111111", "1111111"]);
+    } finally {
+      proto.scrollIntoView = saved;
+    }
+  });
+
+  it("scrolls History into view when it becomes active (batch 1 review)", () => {
+    const tabs = createTabsStore();
+    const seen: string[] = [];
+    const proto = HTMLElement.prototype as unknown as { scrollIntoView?: () => void };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = function (this: HTMLElement) {
+      seen.push(this.textContent ?? "");
+    };
+    try {
+      render(<TabBar tabs={tabs} />);
+      act(() => tabs.getState().open(other(1)));
+      seen.length = 0;
+      act(() => tabs.getState().activateIndex(1));
+      expect(seen).toEqual(["History"]);
+      act(() => tabs.setState({ notice: TAB_LIMIT_NOTICE }));
+      expect(seen).toEqual(["History", "History"]);
     } finally {
       proto.scrollIntoView = saved;
     }

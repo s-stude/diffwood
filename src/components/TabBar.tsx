@@ -71,11 +71,22 @@ function CommitTabItem({ id, tabs }: { id: string; tabs: TabsStore }) {
 
 function CommitTabs({ tabs }: { tabs: TabsStore }) {
   const history = useStore(tabs, (s) => s.active === "history");
+  const notice = useStore(tabs, (s) => s.notice !== null);
+  const historyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (history) historyRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [history, notice]);
   const order = useStore(tabs, (s) => s.order);
   const activate = tabs.getState().activate;
   return (
     <>
-      <Tab on={history} title="History" onActivate={() => activate("history")} wide>
+      <Tab
+        ref={historyRef}
+        on={history}
+        title="History"
+        onActivate={() => activate("history")}
+        wide
+      >
         <History size={13} strokeWidth={1.75} />
         <span>History</span>
       </Tab>

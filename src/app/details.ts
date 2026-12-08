@@ -147,6 +147,7 @@ export function createDetailsStore(
           return;
         }
         set({ key, details: null, error: null, loading: true });
+        trim();
         timer = setTimeout(() => void read(g, key), delay);
       },
 

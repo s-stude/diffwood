@@ -83,6 +83,21 @@ describe("close-tab event", () => {
     expect(tabs.getState().order).toHaveLength(2);
   });
 
+  it("an event before a disposed listener's listen() resolves does not reach it (batch 1 review)", async () => {
+    listeners.hold = true;
+    const tabs = withTabs(3);
+    const get = () => tabs;
+    const first = render(<Probe tabs={get} />);
+    first.unmount();
+    render(<Probe tabs={get} />);
+    emit();
+    expect(tabs.getState().order).toHaveLength(2);
+    for (const resolve of listeners.pending) resolve();
+    await flush();
+    emit();
+    expect(tabs.getState().order).toHaveLength(1);
+  });
+
   it("with no repository open the event does nothing", async () => {
     render(<Probe tabs={() => null} />);
     await flush();
