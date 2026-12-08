@@ -154,9 +154,13 @@ See [completed/m4-details.md](completed/m4-details.md). Done 2026-12-08 on branc
 
 See [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m5a-diff`; Codex approved both review batches; packaged checks and user checks passed; three gate misses accepted by the user (300 000 lines → M5b, memory heap check → M5b, main chunk +8.6 %).
 
-### [ ] M5b–M6
+### [ ] M5b: Commit tabs and saved view state
 
-Each gets its plan file when it starts.
+See [m5b-tabs.md](m5b-tabs.md). In progress on branch `m5b-tabs`: Tasks 1–6 committed; Codex approved both review batches and the fixes from the user checks; all packaged measurements and the Chromium heap check pass. Open: User check 3 (merge parent) and User check 5 (Safari heap snapshots). The M5b Deferred items are in `docs/backlog/` (user's choice, 2026-12-08).
+
+### [ ] M6
+
+Gets its plan file when it starts.
 
 ## Decisions
 
