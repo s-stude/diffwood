@@ -1,6 +1,6 @@
 # Plan: M6 — Desktop polish and packaging
 
-Status: draft — approved by Codex (chat-012 msg-006), waiting for the user's approval and answers to the Open questions. Updated: 2026-12-08.
+Status: approved — Codex (chat-012 msg-006) and the user (Open questions decided 2026-12-08). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 4 (Ship). Builds on [completed/m5b-tabs.md](completed/m5b-tabs.md) and [completed/m1-app-shell.md](completed/m1-app-shell.md) (Git prerequisite, settings store, macOS 13.3+). Mock: `docs/mocks/index.html` (key list line 54, keydown handler ~865, panel resize ~894, `switchRepo()` ~350 keeps `sidebarW`, `drawerW`, `diffMode`). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m6-desktop` (made from `m5b-tabs`; M1–M5b are not merged into `master` yet).
 
@@ -357,7 +357,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 #### Steps:
 
-1. [ ] `tauri.conf.json` `bundle.targets`, `signingIdentity`; `npm run release` (frontend build, notices check, Rust build and bundle); `docs/release-notes.md` (Design → Release notes); roadmap M6 status, Open question 1 closed.
+1. [ ] `tauri.conf.json` `bundle.targets`, `signingIdentity`; `npm run release` (frontend build, notices check, Rust build and bundle); `docs/release-notes.md` (Design → Release notes); roadmap M6 status.
 2. [ ] Release build and all Packaging checks, the notices file in the mounted `.dmg` app; the quarantine simulation text; measurements (Design → Measurements and gates); numbers in Decisions.
 3. [ ] User checks (below); record results; fixes as follow-up commits.
 
@@ -376,6 +376,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- User answers to the Open questions (2026-12-08). The user answered "diffwood.com" for questions 1–2; the dispatcher session read it as: **product name "Diffwood"** (Q1) and **bundle identifier `com.diffwood.diffwood`** (Q2, the reverse domain of diffwood.com plus the name in lower case). This reading is easy to change before Task 5 (one value each). Whether the user owns diffwood.com is not checked (outward). Q3–Q8: the recommended answers — version `1.0.0`; the shortcuts panel; 2–3 icon variants, the user picks one; Apple silicon only; no Developer ID signing or notarization in M6 (ad-hoc signed, "Open Anyway" steps); clean-Mac test in a UTM VM. User (dispatcher's reading for Q1–Q2).
+- Implementation: autopilot mode (agent-pairing:autopilot-developer) in a new session, Codex peer-chat review, option B (Tasks 1–3, then 4–6); user checks (icon pick, clean-Mac test, keys, preferences, install) stay for the user. User, 2026-12-08.
 - Branch `m6-desktop` from `m5b-tabs`; merging M1–M5b into `master` waits for the user. Agent, 2026-12-08.
 - M6 adds no Git command [code-trace: Design]. Agent.
 - Ad-hoc signing (`signingIdentity: "-"`) for the unsigned build: without it the bundle fails `codesign --verify --deep --strict`, and a downloaded copy would not get the "Open Anyway" path [code-trace+agent-check: probe]. Agent.
@@ -397,6 +399,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Other backlog items stay out of M6: `details-drawer-has-no-cache.md`, `drawer-has-no-file-filter.md`, `drawer-open-long-frame.md`, `drawer-shows-no-time-zone-signature-or-notes.md`, `webcontent-memory-grows-130mb-with-50k-commits.md`, `safari-heap-check-inconclusive.md`, `monaco-keeps-last-closed-commit-view.md`, `horizontal-scroll-restore-sometimes-zero.md`, `many-changes-file-not-folded-without-notice.md`, `tab-switch-reads-the-file-again.md`, `tabs-no-reorder-or-bulk-close.md`, `inline-mode-added-file-shows-empty-removed-line.md`, `locate-timing-test-flaky-under-load.md`. They are features or measurements, not polish of what exists; the release notes list the user-visible ones as known limits [inferred].
 
 ## Open questions
+
+All eight decided by the user on 2026-12-08 (Decisions): Diffwood, `com.diffwood.diffwood`, then the recommended answers for 3–8.
 
 1. Product name (roadmap Open question 1) — recommended: you choose the final name now, because the identifier, the About panel, the `.dmg` name and the settings folder follow it, and the icon design may depend on it, and changing it later needs one more migration [docs-trace: idea.md §1 "GitView is already taken"]. The agent does not check trademarks or stores (outward). If you want to wait: keep "GitView" for private builds and change only the identifier now.
 2. Bundle identifier — recommended: `<your domain or GitHub account, reversed>.<name>` (for example `io.github.<account>.<name>`), not ending in `.app`, because the CLI warns about `.app` [code-trace+agent-check] and a reverse-DNS name you control avoids a clash with another app's folder [inferred].

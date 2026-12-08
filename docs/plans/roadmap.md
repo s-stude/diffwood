@@ -111,7 +111,7 @@ Plan: [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch 
 
 ### M6 — Desktop polish and packaging
 
-Plan: [m6-desktop.md](m6-desktop.md) (approved by Codex, waiting for the user; branch `m6-desktop`).
+Plan: [m6-desktop.md](m6-desktop.md) (approved, branch `m6-desktop`).
 
 - All keyboard shortcuts (see the mock key list).
 - Saved preferences: panel widths, diff mode, collapsed folders (M5a keeps the diff mode for the app session).
@@ -162,7 +162,7 @@ See [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m
 
 ### [ ] M6
 
-Plan: [m6-desktop.md](m6-desktop.md) (approved by Codex 2026-12-08, waiting for the user).
+Plan: [m6-desktop.md](m6-desktop.md) (approved 2026-12-08; implementation in progress).
 
 ## Decisions
 
@@ -190,7 +190,7 @@ Plan: [m6-desktop.md](m6-desktop.md) (approved by Codex 2026-12-08, waiting for 
 
 ## Open questions
 
-1. Product name — recommended: decide before M6. "GitView" is a codename only, because the name is taken [docs-trace: idea.md §1].
+1. ~~Product name~~ — decided: **Diffwood**, bundle identifier `com.diffwood.diffwood` (user answer "diffwood.com", 2026-12-08; see m6-desktop.md Decisions). "GitView" was a codename only [docs-trace: idea.md §1].
 2. ~~JavaScript or TypeScript~~ — decided: TypeScript (ADR-001).
 3. ~~Git CLI or a Rust library~~ — decided: Git CLI (ADR-002).
 4. ~~Graph layout in the frontend or in Rust~~ — decided: frontend (ADR-003).
