@@ -13,12 +13,3 @@ export function splitPath(path: string): { name: string; parent: string } {
   if (at < 0) return { name: trimmed, parent: "" };
   return { name: trimmed.slice(at + 1) || trimmed, parent: at === 0 ? "/" : trimmed.slice(0, at) };
 }
-
-// Cuts a long text in the middle, so its start and its end stay visible.
-export function middleTruncate(text: string, max: number): string {
-  const chars = [...text];
-  if (chars.length <= max) return text;
-  const keep = max - 1;
-  const head = Math.ceil(keep / 2);
-  return chars.slice(0, head).join("") + "…" + chars.slice(chars.length - (keep - head)).join("");
-}

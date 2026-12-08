@@ -73,7 +73,7 @@ describe("RepositorySelector", () => {
 });
 
 describe("long paths", () => {
-  it("shows each repository's name and its parent path, cut in the middle", () => {
+  it("shows each repository's name and its parent path with the last folder in its own span", () => {
     const long =
       "~/Documents/projects/roadmap-oct-2026/very/long/path/to/many/nested/worktrees/of/the/project";
     render(
@@ -94,8 +94,9 @@ describe("long paths", () => {
     const row = screen.getByRole("menuitemradio", { name: `${long}/feat-b` });
     expect(row.textContent).toContain("feat-b");
     expect(row.textContent).toContain("~/Documents/projects/roadmap");
-    expect(row.textContent).toContain("worktrees/of/the/project");
-    expect(row.textContent).toContain("…");
+    expect(row.textContent).toContain("worktrees/of/the/");
+    const tail = row.querySelector("[data-testid=parent-tail]");
+    expect(tail?.textContent).toBe("\u200eproject\u200e");
     expect(row.getAttribute("title")).toBe("/r/b");
   });
 });

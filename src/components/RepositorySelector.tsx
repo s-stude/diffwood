@@ -1,10 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Folder, Plus } from "lucide-react";
 import { isModalOpen } from "../app/modal";
-import { middleTruncate, splitPath } from "../services/paths";
+import { splitPath } from "../services/paths";
 
-// About one line of 11 px text in the 560 px menu.
-const PARENT_CHARS = 80;
+// The parent path of a row: the start is cut at its end, the last folder keeps up to 70 % of the
+// line and is cut at its start, so both ends stay visible whatever the characters' widths.
+function ParentPath({ path }: { path: string }) {
+  const { name: last, parent } = splitPath(path);
+  const head = parent === "" ? "" : parent === "/" ? "/" : `${parent}/`;
+  return (
+    <span className="flex min-w-0 text-[11px] leading-[14px] text-mute" data-testid="parent-path">
+      {head ? <span className="min-w-0 truncate">{head}</span> : null}
+      <span className="max-w-[70%] shrink-0 truncate [direction:rtl]" data-testid="parent-tail">
+        {`\u200e${last}\u200e`}
+      </span>
+    </span>
+  );
+}
 
 type Props = {
   current: { root: string; label: string };
@@ -104,11 +116,7 @@ export default function RepositorySelector({
               >
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">{name}</span>
-                  {parent ? (
-                    <span className="truncate text-[11px] leading-[14px] text-mute">
-                      {middleTruncate(parent, PARENT_CHARS)}
-                    </span>
-                  ) : null}
+                  {parent ? <ParentPath path={parent} /> : null}
                 </span>
                 {isCurrent ? (
                   <Check size={14} strokeWidth={2} className="shrink-0 text-acc" />
