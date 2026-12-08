@@ -188,7 +188,7 @@ The frontend sends `path = { text: f.path, bytes: f.pathBytes }` and, for R, `ol
 5. `git cat-file --batch-check` with the blob OIDs of both sides on stdin, one per line (deadline 10 s, 64 KiB):
    - Exactly one output line per input OID, in order. Each is `<same oid> blob <size>` (size a decimal number) or `<same oid> missing`; anything else → `git_failed` (unknown format).
    - Any `missing` → state `unavailable`, sizes `null` for the missing sides, no content.
-   - A size above `MAX_SIDE_BYTES` (10 MiB, Open question 5) → `too_large`, with the sizes; no `--batch` run.
+   - A size above `MAX_SIDE_BYTES` (8 MiB since the Task 6 measurement; 10 MiB in Open question 5) → `too_large`, with the sizes; no `--batch` run.
 6. `git cat-file --batch` with the same OIDs (deadline 20 s, limit = the sum of the sizes plus 1 KiB). For each OID in order: the header `<same oid> blob <same size>`, then exactly `size` bytes and `\n`; nothing after the last one. A wrong header or framing → `git_failed`.
    - A side that became `missing` between the two calls (a `gc` in between) → `unavailable`.
 7. Per side: a UTF-16 BOM (`FF FE` / `FE FF`) → decode UTF-16 (`String::from_utf16_lossy`), BOM removed. Else a NUL in the first 8 000 bytes → state `binary` (no text for either side). Else a UTF-8 BOM → removed, `utf-8-bom`. Else valid UTF-8 → `utf-8`. Else → Windows-1252, decoded with a 32-entry table for 0x80–0x9F (no new crate; Open question 3).
@@ -264,7 +264,7 @@ Layout from `filesSidebarHtml()` and `commitMainHtml()`:
   - Encodings differ, or a side is not UTF-8: "Shown as Windows-1252: the file is not valid UTF-8" / "Encoding changed: UTF-8 → UTF-16LE".
 - **States instead of the editor**:
   - `binary`: "Binary file — not shown", with both sizes.
-  - `too_large`: "This file is too large to show (12.3 MB; limit 10 MB)".
+  - `too_large`: "This file is too large to show (12.3 MB; limit 8 MB)".
   - `unavailable`: "The file content is not in this partial clone." (no fetch, ADR-002).
   - Error with Retry; delayed "Loading…".
 
@@ -493,7 +493,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 #### Verification & Tests
 
 - All validation commands pass. Dev app screenshots (`tab:N:F`) of the probe commit: CRLF, whitespace, UTF-16, Latin-1, mode, rename, submodule, symlink, binary, too large (`big.txt` at 18 MB), deleted, added; `partial` → unavailable. Compare with the mock presets "Commit tab: side by side" and "Commit tab: inline".
-- Status (2026-12-08): done in the packaged measurement bundle (all 15 probe files, `tmp/m5a-pkg/probe/`), after the headless check.
+- Status (2026-12-08): done in the packaged measurement bundle: all 15 probe files in side-by-side mode (`tmp/m5a-pkg/probe/`), and `tmp/m5a-probe/partial` `tab:0:12` → "The file content is not in this partial clone." (`tmp/m5a-pkg/partial.png`, 0 `csp:` lines). Inline mode was checked only headless (`tmp/m5a-t5/inline.png`); the user check switches modes in the packaged app.
 
 ### [ ] Task 6: Measurements, user checks, roadmap
 
@@ -572,7 +572,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - **`MAX_SIDE_BYTES` lowered to 8 MiB** by the plan's rule for a 9.9 MB miss: an 8 388 635-byte pair passed 3 of 3 runs (longest frame 424–430 ms, about 1.6–1.7 s), a 9 MiB pair missed 1 of 3 (456 / 487 / 512 ms). The 9.9 MB file is now `too_large` ("limit 8 MB").
   - **`diffs:0:100`** (2 runs): 0 `get_file_diff` calls during the moves, 1 after; frame p95 17–18 ms idle, 18–19 ms moving (≤ +2 ms: pass); no Git process 1 s later; models, diff editors and workers 0 after the close (pass). The 33 ms timer runs at about 45 ms.
   - **Memory** (`diffs:0:200:slow`, the one `com.apple.WebKit.WebContent` process that appeared after the launch and was gone after the quit): 10 → 200 loads +157 MB (205 → 362 MB) and +121 MB (226 → 347 MB) in a 400-load run (**miss**, gate ≤ 60 MB). The 400-load run: 226, 320, 366, 435, 347, 371, 359, 381, 396 MB at 10, 50 … 400 loads; after a collection near 150 loads it rises about 50 MB over the next 200 loads. Monaco holds 0 models after the close.
-- Task 6 decisions on the misses (agent, awaiting user confirmation): (1) 300 000 short lines take about 4 s to diff while the main thread stays responsive (frames ≤ 195 ms) and the text shows at once; the decorations and the counter come when the worker ends. `MAX_SIDE_BYTES` does not help (the file is 2 MB), so it stays at 10 MiB (its 9.9 MB gate passes), and a line-count or time limit goes to M5b "editor limits". (2) The view gates are now measured in the packaged app (entry above). The 9.9 MB frame miss is fixed by the 8 MiB cap. (4) Memory: the packaged app grows 121–157 MB from 10 to 200 loads (gate 60 MB) and still about 50 MB over loads 200–400. No leak was found in our code (Monaco models, view models, editors and workers are 0 after the close), but a slow growth in WebKit or Monaco is not ruled out. It goes to M5b with a Web Inspector heap snapshot comparison; the user decides whether M5a may close with it. (3) The bundle gate meant "Monaco stays out of the main chunk"; that holds, so the +8.6 % of own code is accepted.
+- Task 6 decisions on the misses (agent, awaiting user confirmation): (1) 300 000 short lines take about 4 s to diff while the main thread stays responsive (frames ≤ 195 ms) and the text shows at once; the decorations and the counter come when the worker ends. `MAX_SIDE_BYTES` does not help (the file is 2 MB); a line-count or time limit goes to M5b "editor limits". (`MAX_SIDE_BYTES` is 8 MiB after the packaged 9.9 MB frame miss, entry above.) (2) The view gates are now measured in the packaged app (entry above). The 9.9 MB frame miss is fixed by the 8 MiB cap. (4) Memory: the packaged app grows 121–157 MB from 10 to 200 loads (gate 60 MB) and still about 50 MB over loads 200–400. No leak was found in our code (Monaco models, view models, editors and workers are 0 after the close), but a slow growth in WebKit or Monaco is not ruled out. It goes to M5b with a Web Inspector heap snapshot comparison; the user decides whether M5a may close with it. (3) The bundle gate meant "Monaco stays out of the main chunk"; that holds, so the +8.6 % of own code is accepted.
 - Codex review of batch 1 (chat-008 msg-004), all accepted by agent after checking the code [code-trace+agent-check]; fixed in a `fix:` commit:
   - (Major) Enter at window level took the action from a focused button (Refresh, Copy hash, parent links, menus) → Enter opens the commit tab only when the target is not a control (`button`, `a[href]`, `summary`, `[role=button|menuitem|tab|option]`);
   - (Minor) the commit tab's sidebar did not show the `renames_skipped` and `lines_unavailable` notes → the drawer's two notices are shown there too;
@@ -586,6 +586,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
   - (Minor) replacing the commit did not stop a pending file read while the new commit had no file yet → the diff store is cleared then;
   - (Minor) encoding notices were skipped for added, deleted and unchanged files → they are collected separately from the content notices.
   - Codex approved the batch 2 code at `16d9893` (chat-008 msg-012); the packaged checks stay open.
+- Codex approved `f2295d7` (8 MiB cap) in chat-008 msg-015 with two documentation follow-ups (the 10 MiB text in the design, the partial clone in Task 5's packaged evidence), applied by agent [docs-trace; code-trace+agent-check: `tmp/m5a-pkg/partial.log`].
 
 ## Deferred
 
