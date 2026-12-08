@@ -100,7 +100,7 @@ Plan: [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch 
 
 ### M5b — Commit tabs and saved view state
 
-Plan: [m5b-tabs.md](m5b-tabs.md) (approved by Codex, waits for the user; branch `m5b-tabs`).
+Plan: [m5b-tabs.md](m5b-tabs.md) (approved 2026-12-08; branch `m5b-tabs`).
 
 - Tab manager (Zustand): History tab is permanent; one tab per commit (repository + full OID); activate an open tab instead of a duplicate; ⌘W, ⌘1…9.
 - Merge commits: parent selector (comparison base from M4).

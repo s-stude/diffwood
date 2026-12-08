@@ -1,6 +1,6 @@
 # Plan: M5b — Commit tabs and saved view state
 
-Status: draft — approved by Codex (chat-009 msg-008); waits for the user's approval and answers to the Open questions. Updated: 2026-12-08.
+Status: approved — Codex (chat-009 msg-008) and the user (recommended answers to Open questions 1–7). Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Builds on [completed/m5a-diff.md](completed/m5a-diff.md). Mock: `docs/mocks/index.html` (`S.tabs`, `openCommit()` ~336, `closeTab()` ~343, `tabbarHtml()` ~459, the parent `<select>` ~734, the keydown handler ~865; presets "Commit tab: side by side" (two commit tabs), "Merge commit: parent 2"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Monaco: [ADR-004](../adr/004-monaco-and-style-csp.md). Branch: `m5b-tabs` (made from `m5a-diff`; M1–M5a are not merged into `master` yet).
 
@@ -384,6 +384,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- Plan approved by the user with the recommended answers to Open questions 1–7 (20 tabs, refuse with a notice; 200 000 lines per side; tabs close on a repository switch; "– / N" start and a current-change mark; Page Up / Down move the selection, Home / End; view state per app session in memory; remaining RSS recorded as a limitation for the user to accept). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. User, 2026-12-08.
 - Branch `m5b-tabs` from `m5a-diff`; merging M1–M5a into `master` waits for the user. Agent, 2026-12-08.
 - One shared Monaco editor with a saved view state per tab, not one editor per tab: a hidden editor costs ~2 MB JS heap per 2 000-line pair and ~12 MB per 20 000-line pair, plus ~1 600–9 000 DOM elements [code-trace+agent-check: probe]; Codex recommended the same (chat-009 msg-002). Agent.
 - Restore order C (after the diff, then both editor states again): orders A and B lose an opened region or the first line [code-trace+agent-check: probe]. Agent.
@@ -413,6 +414,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - `locate.rs` timing test (M5a Deferred): unchanged.
 
 ## Open questions
+
+All seven decided by the user (2026-12-08): the recommended answers.
 
 1. Maximum number of commit tabs, and what happens at the limit — recommended: 20; a new tab is refused with a notice in the tab bar, because closing the user's tabs by itself (least recently used) would lose their saved file and scroll without asking [inferred]. Alternative: close the least recently used tab.
 2. Line limit per side — recommended: 200 000 lines (then "too many lines to compare"), because 200 000 lines take about 2 s and 300 000 take 3.6–3.8 s against the 3 s gate [code-trace+agent-check: probe; docs-trace: M5a packaged]. Alternative: 150 000 lines (about 1.2 s).
