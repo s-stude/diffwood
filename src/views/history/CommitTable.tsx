@@ -10,7 +10,7 @@ import type { Commit } from "../../services/types";
 import { AUTHOR, columnsFor, DATE, HASH, REFS, type Columns } from "./columns";
 import { useDevAutoScroll } from "./devAutoScroll";
 import { GraphCell } from "./GraphCell";
-import { ROW, scrollFor } from "./rowScroll";
+import { HEADER, ROW, scrollFor } from "./rowScroll";
 import { RefBadges } from "./RefBadges";
 
 type Props = { store: HistoryStore; onOpen?: (commit: Commit) => void };
@@ -182,8 +182,15 @@ export default function CommitTable({ store, onOpen }: Props) {
   const shallow = useStore(store, (s) => s.shallow);
   const expanded = useStore(store, (s) => s.allLanes);
   const selection = useStore(store, (s) => s.selection);
-  const { retry, loadMore, dismissNotice, toggleAllLanes, selectAt, reportFirstVisible } =
-    store.getState();
+  const {
+    retry,
+    loadMore,
+    dismissNotice,
+    toggleAllLanes,
+    selectAt,
+    reportFirstVisible,
+    reportPageRows,
+  } = store.getState();
   const selectedOid = selection?.commit.oid;
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -232,6 +239,19 @@ export default function CommitTable({ store, onOpen }: Props) {
   useEffect(() => {
     reportFirstVisible(Math.min(Math.ceil(scrollTop / ROW), Math.max(0, rows - 1)));
   }, [scrollTop, rows, reportFirstVisible]);
+
+  // One page for Page Up / Page Down: the rows below the sticky header, less one, at least one.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const report = () =>
+      reportPageRows(Math.max(1, Math.floor((el.clientHeight - HEADER) / ROW) - 1));
+    report();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [reportPageRows, rows]);
 
   // A new selection scrolls its row into view (a click on a visible row does not scroll).
   useEffect(() => {

@@ -80,6 +80,9 @@ export type HistoryState = {
   toggleAllLanes: () => void;
   selectAt: (index: number) => void;
   move: (delta: number) => void;
+  page: (direction: 1 | -1) => void;
+  selectEdge: (edge: "first" | "last") => void;
+  reportPageRows: (rows: number) => void;
   selectOid: (oid: string) => Promise<void>;
   closeDrawer: () => void;
   setDrawerWidth: (width: number) => void;
@@ -125,6 +128,7 @@ export function createHistoryStore(
       for (const wake of [...wakeups]) wake();
     };
     let firstVisible = 0;
+    let pageRows = 1;
 
     // Settles with `work`, or at once when the search stops.
     const untilStop = (work: Promise<void>, still: () => boolean) =>
@@ -429,6 +433,15 @@ export function createHistoryStore(
         selectAt(Math.max(0, Math.min(count - 1, next)));
       },
 
+      // Page Up / Page Down move the selection by one page of the table (docs/plans/m5b-tabs.md).
+      page: (direction) => get().move(direction * pageRows),
+
+      // Home / End: the first or the last loaded row.
+      selectEdge: (edge) => {
+        const { count, selectAt } = get();
+        if (count > 0) selectAt(edge === "first" ? 0 : count - 1);
+      },
+
       selectOid: async (oid) => {
         stopSearch();
         const mine = searchGen;
@@ -482,6 +495,10 @@ export function createHistoryStore(
 
       reportFirstVisible: (index) => {
         firstVisible = index;
+      },
+
+      reportPageRows: (rows) => {
+        pageRows = Math.max(1, rows);
       },
     };
   });

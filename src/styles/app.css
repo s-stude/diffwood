@@ -60,3 +60,9 @@
 .gv-no-new .editor.modified .char-insert {
   background: transparent;
 }
+
+/* The current change of the change navigation (⌥↑ ⌥↓): a left bar and a light tint. */
+.monaco-editor .gv-current-change {
+  background: rgba(47, 111, 219, 0.07);
+  box-shadow: inset 3px 0 0 #2f6fdb;
+}

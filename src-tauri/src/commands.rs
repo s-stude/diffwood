@@ -215,7 +215,7 @@ pub fn dev_open_path() -> Option<String> {
 // frame times. GITVIEW_AUTOSCROLL=step[:N] opens the drawer, then moves the commit selection
 // N times (300) at 33 ms; step-closed[:N] starts the moves with the drawer closed;
 // GITVIEW_AUTOSCROLL=details selects each of the first 10 commits and times its drawer.
-// GITVIEW_AUTOSCROLL=tab:N[:F][:back|:close] opens row N in the commit tab and selects file F (M5a);
+// GITVIEW_AUTOSCROLL=tab:N[:F][:back|:close|:step] opens row N in the commit tab and selects file F (M5a);
 // diffs:N[:K][:slow] moves the file selection of the commit tab (M5a measurements).
 // tabs:R1,R2,R3[:F][:L][:close] and tabs-max:R open several commit tabs; parent:N[:P] switches
 // the parent of a merge; limit:N:F times a file near the line limit (M5b).
@@ -247,6 +247,7 @@ fn is_tab_mode(v: &str) -> bool {
     let rest = rest
         .strip_suffix(":back")
         .or_else(|| rest.strip_suffix(":close"))
+        .or_else(|| rest.strip_suffix(":step"))
         .unwrap_or(rest);
     let parts: Vec<&str> = rest.split(':').collect();
     (1..=2).contains(&parts.len()) && parts.iter().all(|p| p.parse::<u32>().is_ok())
@@ -299,6 +300,12 @@ pub fn dev_log(line: String) {
     if DEV_OPTIONS {
         eprintln!("[gitview-dev] {line}");
     }
+}
+
+// Debug builds only: GITVIEW_KEYLOG=1 logs the keys the commit view sees (M5b, ⌥↑ ⌥↓ routing).
+#[tauri::command]
+pub fn dev_keylog() -> bool {
+    DEV_OPTIONS && std::env::var("GITVIEW_KEYLOG").is_ok_and(|v| v == "1")
 }
 
 // Debug builds only: GITVIEW_DEV_REFRESH=<seconds> refreshes the history on a timer, so the
@@ -375,7 +382,14 @@ mod tests {
 
     #[test]
     fn tab_modes() {
-        for ok in ["tab:0", "tab:3:2", "tab:0:0:back", "tab:5:back", "tab:1:4:close"] {
+        for ok in [
+            "tab:0",
+            "tab:3:2",
+            "tab:0:0:back",
+            "tab:5:back",
+            "tab:1:4:close",
+            "tab:0:1:step",
+        ] {
             assert!(is_tab_mode(ok), "{ok}");
         }
         for bad in ["tab", "tab:", "tab:x", "tab:1:2:3", "tab:1:back:2", "tab:-1"] {

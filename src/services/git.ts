@@ -150,7 +150,7 @@ export function devOpenPath(): Promise<string | null> {
 export type DevAutoScroll =
   | { mode: "end" | "sweep" | "details" }
   | { mode: "step"; steps: number; open: boolean }
-  | { mode: "tab"; row: number; file: number; then: "back" | "close" | null }
+  | { mode: "tab"; row: number; file: number; then: "back" | "close" | "step" | null }
   | { mode: "diffs"; row: number; moves: number; slow: boolean }
   | { mode: "tabs"; rows: number[]; file: number; line: number; close: boolean }
   | { mode: "tabs-max"; count: number }
@@ -188,9 +188,9 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
       close: !!many[4],
     };
   }
-  const tab = /^tab:(\d+)(?::(\d+))?(?::(back|close))?$/.exec(mode ?? "");
+  const tab = /^tab:(\d+)(?::(\d+))?(?::(back|close|step))?$/.exec(mode ?? "");
   if (tab) {
-    const then = tab[3] === "back" || tab[3] === "close" ? tab[3] : null;
+    const then = tab[3] === "back" || tab[3] === "close" || tab[3] === "step" ? tab[3] : null;
     return { mode: "tab", row: Number(tab[1]), file: Number(tab[2] ?? 0), then };
   }
   const step = /^step(-closed)?(?::(\d+))?$/.exec(mode ?? "");
@@ -201,6 +201,11 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
 // Sends the event of the "Close Tab" menu item from Rust (dev mode `tabs:…:close`).
 export function devCloseTab(): Promise<null> {
   return devCall("dev_close_tab", {}, null);
+}
+
+// GITVIEW_KEYLOG=1: the key log of the commit view (dev options only).
+export function devKeyLog(): Promise<boolean> {
+  return devCall("dev_keylog", {}, false);
 }
 
 export function devLog(line: string): void {

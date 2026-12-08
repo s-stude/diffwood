@@ -125,6 +125,11 @@ export function useDevTab(
             `${opening.longest().toFixed(0)} ms`,
         );
         await sleep(300);
+        if (dev.then === "step") {
+          devDiff.step?.(1);
+          devDiff.step?.(1);
+          await sleep(500);
+        }
         devLog(
           `diff shown: ${path}, ${devDiff.changes} changes after ${(devDiff.at - picked).toFixed(0)} ms; ` +
             layout(),

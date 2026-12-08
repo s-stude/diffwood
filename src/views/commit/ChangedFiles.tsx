@@ -5,7 +5,7 @@ import type { CommitTab, TabsStore } from "../../app/tabs";
 import type { CommitDetails } from "../../services/types";
 import FileTree from "../../components/FileTree";
 import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
-import { shortDate } from "../../services/format";
+import { messageBody, shortDate } from "../../services/format";
 
 // `mine`: the details of this tab with its own base (full comparison key), or null.
 type Props = {
@@ -30,6 +30,7 @@ export default function ChangedFiles({ tab, tabs, details, mine }: Props) {
   const showLoading = useDelayed(loading, LOADING_DELAY);
   const { selectFile, setFilter, toggleFolder } = tabs.getState();
   const c = tab.commit;
+  const more = mine ? messageBody(mine.message) : "";
   const count = mine && !mine.boundary ? ` (${mine.totalFiles.toLocaleString("en-US")})` : "";
 
   let body;
@@ -72,8 +73,13 @@ export default function ChangedFiles({ tab, tabs, details, mine }: Props) {
     >
       <div className="shrink-0 px-3 pt-3 pb-2">
         <div className="text-[11px] font-semibold text-mute">Changed files{count}</div>
-        <div className="mt-1 truncate font-medium" title={c.subject}>
-          {c.subject}
+        <div className="mt-1 max-h-[30vh] overflow-y-auto" data-testid="tab-message">
+          <div className="font-medium break-words select-text">{c.subject}</div>
+          {more ? (
+            <p className="mt-1 text-[12px] leading-[17px] break-words whitespace-pre-wrap text-[#4b5563] select-text">
+              {more}
+            </p>
+          ) : null}
         </div>
         <div className="truncate text-[11.5px] text-mute">
           <span className="font-mono" title={c.oid}>

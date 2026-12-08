@@ -5,9 +5,11 @@ import type { DetailsStore } from "../../app/details";
 import { diffKey, type FileDiffStore } from "../../app/fileDiff";
 import { targetTab, type CommitTab, type TabsStore } from "../../app/tabs";
 import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
+import { devDiff } from "../../diff/devDiff";
 import { comparisonBase } from "../../services/compare";
 import { diffNotices, formatSize } from "../../services/diffText";
 import { fileKey, firstFileKey, visibleFileRows } from "../../services/fileTree";
+import { logKey } from "../../app/keyLog";
 import { editable } from "../history/useHistoryKeys";
 import type { ChangedFile, CommitDetails, FileDiff } from "../../services/types";
 import ChangedFiles from "./ChangedFiles";
@@ -141,14 +143,67 @@ type AreaProps = {
   onStep: (step: Step) => void;
 };
 
-// Shows a change in the center of the modified side, or of the original side for a deletion.
+// The lines of a change on the modified side, or on the original side for a pure deletion.
+function changeSide(c: LineChange): { side: "original" | "modified"; range: MonacoRange } {
+  const deletion = c.modifiedEndLineNumber === 0;
+  const start = deletion ? c.originalStartLineNumber : c.modifiedStartLineNumber;
+  const end = deletion ? c.originalEndLineNumber : c.modifiedEndLineNumber;
+  return {
+    side: deletion ? "original" : "modified",
+    range: {
+      startLineNumber: start,
+      startColumn: 1,
+      endLineNumber: Math.max(start, end),
+      endColumn: 1,
+    },
+  };
+}
+
+type MonacoRange = {
+  startLineNumber: number;
+  startColumn: number;
+  endLineNumber: number;
+  endColumn: number;
+};
+
+function sideEditor(editor: MonacoEditor.IStandaloneDiffEditor, side: "original" | "modified") {
+  return side === "original" ? editor.getOriginalEditor() : editor.getModifiedEditor();
+}
+
+// Shows a change only when it is off screen, so a short file does not jump.
 function reveal(editor: MonacoEditor.IStandaloneDiffEditor | null, c: LineChange) {
   if (!editor) return;
-  if (c.modifiedEndLineNumber === 0) {
-    editor.getOriginalEditor().revealLineInCenter(c.originalStartLineNumber);
-  } else {
-    editor.getModifiedEditor().revealLineInCenter(c.modifiedStartLineNumber);
-  }
+  const { side, range } = changeSide(c);
+  sideEditor(editor, side).revealRangeInCenterIfOutsideViewport(range);
+}
+
+// The mark of the current change: a whole-line decoration (class in app.css) on its side.
+function useCurrentMark(
+  editor: RefObject<MonacoEditor.IStandaloneDiffEditor | null>,
+  current: LineChange | null,
+) {
+  const marks = useRef<{
+    editor: MonacoEditor.IStandaloneDiffEditor;
+    original: MonacoEditor.IEditorDecorationsCollection;
+    modified: MonacoEditor.IEditorDecorationsCollection;
+  } | null>(null);
+  useEffect(() => {
+    const e = editor.current;
+    if (!e) return;
+    if (marks.current?.editor !== e) {
+      marks.current = {
+        editor: e,
+        original: e.getOriginalEditor().createDecorationsCollection(),
+        modified: e.getModifiedEditor().createDecorationsCollection(),
+      };
+    }
+    const m = marks.current;
+    m.original.clear();
+    m.modified.clear();
+    if (!current) return;
+    const { side, range } = changeSide(current);
+    m[side].set([{ range, options: { isWholeLine: true, className: "gv-current-change" } }]);
+  }, [editor, current]);
 }
 
 function Notice({ children }: { children: string }) {
@@ -183,8 +238,11 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
   }, [owner, key, diff, file]);
   const onDiff = useCallback((r: DiffResult) => setResult(r), []);
   const list = useMemo(() => (result && result.key === key ? result.changes : []), [result, key]);
-  const [nav, setNav] = useState<{ key: string | null; index: number }>({ key: null, index: 0 });
-  const index = nav.key === key ? nav.index : 0;
+  const [nav, setNav] = useState<{ key: string | null; index: number | null }>({
+    key: null,
+    index: null,
+  });
+  const index = nav.key === key && nav.index !== null && nav.index < list.length ? nav.index : null;
   const navRef = useRef({ key, index });
   useEffect(() => {
     navRef.current = { key, index };
@@ -207,16 +265,26 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
   const onRestored = useCallback((r: Restored) => {
     if (r.change !== null) setNav({ key: r.key, index: r.change });
   }, []);
+  // From "– / N", ⌥↓ goes to change 1 and ⌥↑ to change N; then it steps and stops at the ends.
   const go = useCallback<Step>(
     (delta) => {
       if (list.length === 0) return;
-      const next = Math.max(0, Math.min(list.length - 1, index + delta));
+      const next =
+        index === null
+          ? delta > 0
+            ? 0
+            : list.length - 1
+          : Math.max(0, Math.min(list.length - 1, index + delta));
       setNav({ key, index: next });
       reveal(editor.current, list[next]);
     },
     [list, index, key],
   );
-  useEffect(() => onStep(go), [onStep, go]);
+  useCurrentMark(editor, index === null ? null : list[index]);
+  useEffect(() => {
+    onStep(go);
+    devDiff.step = go;
+  }, [onStep, go]);
   const notices = useMemo(() => (diff && file ? diffNotices(diff, file.status) : []), [diff, file]);
   const quitEarly = result !== null && result.key === key && result.quitEarly;
   const base = target?.base ?? null;
@@ -318,31 +386,38 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
 // change, also from inside the editor. Capture phase, so Monaco does not take ⌥↑ ⌥↓ first.
 function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<Step | null>) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    // The decision is returned for the key log (GITVIEW_KEYLOG=1).
+    const handle = (e: KeyboardEvent): string => {
       const { active, tabs: open, selectFile } = tabs.getState();
       const tab = open.get(active);
-      if (!tab || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      if (!tab) return "ignored: not a commit tab";
+      if (e.defaultPrevented) return "ignored: default prevented";
+      if (e.metaKey || e.ctrlKey) return "ignored: ⌘ or ⌃";
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return "ignored: not ↑ ↓";
       const delta = e.key === "ArrowDown" ? 1 : -1;
       const inEditor = e.target instanceof Element && e.target.closest(".monaco-editor") !== null;
       if (e.altKey) {
-        if (e.shiftKey || (!inEditor && editable(e.target))) return;
+        if (e.shiftKey) return "ignored: ⇧";
+        if (!inEditor && editable(e.target)) return "ignored: text field";
         e.preventDefault();
         e.stopPropagation();
-        step.current?.(delta);
-        return;
+        if (!step.current) return "ignored: no diff";
+        step.current(delta);
+        return "change";
       }
-      if (e.shiftKey || inEditor || editable(e.target)) return;
+      if (e.shiftKey) return "ignored: ⇧";
+      if (inEditor) return "ignored: editor";
+      if (editable(e.target)) return "ignored: text field";
       const d = detailsFor(details.getState().details, {
         tabId: active,
         tab,
         base: comparisonBase(tab.commit.parents, tab.parent),
       });
-      if (!d) return;
+      if (!d) return "ignored: no details";
       const rows = visibleFileRows(d.files, tab.collapsed, tab.filter).filter(
         (r) => r.type === "file",
       );
-      if (rows.length === 0) return;
+      if (rows.length === 0) return "ignored: no files";
       e.preventDefault();
       const at = rows.findIndex((r) => r.key === tab.fileKey);
       const next =
@@ -352,6 +427,11 @@ function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<S
             : rows.length - 1
           : Math.max(0, Math.min(rows.length - 1, at + delta));
       selectFile(rows[next].key);
+      return "file";
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const before = e.defaultPrevented;
+      logKey(e, before, handle(e));
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

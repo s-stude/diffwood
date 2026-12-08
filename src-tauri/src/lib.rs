@@ -46,6 +46,7 @@ pub fn run() {
             commands::dev_autoscroll,
             commands::dev_log,
             commands::dev_refresh_seconds,
+            commands::dev_keylog,
             menu::dev_close_tab
         ])
         .build(tauri::generate_context!())

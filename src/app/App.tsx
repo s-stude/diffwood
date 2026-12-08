@@ -9,6 +9,7 @@ import WelcomeView from "../views/welcome/WelcomeView";
 import AppShell from "./AppShell";
 import { currentHistory } from "./currentHistory";
 import { useCloseTabEvent } from "./closeTabEvent";
+import { startKeyLog } from "./keyLog";
 import { claimHistoryEpoch, currentTabs } from "./historyMount";
 import { onAppKey } from "./shortcuts";
 import { appStore, useApp } from "./store";
@@ -31,6 +32,7 @@ export default function App() {
       .then((h) => appStore.getState().setHome(h))
       .catch(() => appStore.getState().setHome(null));
     void claimHistoryEpoch();
+    void startKeyLog();
     void appStore.getState().startup();
   }, []);
 

@@ -17,7 +17,8 @@ export function editable(t: EventTarget | null): t is HTMLElement {
   return t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
 }
 
-// ↑ ↓ move the commit selection, Esc closes the drawer (docs/plans/m4-details.md, Keyboard),
+// ↑ ↓ move the commit selection, Page Up / Page Down by one page, Home / End to the first or last
+// loaded row (docs/plans/m5b-tabs.md), Esc closes the drawer (docs/plans/m4-details.md, Keyboard),
 // Enter opens the selected commit in the commit tab (docs/plans/completed/m5a-diff.md). Nothing happens
 // while the commit tab is active. ⌘ keys stay in shortcuts.ts. In a text field Esc only leaves it.
 export function onHistoryKey(e: KeyboardEvent, store: HistoryStore, tabs?: TabsStore | null) {
@@ -31,6 +32,12 @@ export function onHistoryKey(e: KeyboardEvent, store: HistoryStore, tabs?: TabsS
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     s.move(e.key === "ArrowDown" ? 1 : -1);
+  } else if ((e.key === "PageDown" || e.key === "PageUp") && !e.shiftKey) {
+    e.preventDefault();
+    s.page(e.key === "PageDown" ? 1 : -1);
+  } else if ((e.key === "Home" || e.key === "End") && !e.shiftKey) {
+    e.preventDefault();
+    s.selectEdge(e.key === "Home" ? "first" : "last");
   } else if (e.key === "Enter" && !e.shiftKey && tabs && s.selection && !control(e.target)) {
     e.preventDefault();
     tabs.getState().open(s.selection.commit);

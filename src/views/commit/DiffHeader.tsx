@@ -24,7 +24,8 @@ type Props = {
   file: ChangedFile;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
-  change: number;
+  // null: no current change yet ("– / N").
+  change: number | null;
   changes: number;
   onPrevious: () => void;
   onNext: () => void;
@@ -79,10 +80,10 @@ export default function DiffHeader({
         <button
           type="button"
           onClick={onPrevious}
-          disabled={changes === 0}
+          disabled={changes === 0 || change === 0}
           title="Previous change (⌥↑)"
           aria-label="Previous change"
-          className="flex h-6 w-6 items-center justify-center rounded hover:bg-[#f0f1f3]"
+          className="flex h-6 w-6 items-center justify-center rounded hover:bg-[#f0f1f3] disabled:opacity-40 disabled:hover:bg-transparent"
         >
           <ChevronUp size={14} />
         </button>
@@ -90,15 +91,15 @@ export default function DiffHeader({
           className="w-[44px] text-center text-[12px] tabular-nums"
           data-testid="change-counter"
         >
-          {changes ? Math.min(change + 1, changes) : 0} / {changes}
+          {changes === 0 ? 0 : change === null ? "–" : Math.min(change + 1, changes)} / {changes}
         </span>
         <button
           type="button"
           onClick={onNext}
-          disabled={changes === 0}
+          disabled={changes === 0 || change === changes - 1}
           title="Next change (⌥↓)"
           aria-label="Next change"
-          className="flex h-6 w-6 items-center justify-center rounded hover:bg-[#f0f1f3]"
+          className="flex h-6 w-6 items-center justify-center rounded hover:bg-[#f0f1f3] disabled:opacity-40 disabled:hover:bg-transparent"
         >
           <ChevronDown size={14} />
         </button>

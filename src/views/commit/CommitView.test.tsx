@@ -13,6 +13,7 @@ import type {
   PathArg,
   SessionId,
 } from "../../services/types";
+import { keyLog } from "../../app/keyLog";
 import CommitView from "./CommitView";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -381,26 +382,46 @@ describe("CommitView", () => {
         fireEvent.keyDown(target, { key: k, ...init });
       });
 
-    it("the counter moves, stops at both ends, reveals, and resets on a file change", async () => {
+    it("the counter starts at – / N, moves, stops at both ends, marks and reveals the change", async () => {
       const c = commit([P1]);
       const { tabs } = await shown(c, "u:src/u:a.ts");
       fire([change(2, 2), change(9, 8, true), change(20, 19)]);
+      expect(counter()).toBe("– / 3");
+      const next = screen.getByRole("button", { name: "Next change" }) as HTMLButtonElement;
+      const prev = screen.getByRole("button", { name: "Previous change" }) as HTMLButtonElement;
+      expect([prev.disabled, next.disabled]).toEqual([false, false]);
+      expect(lastEditor().marks).toEqual({ original: [], modified: [] });
+      fireEvent.click(next);
       expect(counter()).toBe("1 / 3");
-      const next = screen.getByRole("button", { name: "Next change" });
+      expect(prev.disabled).toBe(true);
+      expect(lastEditor().marks.modified).toEqual(["2-2 gv-current-change"]);
       fireEvent.click(next);
-      fireEvent.click(next);
+      expect(lastEditor().marks).toEqual({ original: ["9-9 gv-current-change"], modified: [] });
       fireEvent.click(next);
       expect(counter()).toBe("3 / 3");
-      expect(lastEditor().revealed).toEqual(["original 9", "modified 19", "modified 19"]);
-      fireEvent.click(screen.getByRole("button", { name: "Previous change" }));
+      expect(next.disabled).toBe(true);
+      fireEvent.click(next);
+      expect(counter()).toBe("3 / 3");
+      expect(lastEditor().revealed).toEqual(["modified 2", "original 9", "modified 19"]);
+      expect(lastEditor().marks.modified).toEqual(["19-19 gv-current-change"]);
+      fireEvent.click(prev);
       expect(counter()).toBe("2 / 3");
       act(() => tabs.getState().selectFile("u:z.txt"));
       await settle();
       fire([change(1, 1), change(4, 4)]);
-      expect(counter()).toBe("1 / 2");
+      expect(counter()).toBe("– / 2");
+      expect(lastEditor().marks).toEqual({ original: [], modified: [] });
     });
 
-    it("⌥↑ ⌥↓ go through the changes, also from inside the editor", async () => {
+    it("⌥↑ from the start goes to the last change; ⌥↓ to the first", async () => {
+      await shown(commit([P1]), "u:src/u:a.ts");
+      fire([change(2, 2), change(5, 5), change(9, 9)]);
+      key("ArrowUp", { altKey: true });
+      expect(counter()).toBe("3 / 3");
+      expect(lastEditor().marks.modified).toEqual(["9-9 gv-current-change"]);
+    });
+
+    it("⌥↑ ⌥↓ go through the changes from inside the editor and from the tree; not from the filter", async () => {
       await shown(commit([P1]), "u:src/u:a.ts");
       fire([change(2, 2), change(5, 5)]);
       const inside = document.createElement("textarea");
@@ -409,11 +430,41 @@ describe("CommitView", () => {
       wrapper.appendChild(inside);
       screen.getByTestId("diff-editor").appendChild(wrapper);
       key("ArrowDown", { altKey: true }, inside);
+      expect(counter()).toBe("1 / 2");
+      key("ArrowDown", { altKey: true }, screen.getByRole("tree"));
       expect(counter()).toBe("2 / 2");
       key("ArrowUp", { altKey: true });
       expect(counter()).toBe("1 / 2");
       key("ArrowDown", { altKey: true }, screen.getByLabelText("Filter files"));
       expect(counter()).toBe("1 / 2");
+    });
+
+    it("the key log records the target, the flags and the decision", async () => {
+      const lines: string[] = [];
+      keyLog.on = true;
+      keyLog.write = (l) => lines.push(l);
+      try {
+        await shown(commit([P1]), "u:src/u:a.ts");
+        fire([change(2, 2), change(5, 5)]);
+        const inside = document.createElement("textarea");
+        const wrapper = document.createElement("div");
+        wrapper.className = "monaco-editor";
+        wrapper.appendChild(inside);
+        screen.getByTestId("diff-editor").appendChild(wrapper);
+        key("ArrowDown", { altKey: true }, inside);
+        key("ArrowDown", {}, screen.getByRole("tree"));
+        key("ArrowDown", { altKey: true }, screen.getByLabelText("Filter files"));
+        expect(lines).toHaveLength(3);
+        expect(lines[0]).toMatch(
+          /^key: "ArrowDown" code .* mods \[⌥\] target textarea \(in \.monaco-editor\); defaultPrevented false → true; change$/,
+        );
+        expect(lines[1]).toMatch(/target .*; defaultPrevented false → true; file$/);
+        expect(lines[2]).toMatch(
+          /target input.*; defaultPrevented false → false; ignored: text field$/,
+        );
+      } finally {
+        keyLog.on = false;
+      }
     });
 
     it("the 'too long' notice shows when Monaco quit early", async () => {

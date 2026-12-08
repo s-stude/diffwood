@@ -365,6 +365,34 @@ describe("open actions (M5a)", () => {
       fireEvent.keyDown(window, { key: k, ...init });
     });
 
+  it("Page Down / Page Up move by one page (20 visible rows → 19); Home / End go to the ends", async () => {
+    const { tabs, store } = opened(60);
+    await rowOf("subject 1");
+    const at = () => store.getState().selection?.index;
+    act(() => store.getState().selectAt(0));
+    key("PageDown");
+    expect(at()).toBe(19);
+    key("PageDown");
+    expect(at()).toBe(38);
+    act(() => store.getState().selectAt(5));
+    key("PageUp");
+    expect(at()).toBe(0);
+    key("End");
+    expect(at()).toBe(59);
+    key("Home");
+    expect(at()).toBe(0);
+    const input = screen.getByLabelText("Filter branches");
+    act(() => {
+      fireEvent.keyDown(input, { key: "PageDown" });
+      fireEvent.keyDown(input, { key: "End" });
+    });
+    expect(at()).toBe(0);
+    act(() => tabs.getState().open(commit(3)));
+    key("End");
+    key("PageDown");
+    expect(at()).toBe(0);
+  });
+
   it("a double-click on a row opens that commit", async () => {
     const { tabs, onOpen, store } = opened(3);
     const row = await rowOf("subject 2");

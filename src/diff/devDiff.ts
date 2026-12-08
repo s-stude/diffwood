@@ -10,4 +10,5 @@ export const devDiff = {
   editor: null as MonacoEditor.IStandaloneDiffEditor | null,
   restoredKey: null as string | null,
   restoredAt: 0,
+  step: null as ((delta: 1 | -1) => void) | null,
 };

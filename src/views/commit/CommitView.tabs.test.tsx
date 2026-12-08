@@ -413,6 +413,7 @@ describe("CommitView with several tabs: shared editor and saved view", () => {
     ];
     diffDone();
     fireEvent.click(screen.getByRole("button", { name: /Next change/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Next change/ }));
     expect(screen.getByTestId("change-counter").textContent).toContain("2 / 2");
     open(tabs, B);
     await showing("b:f.txt");
@@ -603,5 +604,32 @@ describe("merge parent selector (Task 3)", () => {
     act(() => tabs.getState().activate(N.oid));
     await waitFor(() => expect(select().value).toBe("0"));
     expect(tabs.getState().tabs.get(M.oid)?.parent).toBe(1);
+  });
+});
+
+describe("sidebar message (Task 5)", () => {
+  it("shows the subject wrapped and the body when the details are there; the body scrolls in its block", async () => {
+    const long = "A long subject ".repeat(12).trim();
+    const body = Array.from({ length: 80 }, (_, i) => `body line ${i}`).join("\n");
+    const { tabs, reads } = setup({ auto: false });
+    open(tabs, mk("s"));
+    tabs.setState((s) => {
+      const t = s.tabs.get("s".repeat(40))!;
+      const next = new Map(s.tabs);
+      next.set(t.commit.oid, { ...t, commit: { ...t.commit, subject: long } });
+      return { tabs: next };
+    });
+    await waitFor(() => expect(reads).toHaveLength(1));
+    const block = screen.getByTestId("tab-message");
+    expect(block.textContent).toBe(long);
+    expect(block.className).toContain("max-h-[30vh]");
+    expect(block.className).toContain("overflow-y-auto");
+    expect(block.querySelector(".truncate")).toBeNull();
+    act(() =>
+      reads[0].resolve({ ...detailsOf("s".repeat(40), P1), message: `${long}\n\n${body}\n` }),
+    );
+    await waitFor(() => expect(block.textContent).toBe(long + body));
+    expect(block.querySelector("p")?.className).toContain("whitespace-pre-wrap");
+    expect(screen.getByRole("tree").closest(".flex-1")).toBeTruthy();
   });
 });

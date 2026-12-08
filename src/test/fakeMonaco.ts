@@ -31,6 +31,7 @@ export type FakeEditor = {
   getDiffComputationResult: () => { quitEarly: boolean };
   saves: number;
   calls: string[];
+  marks: { original: string[]; modified: string[] };
   saveViewState: () => FakeView;
   restoreViewState: (v: FakeView) => void;
 };
@@ -39,9 +40,16 @@ export type FakeEditor = {
 // snapshot was restored into which pair.
 export type FakeView = { n: number; text: string; original: string; modified: string };
 
+type Range = { startLineNumber: number; endLineNumber: number };
+
 export type FakeSide = {
   revealLineInCenter: (line: number) => void;
+  revealRangeInCenterIfOutsideViewport: (r: Range) => void;
   restoreViewState: (v: string) => void;
+  createDecorationsCollection: () => {
+    set: (d: { range: Range; options: { className?: string } }[]) => void;
+    clear: () => void;
+  };
 };
 
 export function fakeMonaco() {
@@ -102,17 +110,44 @@ export function fakeMonaco() {
           quitEarly: false,
           getModifiedEditor: () => ({
             revealLineInCenter: (line) => e.revealed.push(`modified ${line}`),
+            revealRangeInCenterIfOutsideViewport: (r) =>
+              e.revealed.push(`modified ${r.startLineNumber}`),
+            createDecorationsCollection: () => ({
+              set: (d) => {
+                e.marks.modified = d.map(
+                  (x) =>
+                    `${x.range.startLineNumber}-${x.range.endLineNumber} ${x.options.className}`,
+                );
+              },
+              clear: () => {
+                e.marks.modified = [];
+              },
+            }),
             restoreViewState: (v) =>
               e.calls.push(`restore modified ${v} into ${e.model?.original.text}`),
           }),
           getOriginalEditor: () => ({
             revealLineInCenter: (line) => e.revealed.push(`original ${line}`),
+            revealRangeInCenterIfOutsideViewport: (r) =>
+              e.revealed.push(`original ${r.startLineNumber}`),
+            createDecorationsCollection: () => ({
+              set: (d) => {
+                e.marks.original = d.map(
+                  (x) =>
+                    `${x.range.startLineNumber}-${x.range.endLineNumber} ${x.options.className}`,
+                );
+              },
+              clear: () => {
+                e.marks.original = [];
+              },
+            }),
             restoreViewState: (v) =>
               e.calls.push(`restore original ${v} into ${e.model?.original.text}`),
           }),
           getDiffComputationResult: () => ({ quitEarly: e.quitEarly }),
           saves: 0,
           calls: [],
+          marks: { original: [], modified: [] },
           saveViewState: () => {
             const n = ++e.saves;
             const text = e.model?.original.text ?? "";
