@@ -12,10 +12,11 @@ import {
   type RepositoryInfo,
   type SessionId,
 } from "./types";
+import { PRODUCT_NAME } from "../app/product";
 
 export function toAppError(
   err: unknown,
-  fallback = "GitView could not open the repository.",
+  fallback = `${PRODUCT_NAME} could not open the repository.`,
 ): AppError {
   if (typeof err === "object" && err !== null) {
     const e = err as Record<string, unknown>;
@@ -55,15 +56,15 @@ async function call<T>(cmd: string, args: Record<string, unknown>, fallback: str
 }
 
 export function getRepositoryInfo(root: string): Promise<RepositoryInfo> {
-  return call("get_repository_info", { root }, "GitView could not read the repository.");
+  return call("get_repository_info", { root }, `${PRODUCT_NAME} could not read the repository.`);
 }
 
 export function getBranches(root: string): Promise<Ref[]> {
-  return call("get_branches", { root }, "GitView could not list the branches.");
+  return call("get_branches", { root }, `${PRODUCT_NAME} could not list the branches.`);
 }
 
 export function historyEpoch(): Promise<number> {
-  return call("history_epoch", {}, "GitView could not start the history.");
+  return call("history_epoch", {}, `${PRODUCT_NAME} could not start the history.`);
 }
 
 export function startHistory(
@@ -74,19 +75,23 @@ export function startHistory(
   return call(
     "start_history",
     { epoch: intent.epoch, seq: intent.seq, root, rev },
-    "GitView could not load the history.",
+    `${PRODUCT_NAME} could not load the history.`,
   );
 }
 
 export function getCommits(session: SessionId, cursor: number, limit: number): Promise<CommitPage> {
-  return call("get_commits", { session, cursor, limit }, "GitView could not load the history.");
+  return call(
+    "get_commits",
+    { session, cursor, limit },
+    `${PRODUCT_NAME} could not load the history.`,
+  );
 }
 
 export function closeHistory(intent: SessionId): Promise<void> {
   return call(
     "close_history",
     { epoch: intent.epoch, seq: intent.seq },
-    "GitView could not stop the history.",
+    `${PRODUCT_NAME} could not stop the history.`,
   );
 }
 
@@ -100,7 +105,7 @@ export function getCommitDetails(
   return call(
     "get_commit_details",
     { slot, epoch: intent.epoch, seq: intent.seq, root, oid, parent },
-    "GitView could not read the commit.",
+    `${PRODUCT_NAME} could not read the commit.`,
   );
 }
 
@@ -108,7 +113,7 @@ export function closeDetails(slot: DetailsSlot, intent: SessionId): Promise<void
   return call(
     "close_details",
     { slot, epoch: intent.epoch, seq: intent.seq },
-    "GitView could not stop reading the commit.",
+    `${PRODUCT_NAME} could not stop reading the commit.`,
   );
 }
 
@@ -123,7 +128,7 @@ export function getFileDiff(
   return call(
     "get_file_diff",
     { epoch: intent.epoch, seq: intent.seq, root, oid, parent, path, oldPath },
-    "GitView could not read the file.",
+    `${PRODUCT_NAME} could not read the file.`,
   );
 }
 
@@ -131,7 +136,7 @@ export function closeFileDiff(intent: SessionId): Promise<void> {
   return call(
     "close_file_diff",
     { epoch: intent.epoch, seq: intent.seq },
-    "GitView could not stop reading the file.",
+    `${PRODUCT_NAME} could not stop reading the file.`,
   );
 }
 

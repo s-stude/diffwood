@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand";
 import { toAppError } from "../services/git";
 import type { AppError, FileDiff, PathArg, SessionId } from "../services/types";
+import { PRODUCT_NAME } from "./product";
 
 export type FileDiffDeps = {
   getFileDiff: (
@@ -77,7 +78,7 @@ export function createFileDiffStore(root: string, deps: FileDiffDeps): FileDiffS
         if (!alive || g !== generation) return;
         set({ diff, error: null, loading: false });
       } catch (err) {
-        const error = toAppError(err, "GitView could not read the file.");
+        const error = toAppError(err, `${PRODUCT_NAME} could not read the file.`);
         if (!alive || g !== generation || error.code === "cancelled") return;
         set({ error, loading: false });
       } finally {

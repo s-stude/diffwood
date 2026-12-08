@@ -32,8 +32,9 @@ pub fn open_repository(git: &Git, path: &Path) -> AppResult<RepositoryInfo> {
         return Err(AppError::new(
             ErrorCode::BareRepository,
             format!(
-                "{} is a bare repository. GitView opens repositories with a working tree.",
-                path.display()
+                "{} is a bare repository. {} opens repositories with a working tree.",
+                path.display(),
+                crate::PRODUCT_NAME
             ),
         ));
     }
@@ -63,7 +64,10 @@ pub fn open_repository(git: &Git, path: &Path) -> AppResult<RepositoryInfo> {
     if git.version < Version::NO_LAZY_FETCH && is_partial_clone(git, &root_path)? {
         return Err(AppError::new(
             ErrorCode::PartialCloneUnsupported,
-            "This repository is a partial clone. With Git older than 2.45, reading it can download objects, so GitView does not open it. Update Git to 2.45 or newer.",
+            format!(
+                "This repository is a partial clone. With Git older than 2.45, reading it can download objects, so {} does not open it. Update Git to 2.45 or newer.",
+                crate::PRODUCT_NAME
+            ),
         ));
     }
 
@@ -128,7 +132,7 @@ fn io_error(path: &Path, err: &io::Error) -> AppError {
         ),
         io::ErrorKind::PermissionDenied => AppError::new(
             ErrorCode::PermissionDenied,
-            format!("GitView has no permission to read {}.", path.display()),
+            format!("{} has no permission to read {}.", crate::PRODUCT_NAME, path.display()),
         ),
         _ => {
             AppError::new(ErrorCode::GitFailed, format!("Cannot read {}.", path.display())).with_detail(err.to_string())

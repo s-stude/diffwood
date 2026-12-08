@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand";
 import { toAppError } from "../services/git";
 import type { AppError, CommitDetails, SessionId } from "../services/types";
+import { PRODUCT_NAME } from "./product";
 
 export type DetailsDeps = {
   getCommitDetails: (
@@ -115,7 +116,7 @@ export function createDetailsStore(
         remember(key, details);
         set({ details, error: null, loading: false });
       } catch (err) {
-        const error = toAppError(err, "GitView could not read the commit.");
+        const error = toAppError(err, `${PRODUCT_NAME} could not read the commit.`);
         if (!alive || g !== generation || error.code === "cancelled") return;
         set({ error, loading: false });
       } finally {

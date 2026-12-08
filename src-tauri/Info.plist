@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
   <key>NSDocumentsFolderUsageDescription</key>
-  <string>GitView reads Git repositories that you open from your Documents folder. It does not change them.</string>
+  <string>Diffwood reads Git repositories that you open from your Documents folder. It does not change them.</string>
   <key>NSDesktopFolderUsageDescription</key>
-  <string>GitView reads Git repositories that you open from your Desktop folder. It does not change them.</string>
+  <string>Diffwood reads Git repositories that you open from your Desktop folder. It does not change them.</string>
   <key>NSDownloadsFolderUsageDescription</key>
-  <string>GitView reads Git repositories that you open from your Downloads folder. It does not change them.</string>
+  <string>Diffwood reads Git repositories that you open from your Downloads folder. It does not change them.</string>
   <key>NSRemovableVolumesUsageDescription</key>
-  <string>GitView reads Git repositories that you open from removable drives. It does not change them.</string>
+  <string>Diffwood reads Git repositories that you open from removable drives. It does not change them.</string>
   <key>NSNetworkVolumesUsageDescription</key>
-  <string>GitView reads Git repositories that you open from network drives. It does not change them.</string>
+  <string>Diffwood reads Git repositories that you open from network drives. It does not change them.</string>
 </dict>
 </plist>

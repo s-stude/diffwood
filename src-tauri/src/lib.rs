@@ -8,6 +8,10 @@ mod test_support;
 
 use tauri::{Manager, RunEvent};
 
+// The product name shown to the user: the menu, About and messages. A test compares it with
+// `productName` in tauri.conf.json. The Cargo package and the executable stay `gitview`.
+pub const PRODUCT_NAME: &str = "Diffwood";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
@@ -79,4 +83,15 @@ pub fn run() {
                 );
             }
         });
+}
+
+#[cfg(test)]
+mod product_tests {
+    #[test]
+    fn product_name_is_the_config_product_name() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["productName"], super::PRODUCT_NAME);
+        assert_eq!(conf["app"]["windows"][0]["title"], super::PRODUCT_NAME);
+        assert_eq!(conf["version"], env!("CARGO_PKG_VERSION"));
+    }
 }

@@ -207,7 +207,7 @@ pub fn about_metadata(name: &str, version: &str) -> AboutMetadata<'static> {
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let menu = Menu::new(app)?;
-    for sub in spec("GitView") {
+    for sub in spec(crate::PRODUCT_NAME) {
         let items = sub
             .items
             .iter()
@@ -274,7 +274,7 @@ pub fn describe<R: Runtime>(menu: &Menu<R>) -> String {
     let mut out = Vec::new();
     walk(menu.items().unwrap_or_default(), &mut out);
     let owners = |a: &str| {
-        spec("GitView")
+        spec(crate::PRODUCT_NAME)
             .into_iter()
             .flat_map(|s| s.items)
             .filter(|i| i.accelerator() == Some(a))
@@ -296,7 +296,7 @@ mod tests {
     use super::*;
 
     fn owners(accelerator: &str) -> Vec<Item> {
-        spec("GitView")
+        spec(crate::PRODUCT_NAME)
             .into_iter()
             .flat_map(|s| s.items)
             .filter(|i| i.accelerator() == Some(accelerator))
@@ -341,7 +341,12 @@ mod tests {
 
     #[test]
     fn file_starts_with_open_repository_and_view_with_refresh() {
-        let first = |name: &str| spec("GitView").into_iter().find(|s| s.text == name).map(|s| s.items[0]);
+        let first = |name: &str| {
+            spec(crate::PRODUCT_NAME)
+                .into_iter()
+                .find(|s| s.text == name)
+                .map(|s| s.items[0])
+        };
         assert!(matches!(
             first("File"),
             Some(Item::Custom {
@@ -355,7 +360,7 @@ mod tests {
 
     #[test]
     fn every_custom_item_but_close_window_sends_a_page_event() {
-        for item in spec("GitView").into_iter().flat_map(|s| s.items) {
+        for item in spec(crate::PRODUCT_NAME).into_iter().flat_map(|s| s.items) {
             if let Item::Custom { id, .. } | Item::Plain { id, .. } = item {
                 assert_eq!(PAGE_EVENTS.contains(&id), id != CLOSE_WINDOW, "{id}");
             }
@@ -364,7 +369,7 @@ mod tests {
 
     #[test]
     fn about_has_the_icon_attribution() {
-        let m = about_metadata("GitView", "1.0.0");
+        let m = about_metadata(crate::PRODUCT_NAME, "1.0.0");
         assert_eq!(m.credits.as_deref(), Some(ICON_ATTRIBUTION));
         assert!(ICON_ATTRIBUTION.contains("Jason Long") && ICON_ATTRIBUTION.contains("CC BY 3.0"));
         assert_eq!(m.version.as_deref(), Some("1.0.0"));
@@ -372,7 +377,11 @@ mod tests {
 
     #[test]
     fn help_has_the_notices_item_without_a_key() {
-        let help = spec("GitView").into_iter().find(|s| s.text == "Help").unwrap().items;
+        let help = spec(crate::PRODUCT_NAME)
+            .into_iter()
+            .find(|s| s.text == "Help")
+            .unwrap()
+            .items;
         assert!(help.contains(&Item::Plain {
             id: SHOW_NOTICES,
             text: "Third-Party Notices"
@@ -382,7 +391,7 @@ mod tests {
     #[test]
     fn no_accelerator_has_two_owners() {
         let mut seen = std::collections::HashSet::new();
-        for item in spec("GitView").into_iter().flat_map(|s| s.items) {
+        for item in spec(crate::PRODUCT_NAME).into_iter().flat_map(|s| s.items) {
             if let Some(a) = item.accelerator() {
                 assert!(seen.insert(a), "{a} has two owners");
             }
@@ -391,7 +400,7 @@ mod tests {
 
     #[test]
     fn edit_items_keep_copy_and_select_all() {
-        let edit: Vec<Item> = spec("GitView")
+        let edit: Vec<Item> = spec(crate::PRODUCT_NAME)
             .into_iter()
             .find(|s| s.text == "Edit")
             .map(|s| s.items)

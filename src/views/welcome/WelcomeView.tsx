@@ -1,5 +1,6 @@
 import { Folder, GitBranch, TriangleAlert } from "lucide-react";
 import TitleBar from "../../components/TitleBar";
+import { PRODUCT_NAME } from "../../app/product";
 
 type Props = {
   error?: string | null;
@@ -18,7 +19,7 @@ export default function WelcomeView({
 }: Props) {
   return (
     <div className="flex h-full flex-col">
-      <TitleBar title="GitView" />
+      <TitleBar title={PRODUCT_NAME} />
       <main className="flex flex-1 flex-col items-center justify-center pb-16 text-center">
         <GitBranch size={44} strokeWidth={1.75} className="mb-4 text-[#7b8190]" />
         <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Open a repository</h1>

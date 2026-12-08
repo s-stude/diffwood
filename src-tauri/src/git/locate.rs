@@ -117,8 +117,11 @@ fn check_candidate(exe: &Path, env: &LocateEnv) -> AppResult<Git> {
         return Err(AppError::new(
             ErrorCode::GitUnusable,
             format!(
-                "Git {}.{}.{} is too old. GitView needs Git 2.39 or newer.",
-                version.0, version.1, version.2
+                "Git {}.{}.{} is too old. {} needs Git 2.39 or newer.",
+                version.0,
+                version.1,
+                version.2,
+                crate::PRODUCT_NAME
             ),
         )
         .with_detail(exe.display().to_string()));

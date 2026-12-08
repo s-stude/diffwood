@@ -19,6 +19,7 @@ import { useMenuEvents } from "./menuEvents";
 import { modalStore, useModal } from "./modal";
 import { onAppKey } from "./shortcuts";
 import { appStore, useApp } from "./store";
+import { PRODUCT_NAME } from "./product";
 
 export default function App() {
   const starting = useApp((s) => s.starting);
@@ -108,7 +109,7 @@ export default function App() {
         onChooseAnother={() => void chooseAndOpen()}
       />
     );
-  else if (starting) screen = <TitleBar title="GitView" />;
+  else if (starting) screen = <TitleBar title={PRODUCT_NAME} />;
   else
     screen = (
       <WelcomeView

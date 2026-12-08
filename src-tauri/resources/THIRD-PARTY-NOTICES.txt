@@ -1,6 +1,6 @@
-THIRD-PARTY NOTICES — GitView
+THIRD-PARTY NOTICES — Diffwood
 
-GitView includes the software and the font listed below. Each package is followed by its
+Diffwood includes the software and the font listed below. Each package is followed by its
 license and a text id; the license texts follow the list, each one once.
 
 == App icon ==
