@@ -1,13 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  buildNotices,
-  FALLBACKS,
-  ICON_ATTRIBUTION,
-  jsPackages,
-  packageDirOf,
-} from "./third-party-notices.mjs";
+import { buildNotices, FALLBACKS, jsPackages, packageDirOf } from "./third-party-notices.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const made = [];
@@ -69,7 +63,6 @@ describe("third-party notices", () => {
     expect(fallbackFree.match(/^---- text/gm)).toHaveLength(3);
     expect(fallbackFree).toMatch(/^---- text \w+ — a 1\.0\.0, b 1\.0\.0 ----$/m);
     expect(fallbackFree).toContain("a 1.0.0 (npm) — MIT — text");
-    expect(fallbackFree).toContain(ICON_ATTRIBUTION);
   });
 
   it("the tracked file has the font, Monaco, React and Rust texts", () => {
@@ -81,12 +74,6 @@ describe("third-party notices", () => {
     expect(text).toMatch(/^tauri .*\(crate\)/m);
     expect(text).toMatch(/^serde .*\(crate\)/m);
     expect(text).toContain("Permission is hereby granted");
-  });
-
-  it("the About credits and the notices have the same attribution", () => {
-    const menu = readFileSync(join(root, "src-tauri/src/menu.rs"), "utf8");
-    const m = /pub const ICON_ATTRIBUTION: &str = "([\s\S]*?)";/.exec(menu);
-    expect(m?.[1].replace(/\\\n/g, "")).toBe(ICON_ATTRIBUTION);
   });
 
   it("every fallback names a source", () => {

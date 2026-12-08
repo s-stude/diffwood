@@ -15,11 +15,6 @@ pub const SHOW_SHORTCUTS: &str = "show-shortcuts";
 pub const SHOW_NOTICES: &str = "show-notices";
 pub const PAGE_EVENTS: &[&str] = &[CLOSE_TAB, OPEN_REPOSITORY, REFRESH, SHOW_SHORTCUTS, SHOW_NOTICES];
 
-// CC BY 3.0 attribution of the app icon (docs/third-party-notices.md); the same text is in
-// scripts/third-party-notices.mjs (a test compares them).
-pub const ICON_ATTRIBUTION: &str = "App icon based on the Git Logo by Jason Long, licensed under CC BY 3.0 \
-(https://creativecommons.org/licenses/by/3.0/). Changed: a fork symbol added, colors and shape adapted.";
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Predefined {
     About,
@@ -195,12 +190,11 @@ fn build_item<R: Runtime>(app: &AppHandle<R>, item: Item) -> tauri::Result<Box<d
     })
 }
 
-// The About panel: name, version and the icon attribution (muda shows `credits` on macOS).
+// The About panel: name and version (the icon is the app's own drawing, no credits needed).
 pub fn about_metadata(name: &str, version: &str) -> AboutMetadata<'static> {
     AboutMetadata {
         name: Some(name.to_string()),
         version: Some(version.to_string()),
-        credits: Some(ICON_ATTRIBUTION.to_string()),
         ..Default::default()
     }
 }
@@ -368,11 +362,11 @@ mod tests {
     }
 
     #[test]
-    fn about_has_the_icon_attribution() {
+    fn about_has_name_and_version() {
         let m = about_metadata(crate::PRODUCT_NAME, "1.0.0");
-        assert_eq!(m.credits.as_deref(), Some(ICON_ATTRIBUTION));
-        assert!(ICON_ATTRIBUTION.contains("Jason Long") && ICON_ATTRIBUTION.contains("CC BY 3.0"));
+        assert_eq!(m.name.as_deref(), Some(crate::PRODUCT_NAME));
         assert_eq!(m.version.as_deref(), Some("1.0.0"));
+        assert_eq!(m.credits, None);
     }
 
     #[test]

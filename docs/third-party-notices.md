@@ -20,6 +20,4 @@ The app bundle ships code and a font whose licenses ask for their notice with ea
 
 ## App icon
 
-App icon based on the Git Logo by Jason Long, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changed: a fork symbol added, colors and shape adapted.
-
-The same text is in the About panel (`menu.rs` `ICON_ATTRIBUTION`), at the top of the notices file, and in the release notes.
+The app icon is the project's own drawing (a fork symbol on a dark tile; source `src-tauri/icons/source/app-icon.svg`). It uses no third-party artwork, so it needs no attribution.

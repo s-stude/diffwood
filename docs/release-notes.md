@@ -56,8 +56,6 @@ The recent repositories and the preferences (sidebar and details widths, diff mo
 - A tab switch reads its file diff from Git again; the horizontal scroll of a diff sometimes comes back at the start.
 - The window size and position are not saved.
 
-### Third-party software and attribution
+### Third-party software
 
 Help → Third-Party Notices lists the licenses of the software and the font in the app.
-
-App icon based on the Git Logo by Jason Long, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changed: a fork symbol added, colors and shape adapted.

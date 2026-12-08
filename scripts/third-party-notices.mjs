@@ -16,10 +16,6 @@ import { fileURLToPath } from "node:url";
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|unlicense)([-._].*)?$/i;
 
-export const ICON_ATTRIBUTION =
-  "App icon based on the Git Logo by Jason Long, licensed under CC BY 3.0 " +
-  "(https://creativecommons.org/licenses/by/3.0/). Changed: a fork symbol added, colors and shape adapted.";
-
 // Packages that publish no license file. `from` names another package of the same build whose
 // license file has the same license text (same project or the standard text); `copyright` comes
 // from the package's own metadata. An entry for a package that is no longer used is an error, so
@@ -188,10 +184,6 @@ export function buildNotices({ productName, js, rust }) {
     "",
     `${productName} includes the software and the font listed below. Each package is followed by its`,
     "license and a text id; the license texts follow the list, each one once.",
-    "",
-    "== App icon ==",
-    "",
-    ICON_ATTRIBUTION,
     "",
     `== Packages (${rows.length}) ==`,
     "",
