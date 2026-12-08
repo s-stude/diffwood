@@ -538,6 +538,11 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 3: `src/app/Workspace.tsx` owns the stores' lifetime (`useHistoryStore`), the tab bar and both overlapping views; `HistoryView` now takes its stores as props. A commit opened without a file (row double-click, Enter, "Open in tab") selects the first file of the tree once the tab's details are there (`firstFileKey`, folders first, nothing collapsed) [code-trace+agent-check: `CommitView.test.tsx`]. Agent.
 - Task 3 verification (measurement bundle, `dev-options`): `tab:0` on `tmp/m5a-probe/repo` shows the commit tab with 15 files and `dir/new.txt` selected 358 ms after the open (`tmp/m5a-t3/probe.png`); `tab:0:0:back` on `tmp/fixtures/history-50k` logs the table `scrollTop` 13 345 before and 13 345 after the switch back; no Git process after either run [code-trace+agent-check: `tmp/m5a-t3/*.log`]. The screenshot showed a vertical scrollbar in the tab bar (the active tab's 1 px bottom mark overflows `overflow-x-auto`); fixed with `overflow-y-hidden`. Agent.
 - Task 3: the tab details store sends `close_details(tab)` only when it had a key, so opening a repository sends no extra close; closing the tab sends exactly one [code-trace+agent-check: `CommitView.test.tsx`]. `FileTree` scrolls the selected row into view (needed for ↑ / ↓ in Task 5). Esc in the filter field leaves it; the other commit-tab keys come in Task 5. Agent.
+- Codex review of batch 1 (chat-008 msg-004), all accepted by agent after checking the code [code-trace+agent-check]; fixed in a `fix:` commit:
+  - (Major) Enter at window level took the action from a focused button (Refresh, Copy hash, parent links, menus) → Enter opens the commit tab only when the target is not a control (`button`, `a[href]`, `summary`, `[role=button|menuitem|tab|option]`);
+  - (Minor) the commit tab's sidebar did not show the `renames_skipped` and `lines_unavailable` notes → the drawer's two notices are shown there too;
+  - (Minor) the diff mode was reset on every repository open → `tabsSession` keeps it for the app session (disk in M6).
+  - Codex confirmed the `--no-renames` fix, `spawn_with_input` and the shared exit deadline by its own probes.
 
 ## Deferred
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Commit } from "../services/types";
-import { createTabsStore } from "./tabs";
+import { createTabsStore, type TabsSession } from "./tabs";
 
 const commit = (n: number): Commit => ({
   oid: String(n).repeat(40),
@@ -51,7 +51,7 @@ describe("tabs", () => {
   });
 
   it("folders toggle and the diff mode is kept per store", () => {
-    const tabs = createTabsStore();
+    const tabs = createTabsStore({ diffMode: "split" });
     tabs.getState().toggleFolder("u:x");
     expect(tabs.getState().commit).toBeNull();
     tabs.getState().open(commit(1));
@@ -61,5 +61,13 @@ describe("tabs", () => {
     tabs.getState().setDiffMode("inline");
     tabs.getState().open(commit(2));
     expect(tabs.getState().diffMode).toBe("inline");
+  });
+
+  it("the diff mode lasts for the app session, across repository opens", () => {
+    const session: TabsSession = { diffMode: "split" };
+    const first = createTabsStore(session);
+    expect(first.getState().diffMode).toBe("split");
+    first.getState().setDiffMode("inline");
+    expect(createTabsStore(session).getState().diffMode).toBe("inline");
   });
 });

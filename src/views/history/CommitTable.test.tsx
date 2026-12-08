@@ -395,6 +395,35 @@ describe("open actions (M5a)", () => {
     expect(tabs.getState().active).toBe("commit");
   });
 
+  it("Enter on a focused button is the button's; plain Enter still opens (batch 1 review)", async () => {
+    const { tabs, store } = opened(3);
+    await rowOf("subject 1");
+    act(() => store.getState().selectAt(1));
+    const clicked = vi.fn();
+    render(
+      <button type="button" onClick={clicked}>
+        Refresh
+      </button>,
+    );
+    const button = screen.getByRole("button", { name: "Refresh" });
+    let allowed = true;
+    act(() => {
+      allowed = fireEvent.keyDown(button, { key: "Enter" });
+    });
+    expect(allowed).toBe(true);
+    expect(tabs.getState().commit).toBeNull();
+    const tab = document.createElement("div");
+    tab.setAttribute("role", "tab");
+    document.body.appendChild(tab);
+    act(() => {
+      fireEvent.keyDown(tab, { key: "Enter" });
+    });
+    tab.remove();
+    expect(tabs.getState().commit).toBeNull();
+    key("Enter");
+    expect(tabs.getState().commit?.commit.oid).toBe(commit(2).oid);
+  });
+
   it("↑ ↓ and Esc move the history only while History is active", async () => {
     const { tabs, store } = opened(5);
     await rowOf("subject 1");

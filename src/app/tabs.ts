@@ -28,7 +28,11 @@ export type TabsState = {
 
 export type TabsStore = StoreApi<TabsState>;
 
-export function createTabsStore(): TabsStore {
+// The diff mode lives for the app session, across repository opens (saved to disk in M6).
+export type TabsSession = { diffMode: DiffMode };
+export const tabsSession: TabsSession = { diffMode: "split" };
+
+export function createTabsStore(session: TabsSession = tabsSession): TabsStore {
   return createStore<TabsState>()((set, get) => {
     const update = (patch: Partial<CommitTab>) => {
       const tab = get().commit;
@@ -37,7 +41,7 @@ export function createTabsStore(): TabsStore {
     return {
       active: "history",
       commit: null,
-      diffMode: "split",
+      diffMode: session.diffMode,
 
       open: (commit, fileKey) => {
         const tab = get().commit;
@@ -71,7 +75,10 @@ export function createTabsStore(): TabsStore {
         else collapsed.add(key);
         update({ collapsed });
       },
-      setDiffMode: (diffMode) => set({ diffMode }),
+      setDiffMode: (diffMode) => {
+        session.diffMode = diffMode;
+        set({ diffMode });
+      },
     };
   });
 }

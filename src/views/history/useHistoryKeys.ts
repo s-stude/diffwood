@@ -2,6 +2,16 @@ import { useEffect } from "react";
 import type { HistoryStore } from "../../app/history";
 import type { TabsStore } from "../../app/tabs";
 
+// A focused control (a button, a link, a tab, a menu item) handles Enter itself.
+function control(t: EventTarget | null): boolean {
+  return (
+    t instanceof Element &&
+    t.closest(
+      "button, a[href], summary, [role=button], [role=menuitem], [role=tab], [role=option]",
+    ) !== null
+  );
+}
+
 function editable(t: EventTarget | null): t is HTMLElement {
   if (!(t instanceof HTMLElement)) return false;
   return t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
@@ -21,7 +31,7 @@ export function onHistoryKey(e: KeyboardEvent, store: HistoryStore, tabs?: TabsS
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     s.move(e.key === "ArrowDown" ? 1 : -1);
-  } else if (e.key === "Enter" && !e.shiftKey && tabs && s.selection) {
+  } else if (e.key === "Enter" && !e.shiftKey && tabs && s.selection && !control(e.target)) {
     e.preventDefault();
     tabs.getState().open(s.selection.commit);
   } else if (e.key === "Escape" && s.drawer) {

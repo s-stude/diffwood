@@ -147,4 +147,15 @@ describe("CommitView", () => {
     expect(store.getState().key).toBeNull();
     expect(closes).toHaveLength(1);
   });
+
+  it("shows the file list notes of the details", async () => {
+    const c = commit([P1]);
+    const { tabs } = setup(c, (x) =>
+      details(x, { notes: ["renames_skipped", "lines_unavailable"] }),
+    );
+    act(() => tabs.getState().open(c));
+    await settle();
+    expect(screen.getByText(/Rename detection was skipped/)).toBeTruthy();
+    expect(screen.getByText(/Line counts are not shown/)).toBeTruthy();
+  });
 });

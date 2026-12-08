@@ -93,6 +93,17 @@ export default function ChangedFiles({ tab, tabs, details }: Props) {
       {c.parents.length > 1 ? (
         <Notice>{`Compared with first parent ${c.parents[0].slice(0, 7)}`}</Notice>
       ) : null}
+      {mine?.notes.includes("renames_skipped") ? (
+        <Notice tone="warn">
+          Rename detection was skipped: too many files (diff.renameLimit).
+        </Notice>
+      ) : null}
+      {mine?.notes.includes("lines_unavailable") ? (
+        <Notice>
+          Line counts are not shown and only exact renames are found: file contents are not in this
+          partial clone.
+        </Notice>
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-1">{body}</div>
     </aside>
   );
