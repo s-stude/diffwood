@@ -325,18 +325,50 @@ pub fn dev_refresh_seconds() -> u32 {
 
 // Debug builds only: GITVIEW_WINDOW=<width>x<height> sets the window size at start (logical
 // pixels; the window minimum still applies), for layout checks at a given width.
-pub fn dev_window_size() -> Option<(f64, f64)> {
+#[derive(Debug, PartialEq)]
+pub struct WindowPlace {
+    pub width: f64,
+    pub height: f64,
+    pub at: Option<(f64, f64)>,
+}
+
+// GITVIEW_WINDOW=WxH[@X,Y]: window size, and position in logical points (M5b Safari heap check).
+pub fn dev_window_size() -> Option<WindowPlace> {
     if !DEV_OPTIONS {
         return None;
     }
-    let v = std::env::var("GITVIEW_WINDOW").ok()?;
-    let (w, h) = v.split_once('x')?;
-    Some((w.parse().ok()?, h.parse().ok()?))
+    parse_window(&std::env::var("GITVIEW_WINDOW").ok()?)
+}
+
+fn parse_window(v: &str) -> Option<WindowPlace> {
+    let (size, at) = match v.split_once('@') {
+        Some((size, at)) => {
+            let (x, y) = at.split_once(',')?;
+            (size, Some((x.parse().ok()?, y.parse().ok()?)))
+        }
+        None => (v, None),
+    };
+    let (w, h) = size.split_once('x')?;
+    Some(WindowPlace {
+        width: w.parse().ok()?,
+        height: h.parse().ok()?,
+        at,
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_diffs_mode, is_limit_mode, is_parent_mode, is_tab_mode, is_tabs_mode};
+    use super::{WindowPlace, is_diffs_mode, is_limit_mode, is_parent_mode, is_tab_mode, is_tabs_mode, parse_window};
+
+    #[test]
+    fn window_places() {
+        let place = |width, height, at| Some(WindowPlace { width, height, at });
+        assert_eq!(parse_window("1280x800"), place(1280.0, 800.0, None));
+        assert_eq!(parse_window("960x640@552,30"), place(960.0, 640.0, Some((552.0, 30.0))));
+        for bad in ["1280", "x800", "960x640@552", "960x640@a,1", "960x640@"] {
+            assert_eq!(parse_window(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn limit_modes() {

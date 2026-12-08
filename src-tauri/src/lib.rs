@@ -25,8 +25,11 @@ pub fn run() {
             {
                 commands::dev_log(menu::describe(&menu));
             }
-            if let (Some((w, h)), Some(window)) = (commands::dev_window_size(), app.get_webview_window("main")) {
-                window.set_size(tauri::LogicalSize::new(w, h))?;
+            if let (Some(place), Some(window)) = (commands::dev_window_size(), app.get_webview_window("main")) {
+                window.set_size(tauri::LogicalSize::new(place.width, place.height))?;
+                if let Some((x, y)) = place.at {
+                    window.set_position(tauri::LogicalPosition::new(x, y))?;
+                }
             }
             Ok(())
         })
