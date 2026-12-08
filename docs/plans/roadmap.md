@@ -90,6 +90,8 @@ Plan: [completed/m1-app-shell.md](completed/m1-app-shell.md).
 
 ### M5a — One commit view with a text diff
 
+Plan: [m5a-diff.md](m5a-diff.md) (approved by Codex; waits for the user).
+
 - Commit tab for one commit: open by double-click on a commit, on a drawer file, or Enter. Changed files sidebar with filter; a click changes the diff.
 - Rust: `get_file_diff(oid, parent, path)` — the path as M4 gives it (`pathBytes` hex for a name that is not UTF-8); old and new blob content as bytes, read with `cat-file` (no checkout filters). States: text, binary, too large, object not available (partial clone).
 - Monaco diff editor, bundled locally (ESM + workers through Vite), no CDN. Check the packaged build offline under the app's CSP before M5b. Dispose models and workers when the view closes.
