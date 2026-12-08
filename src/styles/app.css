@@ -43,3 +43,11 @@
     outline-offset: -2px;
   }
 }
+
+/* The tab strip scrolls (trackpad, the active tab is scrolled into view) without a bar over the tabs. */
+.gv-no-scrollbar {
+  scrollbar-width: none;
+}
+.gv-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

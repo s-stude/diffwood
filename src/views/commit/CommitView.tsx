@@ -3,7 +3,7 @@ import type { editor as MonacoEditor } from "monaco-editor/editor";
 import { useStore } from "zustand";
 import type { DetailsStore } from "../../app/details";
 import { diffKey, type FileDiffStore } from "../../app/fileDiff";
-import type { CommitTab, TabsStore } from "../../app/tabs";
+import { targetTab, type CommitTab, type TabsStore } from "../../app/tabs";
 import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
 import { comparisonBase } from "../../services/compare";
 import { diffNotices, formatSize } from "../../services/diffText";
@@ -21,8 +21,8 @@ const LIMIT_TEXT = "8 MB";
 // The tab reads its own details (the `tab` slot), with the first parent as the base. Closing the
 // tab clears the store, which stops a slow read.
 function useTabDetails(tabs: TabsStore, details: DetailsStore) {
-  const oid = useStore(tabs, (s) => s.commit?.commit.oid);
-  const parents = useStore(tabs, (s) => s.commit?.commit.parents);
+  const oid = useStore(tabs, (s) => targetTab(s)?.commit.oid);
+  const parents = useStore(tabs, (s) => targetTab(s)?.commit.parents);
   useEffect(() => {
     if (oid && parents) details.getState().show(oid, comparisonBase(parents, 0));
     else if (details.getState().key) details.getState().clear();
@@ -32,7 +32,7 @@ function useTabDetails(tabs: TabsStore, details: DetailsStore) {
 // A tab opened without a file (double-click on a commit, Enter, "Open in tab") selects the
 // first file of the tree once the details are there.
 function useFirstFile(tabs: TabsStore, details: DetailsStore) {
-  const tab = useStore(tabs, (s) => s.commit);
+  const tab = useStore(tabs, targetTab);
   const d = useStore(details, (s) => s.details);
   useEffect(() => {
     if (!tab || tab.fileKey !== null || !d || d.oid !== tab.commit.oid) return;
@@ -227,8 +227,9 @@ function DiffArea({ tab, file, tabs, fileDiff, onStep }: AreaProps) {
 function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<Step | null>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { active, commit: tab, selectFile } = tabs.getState();
-      if (active !== "commit" || !tab || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+      const { active, tabs: open, selectFile } = tabs.getState();
+      const tab = open.get(active);
+      if (!tab || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
       const delta = e.key === "ArrowDown" ? 1 : -1;
       const inEditor = e.target instanceof Element && e.target.closest(".monaco-editor") !== null;
@@ -269,7 +270,7 @@ export default function CommitView({ tabs, details, fileDiff }: Props) {
     step.current = s;
   }, []);
   useCommitKeys(tabs, details, step);
-  const tab = useStore(tabs, (s) => s.commit);
+  const tab = useStore(tabs, targetTab);
   const d = useStore(details, (s) => s.details);
   const file = useMemo(() => {
     if (!tab || !d || d.oid !== tab.commit.oid || tab.fileKey === null) return null;

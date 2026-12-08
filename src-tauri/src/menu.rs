@@ -1,0 +1,286 @@
+use tauri::menu::{AboutMetadata, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
+
+// The whole app menu is ours, so that ⌘W has exactly one owner, "Close Tab" (docs/plans/m5b-tabs.md,
+// Design → ⌘W). Tauri's default menu has a predefined Close Window on ⌘W in File and in Window, and a
+// predefined item cannot take another accelerator. `Predefined` has no Close Window on purpose.
+
+pub const CLOSE_TAB: &str = "close-tab";
+pub const CLOSE_WINDOW: &str = "close-window";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Predefined {
+    About,
+    Services,
+    Hide,
+    HideOthers,
+    ShowAll,
+    Quit,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    Fullscreen,
+    Minimize,
+    Zoom,
+    Separator,
+}
+
+impl Predefined {
+    // muda 0.22.2 `PredefinedMenuItemType::accelerator` on macOS, in our notation.
+    pub fn accelerator(self) -> Option<&'static str> {
+        match self {
+            Predefined::Hide => Some("CmdOrCtrl+H"),
+            Predefined::HideOthers => Some("CmdOrCtrl+Alt+H"),
+            Predefined::Quit => Some("CmdOrCtrl+Q"),
+            Predefined::Undo => Some("CmdOrCtrl+Z"),
+            Predefined::Redo => Some("CmdOrCtrl+Shift+Z"),
+            Predefined::Cut => Some("CmdOrCtrl+X"),
+            Predefined::Copy => Some("CmdOrCtrl+C"),
+            Predefined::Paste => Some("CmdOrCtrl+V"),
+            Predefined::SelectAll => Some("CmdOrCtrl+A"),
+            Predefined::Fullscreen => Some("Cmd+Ctrl+F"),
+            Predefined::Minimize => Some("CmdOrCtrl+M"),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Item {
+    Predefined(Predefined),
+    Custom {
+        id: &'static str,
+        text: &'static str,
+        accelerator: &'static str,
+    },
+}
+
+impl Item {
+    pub fn accelerator(self) -> Option<&'static str> {
+        match self {
+            Item::Predefined(p) => p.accelerator(),
+            Item::Custom { accelerator, .. } => Some(accelerator),
+        }
+    }
+}
+
+pub struct SubmenuSpec {
+    pub text: &'static str,
+    pub items: Vec<Item>,
+}
+
+pub fn spec(app_name: &'static str) -> Vec<SubmenuSpec> {
+    use Predefined::*;
+    let p = Item::Predefined;
+    vec![
+        SubmenuSpec {
+            text: app_name,
+            items: vec![
+                p(About),
+                p(Separator),
+                p(Services),
+                p(Separator),
+                p(Hide),
+                p(HideOthers),
+                p(ShowAll),
+                p(Separator),
+                p(Quit),
+            ],
+        },
+        SubmenuSpec {
+            text: "File",
+            items: vec![
+                Item::Custom {
+                    id: CLOSE_TAB,
+                    text: "Close Tab",
+                    accelerator: "CmdOrCtrl+W",
+                },
+                Item::Custom {
+                    id: CLOSE_WINDOW,
+                    text: "Close Window",
+                    accelerator: "CmdOrCtrl+Shift+W",
+                },
+            ],
+        },
+        SubmenuSpec {
+            text: "Edit",
+            items: vec![p(Undo), p(Redo), p(Separator), p(Cut), p(Copy), p(Paste), p(SelectAll)],
+        },
+        SubmenuSpec {
+            text: "View",
+            items: vec![p(Fullscreen)],
+        },
+        SubmenuSpec {
+            text: "Window",
+            items: vec![p(Minimize), p(Zoom)],
+        },
+    ]
+}
+
+fn build_item<R: Runtime>(app: &AppHandle<R>, item: Item) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
+    let h = app;
+    Ok(match item {
+        Item::Custom { id, text, accelerator } => Box::new(MenuItem::with_id(h, id, text, true, Some(accelerator))?),
+        Item::Predefined(kind) => Box::new(match kind {
+            Predefined::About => {
+                let info = app.package_info();
+                let metadata = AboutMetadata {
+                    name: Some(info.name.clone()),
+                    version: Some(info.version.to_string()),
+                    ..Default::default()
+                };
+                PredefinedMenuItem::about(h, None, Some(metadata))?
+            }
+            Predefined::Services => PredefinedMenuItem::services(h, None)?,
+            Predefined::Hide => PredefinedMenuItem::hide(h, None)?,
+            Predefined::HideOthers => PredefinedMenuItem::hide_others(h, None)?,
+            Predefined::ShowAll => PredefinedMenuItem::show_all(h, None)?,
+            Predefined::Quit => PredefinedMenuItem::quit(h, None)?,
+            Predefined::Undo => PredefinedMenuItem::undo(h, None)?,
+            Predefined::Redo => PredefinedMenuItem::redo(h, None)?,
+            Predefined::Cut => PredefinedMenuItem::cut(h, None)?,
+            Predefined::Copy => PredefinedMenuItem::copy(h, None)?,
+            Predefined::Paste => PredefinedMenuItem::paste(h, None)?,
+            Predefined::SelectAll => PredefinedMenuItem::select_all(h, None)?,
+            Predefined::Fullscreen => PredefinedMenuItem::fullscreen(h, None)?,
+            Predefined::Minimize => PredefinedMenuItem::minimize(h, None)?,
+            Predefined::Zoom => PredefinedMenuItem::maximize(h, None)?,
+            Predefined::Separator => PredefinedMenuItem::separator(h)?,
+        }),
+    })
+}
+
+pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let menu = Menu::new(app)?;
+    for sub in spec("GitView") {
+        let items = sub
+            .items
+            .iter()
+            .map(|i| build_item(app, *i))
+            .collect::<tauri::Result<Vec<_>>>()?;
+        let refs: Vec<&dyn IsMenuItem<R>> = items.iter().map(|b| b.as_ref()).collect();
+        menu.append(&Submenu::with_items(app, sub.text, true, &refs)?)?;
+    }
+    Ok(menu)
+}
+
+pub fn emit_close_tab<R: Runtime>(app: &AppHandle<R>) {
+    let _ = app.emit_to("main", CLOSE_TAB, ());
+}
+
+// Debug builds only: the dev mode `tabs:…:close` sends the event the "Close Tab" menu item sends.
+#[tauri::command]
+pub fn dev_close_tab<R: Runtime>(app: AppHandle<R>) {
+    if crate::commands::DEV_OPTIONS {
+        emit_close_tab(&app);
+    }
+}
+
+pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    match event.id().as_ref() {
+        CLOSE_TAB => emit_close_tab(app),
+        CLOSE_WINDOW => {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.close();
+            }
+        }
+        _ => {}
+    }
+}
+
+// Debug start log (dev options): the real menu tree as built, and the owners of ⌘W and ⇧⌘W in the
+// spec. The tree walk cannot read accelerators (Tauri has no getter), so the spec gives them; the
+// walk shows that no predefined "Close Window" is in the menu (M5b Task 1 check).
+pub fn describe<R: Runtime>(menu: &Menu<R>) -> String {
+    fn walk<R: Runtime>(items: Vec<MenuItemKind<R>>, out: &mut Vec<String>) {
+        for item in items {
+            match item {
+                MenuItemKind::Submenu(s) => {
+                    out.push(format!("[{}]", s.text().unwrap_or_default()));
+                    walk(s.items().unwrap_or_default(), out);
+                }
+                MenuItemKind::MenuItem(i) => out.push(format!("item:{}", i.id().as_ref())),
+                MenuItemKind::Predefined(p) => out.push(format!("predefined:{}", p.text().unwrap_or_default())),
+                _ => out.push("other".into()),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(menu.items().unwrap_or_default(), &mut out);
+    let owners = |a: &str| {
+        spec("GitView")
+            .into_iter()
+            .flat_map(|s| s.items)
+            .filter(|i| i.accelerator() == Some(a))
+            .count()
+    };
+    format!(
+        "menu: {}; owners of CmdOrCtrl+W {}, of CmdOrCtrl+Shift+W {}",
+        out.join(" "),
+        owners("CmdOrCtrl+W"),
+        owners("CmdOrCtrl+Shift+W")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn owners(accelerator: &str) -> Vec<Item> {
+        spec("GitView")
+            .into_iter()
+            .flat_map(|s| s.items)
+            .filter(|i| i.accelerator() == Some(accelerator))
+            .collect()
+    }
+
+    #[test]
+    fn one_owner_for_cmd_w_and_shift_cmd_w() {
+        assert_eq!(
+            owners("CmdOrCtrl+W"),
+            vec![Item::Custom {
+                id: CLOSE_TAB,
+                text: "Close Tab",
+                accelerator: "CmdOrCtrl+W"
+            }]
+        );
+        assert_eq!(
+            owners("CmdOrCtrl+Shift+W"),
+            vec![Item::Custom {
+                id: CLOSE_WINDOW,
+                text: "Close Window",
+                accelerator: "CmdOrCtrl+Shift+W"
+            }]
+        );
+    }
+
+    #[test]
+    fn no_accelerator_has_two_owners() {
+        let mut seen = std::collections::HashSet::new();
+        for item in spec("GitView").into_iter().flat_map(|s| s.items) {
+            if let Some(a) = item.accelerator() {
+                assert!(seen.insert(a), "{a} has two owners");
+            }
+        }
+    }
+
+    #[test]
+    fn edit_items_keep_copy_and_select_all() {
+        let edit: Vec<Item> = spec("GitView")
+            .into_iter()
+            .find(|s| s.text == "Edit")
+            .map(|s| s.items)
+            .unwrap_or_default();
+        for p in [
+            Predefined::Copy,
+            Predefined::SelectAll,
+            Predefined::Paste,
+            Predefined::Undo,
+        ] {
+            assert!(edit.contains(&Item::Predefined(p)), "{p:?}");
+        }
+    }
+}

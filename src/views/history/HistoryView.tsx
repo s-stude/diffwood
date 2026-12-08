@@ -80,7 +80,10 @@ function Main({
 
 export default function HistoryView({ store, details, tabs }: Props) {
   useHistoryKeys(store, tabs);
-  const onOpen = useCallback<Open>((c, key) => tabs.getState().open(c, key), [tabs]);
+  const onOpen = useCallback<Open>(
+    (c, key) => tabs.getState().open(c, key === undefined ? undefined : { fileKey: key }),
+    [tabs],
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <BranchExplorer store={store} />

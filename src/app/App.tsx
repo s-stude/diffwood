@@ -8,7 +8,8 @@ import OpeningView from "../views/welcome/OpeningView";
 import WelcomeView from "../views/welcome/WelcomeView";
 import AppShell from "./AppShell";
 import { currentHistory } from "./currentHistory";
-import { claimHistoryEpoch } from "./historyMount";
+import { useCloseTabEvent } from "./closeTabEvent";
+import { claimHistoryEpoch, currentTabs } from "./historyMount";
 import { onAppKey } from "./shortcuts";
 import { appStore, useApp } from "./store";
 
@@ -51,10 +52,15 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) =>
-      onAppKey(e, { chooseAndOpen: () => void appStore.getState().chooseAndOpen() });
+      onAppKey(e, {
+        chooseAndOpen: () => void appStore.getState().chooseAndOpen(),
+        tabs: currentTabs,
+      });
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useCloseTabEvent(currentTabs);
 
   let screen;
   if (repository) screen = <AppShell repository={repository} />;

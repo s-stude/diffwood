@@ -1,8 +1,10 @@
+import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { GitCommitHorizontal, GitMerge, History, X } from "lucide-react";
 import type { TabsStore } from "../app/tabs";
 
 type TabProps = {
+  ref?: React.Ref<HTMLDivElement>;
   on: boolean;
   title: string;
   onActivate: () => void;
@@ -10,14 +12,15 @@ type TabProps = {
   wide?: boolean;
 };
 
-function Tab({ on, title, onActivate, children, wide }: TabProps) {
+function Tab({ ref, on, title, onActivate, children, wide }: TabProps) {
   return (
     <div
+      ref={ref}
       role="tab"
       aria-selected={on}
       title={title}
       onClick={onActivate}
-      className={`group relative flex min-w-0 cursor-default items-center gap-1.5 border-r border-line pl-3 ${wide ? "pr-4" : "pr-1.5"} ${on ? "bg-win font-medium text-ink" : "text-mute hover:bg-[#ececef]"}`}
+      className={`group relative flex shrink-0 cursor-default items-center gap-1.5 border-r border-line pl-3 ${wide ? "pr-4" : "pr-1.5"} ${on ? "bg-win font-medium text-ink" : "text-mute hover:bg-[#ececef]"}`}
     >
       {on ? (
         <>
@@ -30,61 +33,98 @@ function Tab({ on, title, onActivate, children, wide }: TabProps) {
   );
 }
 
-function CommitTabs({ tabs }: { tabs: TabsStore }) {
-  const active = useStore(tabs, (s) => s.active);
-  const tab = useStore(tabs, (s) => s.commit);
+function CommitTabItem({ id, tabs }: { id: string; tabs: TabsStore }) {
+  const tab = useStore(tabs, (s) => s.tabs.get(id));
+  const on = useStore(tabs, (s) => s.active === id);
+  const notice = useStore(tabs, (s) => s.notice !== null);
+  const ref = useRef<HTMLDivElement>(null);
+  // The notice makes the strip narrower, so the active tab is scrolled into view again.
+  useEffect(() => {
+    if (on) ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [on, notice]);
+  if (!tab) return null;
   const { activate, close } = tabs.getState();
   return (
+    <Tab ref={ref} on={on} title={tab.commit.subject} onActivate={() => activate(id)}>
+      {tab.commit.parents.length > 1 ? (
+        <GitMerge size={13} strokeWidth={1.75} className="shrink-0" />
+      ) : (
+        <GitCommitHorizontal size={13} strokeWidth={1.75} className="shrink-0" />
+      )}
+      <span className="font-mono text-[12px]">{tab.commit.oid.slice(0, 7)}</span>
+      <span className="max-w-[160px] truncate font-normal text-mute">{tab.commit.subject}</span>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          close(id);
+        }}
+        title="Close tab (⌘W)"
+        aria-label="Close tab"
+        className={`ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-[#e2e3e6] ${on ? "text-mute" : "text-transparent group-hover:text-mute"}`}
+      >
+        <X size={12} />
+      </button>
+    </Tab>
+  );
+}
+
+function CommitTabs({ tabs }: { tabs: TabsStore }) {
+  const history = useStore(tabs, (s) => s.active === "history");
+  const order = useStore(tabs, (s) => s.order);
+  const activate = tabs.getState().activate;
+  return (
     <>
-      <Tab on={active === "history"} title="History" onActivate={() => activate("history")} wide>
+      <Tab on={history} title="History" onActivate={() => activate("history")} wide>
         <History size={13} strokeWidth={1.75} />
         <span>History</span>
       </Tab>
-      {tab ? (
-        <Tab
-          on={active === "commit"}
-          title={tab.commit.subject}
-          onActivate={() => activate("commit")}
-        >
-          {tab.commit.parents.length > 1 ? (
-            <GitMerge size={13} strokeWidth={1.75} className="shrink-0" />
-          ) : (
-            <GitCommitHorizontal size={13} strokeWidth={1.75} className="shrink-0" />
-          )}
-          <span className="font-mono text-[12px]">{tab.commit.oid.slice(0, 7)}</span>
-          <span className="max-w-[160px] truncate font-normal text-mute">{tab.commit.subject}</span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              close();
-            }}
-            title="Close tab"
-            aria-label="Close tab"
-            className={`ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-[#e2e3e6] ${active === "commit" ? "text-mute" : "text-transparent group-hover:text-mute"}`}
-          >
-            <X size={12} />
-          </button>
-        </Tab>
-      ) : null}
+      {order.map((id) => (
+        <CommitTabItem key={id} id={id} tabs={tabs} />
+      ))}
     </>
+  );
+}
+
+function LimitNotice({ tabs }: { tabs: TabsStore }) {
+  const notice = useStore(tabs, (s) => s.notice);
+  if (!notice) return null;
+  return (
+    <div
+      role="status"
+      className="flex shrink-0 items-center gap-1 border-l border-line bg-[#fff8e6] pr-1 pl-3 text-[11.5px] whitespace-nowrap text-[#7a5a12]"
+    >
+      {notice}
+      <button
+        type="button"
+        onClick={() => tabs.getState().dismissNotice()}
+        title="Dismiss"
+        aria-label="Dismiss"
+        className="flex h-5 w-5 items-center justify-center rounded hover:bg-[#f1e1b8]"
+      >
+        <X size={12} />
+      </button>
+    </div>
   );
 }
 
 export default function TabBar({ tabs }: { tabs: TabsStore | null }) {
   return (
-    <div
-      role="tablist"
-      className="flex h-[33px] shrink-0 items-stretch overflow-x-auto overflow-y-hidden border-b border-line bg-[#f3f3f5]"
-    >
-      {tabs ? (
-        <CommitTabs tabs={tabs} />
-      ) : (
-        <Tab on title="History" onActivate={() => undefined} wide>
-          <History size={13} strokeWidth={1.75} />
-          <span>History</span>
-        </Tab>
-      )}
+    <div className="flex h-[33px] shrink-0 items-stretch border-b border-line bg-[#f3f3f5]">
+      <div
+        role="tablist"
+        className="gv-no-scrollbar flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden"
+      >
+        {tabs ? (
+          <CommitTabs tabs={tabs} />
+        ) : (
+          <Tab on title="History" onActivate={() => undefined} wide>
+            <History size={13} strokeWidth={1.75} />
+            <span>History</span>
+          </Tab>
+        )}
+      </div>
+      {tabs ? <LimitNotice tabs={tabs} /> : null}
     </div>
   );
 }

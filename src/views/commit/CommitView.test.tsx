@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createDetailsStore, type DetailsDeps } from "../../app/details";
 import { createFileDiffStore, type FileDiffDeps } from "../../app/fileDiff";
-import { createTabsStore } from "../../app/tabs";
+import { activeTab, createTabsStore, targetTab } from "../../app/tabs";
 import { change, fakeMonaco } from "../../test/fakeMonaco";
 import type {
   ChangedFile,
@@ -123,7 +123,7 @@ describe("CommitView", () => {
     act(() => tabs.getState().open(c));
     await settle();
     await waitFor(() => expect(reads).toEqual([[c.oid, P1]]));
-    expect(tabs.getState().commit?.fileKey).toBe("u:src/u:a.ts");
+    expect(activeTab(tabs.getState())?.fileKey).toBe("u:src/u:a.ts");
     expect(screen.getByTestId("diff-file").textContent).toBe("src/a.ts");
     expect(screen.getByText("Changed files (3)")).toBeTruthy();
     expect(screen.getByText(`Compared with first parent ${P1.slice(0, 7)}`)).toBeTruthy();
@@ -132,9 +132,9 @@ describe("CommitView", () => {
   it("a tab opened with a file keeps that file", async () => {
     const c = commit([P1]);
     const { tabs } = setup(c);
-    act(() => tabs.getState().open(c, "u:z.txt"));
+    act(() => tabs.getState().open(c, { fileKey: "u:z.txt" }));
     await settle();
-    expect(tabs.getState().commit?.fileKey).toBe("u:z.txt");
+    expect(activeTab(tabs.getState())?.fileKey).toBe("u:z.txt");
     expect(screen.getByTestId("diff-file").textContent).toBe("z.txt");
   });
 
@@ -163,7 +163,7 @@ describe("CommitView", () => {
     const { tabs } = setup(c, details, async (p) =>
       p.text === "z.txt" ? textDiff(null, "x") : textDiff("x", null),
     );
-    act(() => tabs.getState().open(c, "u:z.txt"));
+    act(() => tabs.getState().open(c, { fileKey: "u:z.txt" }));
     await settle();
     expect(await screen.findByText("File did not exist")).toBeTruthy();
     act(() => tabs.getState().selectFile("u:src/u:a.ts"));
@@ -187,7 +187,7 @@ describe("CommitView", () => {
       }
       return answers[p.text]();
     });
-    act(() => tabs.getState().open(c, "u:z.txt"));
+    act(() => tabs.getState().open(c, { fileKey: "u:z.txt" }));
     await settle();
     await waitFor(() =>
       expect(screen.getByTestId("diff-state").textContent).toBe(
@@ -269,9 +269,9 @@ describe("CommitView", () => {
     act(() => tabs.getState().open(c));
     await settle();
     fireEvent.click(screen.getByText("z.txt"));
-    expect(tabs.getState().commit?.fileKey).toBe("u:z.txt");
+    expect(activeTab(tabs.getState())?.fileKey).toBe("u:z.txt");
     fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "A.T" } });
-    expect(tabs.getState().commit?.filter).toBe("A.T");
+    expect(activeTab(tabs.getState())?.filter).toBe("A.T");
     const tree = within(screen.getByRole("tree"));
     expect(tree.queryByText("z.txt")).toBeNull();
     expect(tree.getByText("a.ts")).toBeTruthy();
@@ -319,7 +319,7 @@ describe("CommitView", () => {
     const lastEditor = () => fake.editors[fake.editors.length - 1];
     async function shown(c: Commit, fileKey?: string) {
       const r = setup(c);
-      act(() => r.tabs.getState().open(c, fileKey));
+      act(() => r.tabs.getState().open(c, { fileKey }));
       await settle();
       await waitFor(() => expect(lastEditor()?.model?.original.text).toBe("a"));
       return r;
@@ -381,7 +381,7 @@ describe("CommitView", () => {
     it("↑ ↓ move over the visible file rows; not from the filter or the editor", async () => {
       const c = commit([P1]);
       const { tabs } = await shown(c, "u:src/u:a.ts");
-      const at = () => tabs.getState().commit?.fileKey;
+      const at = () => targetTab(tabs.getState())?.fileKey;
       key("ArrowDown");
       expect(at()).toBe("u:src/u:b.ts");
       key("ArrowDown");

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CommitList } from "../../app/commitList";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "../../app/history";
-import { createTabsStore, type TabsStore } from "../../app/tabs";
+import { activeTab, createTabsStore, type TabsStore } from "../../app/tabs";
 import type { Commit, HistorySession } from "../../services/types";
 import CommitTable from "./CommitTable";
 import { scrollFor } from "./rowScroll";
@@ -371,9 +371,9 @@ describe("open actions (M5a)", () => {
     fireEvent.click(row);
     fireEvent.doubleClick(row);
     expect(onOpen).toHaveBeenCalledWith(commit(2));
-    expect(tabs.getState().active).toBe("commit");
-    expect(tabs.getState().commit?.commit.oid).toBe(commit(2).oid);
-    expect(tabs.getState().commit?.fileKey).toBeNull();
+    expect(tabs.getState().active).not.toBe("history");
+    expect(activeTab(tabs.getState())?.commit.oid).toBe(commit(2).oid);
+    expect(activeTab(tabs.getState())?.fileKey).toBeNull();
     expect(store.getState().selection?.index).toBe(1);
   });
 
@@ -381,18 +381,18 @@ describe("open actions (M5a)", () => {
     const { tabs, store } = opened(3);
     await rowOf("subject 1");
     key("Enter");
-    expect(tabs.getState().commit).toBeNull();
+    expect(activeTab(tabs.getState())).toBeNull();
     act(() => store.getState().selectAt(2));
     const input = screen.getByLabelText("Filter branches");
     act(() => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
-    expect(tabs.getState().commit).toBeNull();
+    expect(activeTab(tabs.getState())).toBeNull();
     key("Enter", { metaKey: true });
-    expect(tabs.getState().commit).toBeNull();
+    expect(activeTab(tabs.getState())).toBeNull();
     key("Enter");
-    expect(tabs.getState().commit?.commit.oid).toBe(commit(3).oid);
-    expect(tabs.getState().active).toBe("commit");
+    expect(activeTab(tabs.getState())?.commit.oid).toBe(commit(3).oid);
+    expect(tabs.getState().active).not.toBe("history");
   });
 
   it("Enter on a focused button is the button's; plain Enter still opens (batch 1 review)", async () => {
@@ -411,7 +411,7 @@ describe("open actions (M5a)", () => {
       allowed = fireEvent.keyDown(button, { key: "Enter" });
     });
     expect(allowed).toBe(true);
-    expect(tabs.getState().commit).toBeNull();
+    expect(activeTab(tabs.getState())).toBeNull();
     const tab = document.createElement("div");
     tab.setAttribute("role", "tab");
     document.body.appendChild(tab);
@@ -419,9 +419,9 @@ describe("open actions (M5a)", () => {
       fireEvent.keyDown(tab, { key: "Enter" });
     });
     tab.remove();
-    expect(tabs.getState().commit).toBeNull();
+    expect(activeTab(tabs.getState())).toBeNull();
     key("Enter");
-    expect(tabs.getState().commit?.commit.oid).toBe(commit(2).oid);
+    expect(activeTab(tabs.getState())?.commit.oid).toBe(commit(2).oid);
   });
 
   it("↑ ↓ and Esc move the history only while History is active", async () => {

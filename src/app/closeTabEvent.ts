@@ -1,0 +1,26 @@
+import { useEffect } from "react";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { TabsStore } from "./tabs";
+
+export const CLOSE_TAB_EVENT = "close-tab";
+
+// One listener for the life of the app for the "Close Tab" menu item (⌘W; docs/plans/m5b-tabs.md,
+// Design → ⌘W). A `listen()` that resolves after the cleanup is removed at once, so a remount
+// never leaves two listeners. On History the event does nothing.
+export function useCloseTabEvent(tabs: () => TabsStore | null) {
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: UnlistenFn | null = null;
+    listen(CLOSE_TAB_EVENT, () => tabs()?.getState().close()).then(
+      (u) => {
+        if (disposed) u();
+        else unlisten = u;
+      },
+      () => undefined,
+    );
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [tabs]);
+}

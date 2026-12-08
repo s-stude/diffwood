@@ -152,6 +152,8 @@ export type DevAutoScroll =
   | { mode: "step"; steps: number; open: boolean }
   | { mode: "tab"; row: number; file: number; then: "back" | "close" | null }
   | { mode: "diffs"; row: number; moves: number; slow: boolean }
+  | { mode: "tabs"; rows: number[]; file: number; line: number; close: boolean }
+  | { mode: "tabs-max"; count: number }
   | null;
 
 export async function devAutoScroll(): Promise<DevAutoScroll> {
@@ -166,6 +168,18 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
       slow: !!diffs[3],
     };
   }
+  const max = /^tabs-max:(\d+)$/.exec(mode ?? "");
+  if (max) return { mode: "tabs-max", count: Number(max[1]) };
+  const many = /^tabs:(\d+(?:,\d+)*)(?::(\d+))?(?::(\d+))?(:close)?$/.exec(mode ?? "");
+  if (many) {
+    return {
+      mode: "tabs",
+      rows: many[1].split(",").map(Number),
+      file: Number(many[2] ?? 0),
+      line: Number(many[3] ?? 200),
+      close: !!many[4],
+    };
+  }
   const tab = /^tab:(\d+)(?::(\d+))?(?::(back|close))?$/.exec(mode ?? "");
   if (tab) {
     const then = tab[3] === "back" || tab[3] === "close" ? tab[3] : null;
@@ -174,6 +188,11 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
   const step = /^step(-closed)?(?::(\d+))?$/.exec(mode ?? "");
   if (!step) return null;
   return { mode: "step", steps: step[2] ? Number(step[2]) : 300, open: !step[1] };
+}
+
+// Sends the event of the "Close Tab" menu item from Rust (dev mode `tabs:…:close`).
+export function devCloseTab(): Promise<null> {
+  return devCall("dev_close_tab", {}, null);
 }
 
 export function devLog(line: string): void {

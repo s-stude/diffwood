@@ -1,6 +1,6 @@
 # Plan: M5b — Commit tabs and saved view state
 
-Status: approved — Codex (chat-009 msg-008) and the user (recommended answers to Open questions 1–7). Updated: 2026-12-08.
+Status: in progress — approved by Codex (chat-009 msg-008) and the user (recommended answers to Open questions 1–7). Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Builds on [completed/m5a-diff.md](completed/m5a-diff.md). Mock: `docs/mocks/index.html` (`S.tabs`, `openCommit()` ~336, `closeTab()` ~343, `tabbarHtml()` ~459, the parent `<select>` ~734, the keydown handler ~865; presets "Commit tab: side by side" (two commit tabs), "Merge commit: parent 2"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Monaco: [ADR-004](../adr/004-monaco-and-style-csp.md). Branch: `m5b-tabs` (made from `m5a-diff`; M1–M5a are not merged into `master` yet).
 
@@ -262,13 +262,13 @@ A gate is checked only after the numbers are in Decisions; a miss gets a fix or 
 
 One task = one commit; each commit keeps the app working and the checks green. Review batches (option B): Tasks 1–3, then Tasks 4–6.
 
-### [ ] Task 1: Tab store with N tabs, tab bar, ⌘1…9, ⌘W menu
+### [x] Task 1: Tab store with N tabs, tab bar, ⌘1…9, ⌘W menu
 
 #### Steps:
 
-1. [ ] `tabs.ts` (Design → Tab model): `order`, `tabs`, `active`, `open` with dedup and options, `close(id?)` with the neighbor rule, `activate`, `activateIndex`, the 20-tab limit and `notice`. `CommitView` and the open actions use the active tab (one `CommitView`; `DiffArea` keyed as before for now). `historyMount.ts` unchanged except the store's new shape.
-2. [ ] `TabBar.tsx`: one tab per entry (icon, short hash, subject, ✕ with title "Close tab (⌘W)"), active mark, the active tab scrolled into view, the limit notice with ✕. `shortcuts.ts`: ⌘1…9. `lib.rs`: the whole menu (Design → ⌘W), `close-tab` event, `close-window` handler; the one page listener in `App.tsx`. Dev mode `tabs:…:close` (event path only) and `tabs-max:R`.
-3. [ ] Tests:
+1. [x] `tabs.ts` (Design → Tab model): `order`, `tabs`, `active`, `open` with dedup and options, `close(id?)` with the neighbor rule, `activate`, `activateIndex`, the 20-tab limit and `notice`. `CommitView` and the open actions use the active tab (one `CommitView`; `DiffArea` keyed as before for now). `historyMount.ts` unchanged except the store's new shape.
+2. [x] `TabBar.tsx`: one tab per entry (icon, short hash, subject, ✕ with title "Close tab (⌘W)"), active mark, the active tab scrolled into view, the limit notice with ✕. `shortcuts.ts`: ⌘1…9. `lib.rs`: the whole menu (Design → ⌘W), `close-tab` event, `close-window` handler; the one page listener in `App.tsx`. Dev mode `tabs:…:close` (event path only) and `tabs-max:R`.
+3. [x] Tests:
    - `open` of a new OID adds a tab at the right end and activates it; of an open OID only activates it (and selects the file / sets the parent when given); no duplicate;
    - `close` of the active tab activates the left neighbor; of the leftmost commit tab, History (mock); `close` of an inactive tab keeps the active one; `close()` on History does nothing;
    - ⌘1 → History, ⌘2 → first commit tab, ⌘9 with three tabs → nothing; ⌘ with Shift or ⌥ → nothing;
@@ -401,6 +401,10 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - ⌘W through a menu item of our own, because the default macOS menu maps ⌘W to "Close Window" [code-trace: Tauri `menu.rs`]. Agent.
 - "Open in tab" and the drawer file double-click open with parent 1, because the drawer's files come from the first-parent comparison [inferred]. Agent.
 - M5b adds no Git command [code-trace: Design]. Agent.
+- Task 1, menu test: Tauri's mock runtime cannot build a menu (`muda::Menu` can only be created on the main thread; cargo tests run on other threads) [code-trace+agent-check: test run]. So, as the plan allows, the menu comes from a spec (`menu.rs` `spec()`) whose `Predefined` type has no Close Window; a Rust test walks the spec (one ⌘W owner `close-tab`, one ⇧⌘W owner `close-window`, no accelerator with two owners), and the debug / `dev-options` start log walks the real tree. Packaged measurement bundle log: `[File] item:close-tab item:close-window … [Window] predefined:Minimize predefined:Zoom; owners of CmdOrCtrl+W 1, of CmdOrCtrl+Shift+W 1`, no predefined "Close Window" [code-trace+agent-check: `tmp/m5b-t1/close.log`]. The predefined accelerators in the spec are copied from muda 0.22.2 `PredefinedMenuItemType::accelerator`. Agent.
+- Task 1: the tab store already keeps `retained` (the commit tab that was active last, while open) and `targetTab()`, so the commit view keeps the M5a behavior (History → tab: no new read) before Task 2 [code-trace+agent-check: tests]. ⌘1…9 read `KeyboardEvent.code` (`Digit1`…) first and `key` second, so a layout whose digit row gives other characters still works [inferred]. The limit notice clears when a tab closes or a new tab opens. Agent.
+- Task 1, tab strip: with many tabs the strip scrolls without a visible scroll bar (`gv-no-scrollbar` in `app.css`: WebKit drew an overlay bar over the tabs), and the active tab is scrolled into view again when the notice appears (it made the strip narrower and hid the active tab) [code-trace+agent-check: `tmp/m5b-t1/max.png` before and after]. Agent.
+- Task 1 checks, measurement bundle: `tabs:0,1,2:0:200:close` on `tmp/fixtures/history-50k` (the probe repository has only 2 commits) logged 3 tabs, then 2, 1, 0 after the three Rust `close-tab` events, then 0 models and 0 diff editors; `tabs-max:21` logged 20 tabs and the notice; screenshot `tmp/m5b-t1/max.png` [code-trace+agent-check]. Agent.
 
 - Codex approved the plan after round 3 (chat-009 msg-008), with no Critical or Major finding left. Peer.
 

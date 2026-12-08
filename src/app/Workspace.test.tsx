@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import type { Commit } from "../services/types";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Commit, CommitDetails } from "../services/types";
 import { CommitList } from "./commitList";
 import { createDetailsStore, type DetailsDeps } from "./details";
 import { createFileDiffStore } from "./fileDiff";
 import { createHistoryStore, type HistoryDeps } from "./history";
-import { createTabsStore } from "./tabs";
+import { activeTab, createTabsStore } from "./tabs";
 import { Views } from "./Workspace";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(null) }));
@@ -94,5 +94,89 @@ describe("Views", () => {
     expect(store.getState().selection?.index).toBe(1);
     expect(store.getState().drawer).toBe(true);
     expect(screen.getByLabelText("Commit details")).toBeTruthy();
+  });
+
+  it("Enter, a row double-click, a drawer file double-click and Open in tab open or activate the right tab", async () => {
+    const deps: HistoryDeps = {
+      getBranches: never,
+      getRepositoryInfo: never,
+      startHistory: never,
+      getCommits: never,
+      closeHistory: async () => undefined,
+      nextIntent: async () => ({ epoch: 1, seq: 1 }),
+      setRepositoryInfo: () => undefined,
+    };
+    const person = { name: "Ann", email: "a@x", time: 0 };
+    const drawerDeps: DetailsDeps = {
+      getCommitDetails: async (_i, _r, oid, base): Promise<CommitDetails> => ({
+        oid,
+        parents: ["a".repeat(40)],
+        author: person,
+        committer: person,
+        message: "m",
+        base,
+        files: [{ status: "M", path: "f.txt", additions: 1, deletions: 1 }],
+        totalFiles: 1,
+        additions: 1,
+        deletions: 1,
+        notes: [],
+      }),
+      closeDetails: async () => undefined,
+      nextIntent: async () => ({ epoch: 1, seq: 1 }),
+      delayMs: 0,
+    };
+    const store = createHistoryStore(
+      "/r",
+      1,
+      { kind: "branch", name: "main", unborn: false },
+      deps,
+    );
+    store.setState({
+      list: CommitList.of([commit(1), commit(2), commit(3)]),
+      count: 3,
+      done: true,
+    });
+    const tabs = createTabsStore();
+    render(
+      <Views
+        store={store}
+        details={createDetailsStore("/r", drawerDeps)}
+        tabs={tabs}
+        tabDetails={createDetailsStore("/r", { ...drawerDeps, getCommitDetails: never })}
+        fileDiff={createFileDiffStore("/r", {
+          getFileDiff: never,
+          closeFileDiff: async () => undefined,
+          nextIntent: async () => ({ epoch: 1, seq: 1 }),
+        })}
+      />,
+    );
+    const row = (n: number) =>
+      screen
+        .getAllByText(`subject ${n}`)
+        .map((e) => e.closest("[role=row]"))
+        .find((e) => e !== null)!;
+    act(() => store.getState().selectAt(0));
+    act(() => {
+      fireEvent.keyDown(window, { key: "Enter" });
+    });
+    expect(tabs.getState().active).toBe(commit(1).oid);
+    act(() => tabs.getState().activate("history"));
+    fireEvent.doubleClick(row(2));
+    expect(tabs.getState().order).toEqual([commit(1).oid, commit(2).oid]);
+    act(() => tabs.getState().activate("history"));
+    fireEvent.doubleClick(row(1));
+    expect(tabs.getState().order).toEqual([commit(1).oid, commit(2).oid]);
+    expect(tabs.getState().active).toBe(commit(1).oid);
+    act(() => tabs.getState().activate("history"));
+    act(() => store.getState().selectAt(2));
+    fireEvent.doubleClick(await screen.findByText("f.txt"));
+    expect(tabs.getState().active).toBe(commit(3).oid);
+    expect(activeTab(tabs.getState())?.fileKey).toBe("u:f.txt");
+    act(() => tabs.getState().activate("history"));
+    act(() => store.getState().selectAt(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open in tab" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Open in tab" }));
+    expect(tabs.getState().active).toBe(commit(2).oid);
+    expect(tabs.getState().order).toHaveLength(3);
   });
 });

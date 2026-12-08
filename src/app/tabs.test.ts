@@ -1,66 +1,167 @@
 import { describe, expect, it } from "vitest";
 import type { Commit } from "../services/types";
-import { createTabsStore, type TabsSession } from "./tabs";
+import {
+  activeTab,
+  createTabsStore,
+  MAX_TABS,
+  TAB_LIMIT_NOTICE,
+  targetTab,
+  type TabsSession,
+} from "./tabs";
 
 const commit = (n: number): Commit => ({
-  oid: String(n).repeat(40),
+  oid: String(n % 10).repeat(39) + String(Math.floor(n / 10)),
   parents: ["a".repeat(40)],
   author: "Ann",
   time: 1_700_000_000,
   subject: `subject ${n}`,
 });
 
-describe("tabs", () => {
-  it("open makes the commit tab active with the given file", () => {
-    const tabs = createTabsStore();
-    expect(tabs.getState()).toMatchObject({ active: "history", commit: null, diffMode: "split" });
-    tabs.getState().open(commit(1), "u:a.txt");
-    expect(tabs.getState().active).toBe("commit");
-    expect(tabs.getState().commit).toMatchObject({
-      commit: commit(1),
-      fileKey: "u:a.txt",
-      filter: "",
-    });
-  });
+const id = (n: number) => commit(n).oid;
 
-  it("another OID replaces the tab and its state; the same OID only activates it", () => {
+describe("tabs", () => {
+  it("open adds a tab at the right end, activates it, and keeps the given file", () => {
     const tabs = createTabsStore();
     const s = tabs.getState;
-    s().open(commit(1), "u:a.txt");
+    expect(s()).toMatchObject({ active: "history", order: [], diffMode: "split" });
+    s().open(commit(1), { fileKey: "u:a.txt" });
+    s().open(commit(2));
+    expect(s().order).toEqual([id(1), id(2)]);
+    expect(s().active).toBe(id(2));
+    expect(s().tabs.get(id(1))).toMatchObject({
+      commit: commit(1),
+      parent: 0,
+      fileKey: "u:a.txt",
+      filter: "",
+      view: null,
+    });
+    expect(activeTab(s())?.commit.oid).toBe(id(2));
+  });
+
+  it("open of an open OID only activates it; with a file or a parent it sets them", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    s().open(commit(1), { fileKey: "u:a.txt" });
     s().setFilter("a");
     s().toggleFolder("u:src");
-    s().activate("history");
-    s().open(commit(1));
-    expect(s().active).toBe("commit");
-    expect(s().commit).toMatchObject({ fileKey: "u:a.txt", filter: "a" });
-    expect(s().commit?.collapsed.has("u:src")).toBe(true);
-    s().open(commit(1), "u:b.txt");
-    expect(s().commit).toMatchObject({ fileKey: "u:b.txt", filter: "a" });
     s().open(commit(2));
-    expect(s().commit).toMatchObject({ commit: commit(2), fileKey: null, filter: "" });
-    expect(s().commit?.collapsed.size).toBe(0);
+    s().open(commit(1));
+    expect(s().order).toEqual([id(1), id(2)]);
+    expect(s().active).toBe(id(1));
+    expect(activeTab(s())).toMatchObject({ fileKey: "u:a.txt", filter: "a" });
+    expect(activeTab(s())?.collapsed.has("u:src")).toBe(true);
+    s().open(commit(1), { fileKey: "u:b.txt", parent: 1 });
+    expect(activeTab(s())).toMatchObject({ fileKey: "u:b.txt", parent: 1, filter: "a" });
+    expect(s().order).toHaveLength(2);
   });
 
-  it("close goes back to History; History cannot activate a missing commit tab", () => {
+  it("close of the active tab activates the left neighbor; of the leftmost, History", () => {
     const tabs = createTabsStore();
-    tabs.getState().activate("commit");
-    expect(tabs.getState().active).toBe("history");
-    tabs.getState().open(commit(1));
-    tabs.getState().close();
-    expect(tabs.getState()).toMatchObject({ active: "history", commit: null });
+    const s = tabs.getState;
+    for (const n of [1, 2, 3]) s().open(commit(n));
+    s().close();
+    expect(s()).toMatchObject({ active: id(2), order: [id(1), id(2)] });
+    s().activate(id(1));
+    s().close();
+    expect(s()).toMatchObject({ active: "history", order: [id(2)] });
   });
 
-  it("folders toggle and the diff mode is kept per store", () => {
+  it("close of an inactive tab keeps the active one; close on History does nothing", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    for (const n of [1, 2, 3]) s().open(commit(n));
+    s().close(id(1));
+    expect(s()).toMatchObject({ active: id(3), order: [id(2), id(3)] });
+    s().activate("history");
+    s().close();
+    s().close("history");
+    expect(s()).toMatchObject({ active: "history", order: [id(2), id(3)] });
+    s().close("missing");
+    expect(s().order).toHaveLength(2);
+  });
+
+  it("activateIndex: 1 is History, 2… the commit tabs; a number without a tab does nothing", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    for (const n of [1, 2, 3]) s().open(commit(n));
+    expect(s().activateIndex(1)).toBe(true);
+    expect(s().active).toBe("history");
+    expect(s().activateIndex(2)).toBe(true);
+    expect(s().active).toBe(id(1));
+    expect(s().activateIndex(4)).toBe(true);
+    expect(s().active).toBe(id(3));
+    expect(s().activateIndex(5)).toBe(false);
+    expect(s().activateIndex(9)).toBe(false);
+    expect(s().active).toBe(id(3));
+  });
+
+  it("the 21st open keeps 20 tabs and sets the notice; existing tabs still activate", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    for (let n = 0; n < MAX_TABS; n++) s().open(commit(n));
+    expect(s().order).toHaveLength(MAX_TABS);
+    expect(s().notice).toBeNull();
+    s().open(commit(MAX_TABS));
+    expect(s().order).toHaveLength(MAX_TABS);
+    expect(s().notice).toBe(TAB_LIMIT_NOTICE);
+    expect(s().active).toBe(id(MAX_TABS - 1));
+    s().open(commit(3));
+    expect(s().active).toBe(id(3));
+    s().dismissNotice();
+    expect(s().notice).toBeNull();
+    s().open(commit(MAX_TABS));
+    expect(s().notice).toBe(TAB_LIMIT_NOTICE);
+    s().close();
+    expect(s().notice).toBeNull();
+    s().open(commit(MAX_TABS));
+    expect(s().order).toHaveLength(MAX_TABS);
+    expect(s().active).toBe(id(MAX_TABS));
+  });
+
+  it("the target is the active tab, or the retained tab while History is active", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    expect(targetTab(s())).toBeNull();
+    s().open(commit(1));
+    s().open(commit(2));
+    s().activate("history");
+    expect(targetTab(s())?.commit.oid).toBe(id(2));
+    s().activate(id(1));
+    s().activate("history");
+    expect(targetTab(s())?.commit.oid).toBe(id(1));
+    s().close(id(1));
+    expect(targetTab(s())).toBeNull();
+    s().activate(id(2));
+    s().close();
+    expect(s().active).toBe("history");
+    expect(targetTab(s())).toBeNull();
+  });
+
+  it("closing the retained-and-active tab retains its left neighbor", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    s().open(commit(1));
+    s().open(commit(2));
+    s().close();
+    expect(s()).toMatchObject({ active: id(1), retained: id(1) });
+  });
+
+  it("file, filter and folders change only the active tab; a file change drops the view", () => {
     const tabs = createTabsStore({ diffMode: "split" });
-    tabs.getState().toggleFolder("u:x");
-    expect(tabs.getState().commit).toBeNull();
-    tabs.getState().open(commit(1));
-    tabs.getState().toggleFolder("u:x");
-    tabs.getState().toggleFolder("u:x");
-    expect(tabs.getState().commit?.collapsed.size).toBe(0);
-    tabs.getState().setDiffMode("inline");
-    tabs.getState().open(commit(2));
-    expect(tabs.getState().diffMode).toBe("inline");
+    const s = tabs.getState;
+    s().toggleFolder("u:x");
+    s().selectFile("u:a");
+    expect(s().order).toHaveLength(0);
+    s().open(commit(1));
+    s().open(commit(2));
+    s().selectFile("u:b");
+    s().toggleFolder("u:x");
+    expect(s().tabs.get(id(1))).toMatchObject({ fileKey: null });
+    expect(s().tabs.get(id(1))?.collapsed.size).toBe(0);
+    expect(activeTab(s())?.collapsed.has("u:x")).toBe(true);
+    s().activate("history");
+    s().selectFile("u:c");
+    expect(s().tabs.get(id(2))?.fileKey).toBe("u:b");
   });
 
   it("the diff mode lasts for the app session, across repository opens", () => {

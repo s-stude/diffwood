@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentHistory, registerHistory } from "./currentHistory";
 import { createHistoryStore, type HistoryDeps } from "./history";
 import { onAppKey } from "./shortcuts";
+import { createTabsStore } from "./tabs";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -76,5 +77,38 @@ describe("onAppKey", () => {
     const plain = key("r", { metaKey: false });
     onAppKey(plain.e, { chooseAndOpen: open });
     expect(plain.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("⌘1 activates History, ⌘2 the first commit tab; ⌘ with no tab, Shift or ⌥ does nothing", () => {
+    const tabs = createTabsStore();
+    const c = (n: number) => ({
+      oid: String(n).repeat(40),
+      parents: [],
+      author: "Ann",
+      time: 0,
+      subject: `s${n}`,
+    });
+    for (const n of [1, 2, 3]) tabs.getState().open(c(n));
+    const actions = { chooseAndOpen: vi.fn(), tabs: () => tabs };
+    const one = key("1", { code: "Digit1" } as Partial<KeyboardEvent>);
+    onAppKey(one.e, actions);
+    expect(one.preventDefault).toHaveBeenCalled();
+    expect(tabs.getState().active).toBe("history");
+    const two = key("2", { code: "Digit2" } as Partial<KeyboardEvent>);
+    onAppKey(two.e, actions);
+    expect(tabs.getState().active).toBe(c(1).oid);
+    const nine = key("9", { code: "Digit9" } as Partial<KeyboardEvent>);
+    onAppKey(nine.e, actions);
+    expect(nine.preventDefault).not.toHaveBeenCalled();
+    expect(tabs.getState().active).toBe(c(1).oid);
+    for (const mods of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }]) {
+      const k = key("3", { code: "Digit3", ...mods } as Partial<KeyboardEvent>);
+      onAppKey(k.e, actions);
+      expect(k.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(tabs.getState().active).toBe(c(1).oid);
+    const noStore = key("1", { code: "Digit1" } as Partial<KeyboardEvent>);
+    onAppKey(noStore.e, { chooseAndOpen: vi.fn(), tabs: () => null });
+    expect(noStore.preventDefault).not.toHaveBeenCalled();
   });
 });

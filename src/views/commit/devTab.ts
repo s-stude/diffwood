@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { DetailsStore } from "../../app/details";
 import type { FileDiffStore } from "../../app/fileDiff";
 import type { HistoryStore } from "../../app/history";
-import type { TabsStore } from "../../app/tabs";
+import { activeTab, type TabsStore } from "../../app/tabs";
 import { devDiff } from "../../diff/devDiff";
 import { visibleFileRows } from "../../services/fileTree";
 import { devAutoScroll, devLog } from "../../services/git";
@@ -90,7 +90,7 @@ export function useDevTab(
         devLog(`tab: details of ${commit.oid.slice(0, 7)} not shown`);
         return;
       }
-      const tab = tabs.getState().commit;
+      const tab = activeTab(tabs.getState());
       const files = details.getState().details?.files ?? [];
       const rows = visibleFileRows(files, tab?.collapsed ?? new Set(), tab?.filter ?? "");
       const file = rows.filter((r) => r.type === "file")[dev.file];

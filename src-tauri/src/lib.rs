@@ -1,6 +1,7 @@
 mod commands;
 mod error;
 mod git;
+mod menu;
 #[cfg(test)]
 mod test_support;
 
@@ -16,7 +17,14 @@ pub fn run() {
         .manage(commands::HistoryState::default())
         .manage(commands::DetailsState::default())
         .manage(commands::FileDiffsState::default())
+        .menu(menu::build)
+        .on_menu_event(menu::on_event)
         .setup(|app| {
+            if commands::DEV_OPTIONS
+                && let Some(menu) = app.menu()
+            {
+                commands::dev_log(menu::describe(&menu));
+            }
             if let (Some((w, h)), Some(window)) = (commands::dev_window_size(), app.get_webview_window("main")) {
                 window.set_size(tauri::LogicalSize::new(w, h))?;
             }
@@ -37,7 +45,8 @@ pub fn run() {
             commands::dev_open_path,
             commands::dev_autoscroll,
             commands::dev_log,
-            commands::dev_refresh_seconds
+            commands::dev_refresh_seconds,
+            menu::dev_close_tab
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

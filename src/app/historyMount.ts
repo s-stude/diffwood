@@ -82,6 +82,12 @@ export function useTabsStore(history: HistoryStore | null): TabsStore | null {
   return history ? (tabsOf.get(history) ?? null) : null;
 }
 
+// The tab store of the open repository, for ⌘1…9 and the "Close Tab" menu event.
+export function currentTabs(): TabsStore | null {
+  const store = currentHistory.getState().store;
+  return store ? (tabsOf.get(store) ?? null) : null;
+}
+
 export function useTabDetailsStore(history: HistoryStore | null): DetailsStore | null {
   return history ? (tabDetailsOf.get(history) ?? null) : null;
 }

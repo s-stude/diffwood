@@ -197,7 +197,7 @@ pub fn shutdown(history: &History, details: &DetailsSlots, diffs: &FileDiffs) {
 
 // The debug start options also work in a release build made with `--features dev-options`
 // (measurements only; off by default).
-const DEV_OPTIONS: bool = cfg!(any(debug_assertions, feature = "dev-options"));
+pub const DEV_OPTIONS: bool = cfg!(any(debug_assertions, feature = "dev-options"));
 
 // Debug builds only: GITVIEW_OPEN=<path> opens that repository at start, without settings.
 #[tauri::command]
@@ -217,6 +217,7 @@ pub fn dev_open_path() -> Option<String> {
 // GITVIEW_AUTOSCROLL=details selects each of the first 10 commits and times its drawer.
 // GITVIEW_AUTOSCROLL=tab:N[:F][:back|:close] opens row N in the commit tab and selects file F (M5a);
 // diffs:N[:K][:slow] moves the file selection of the commit tab (M5a measurements).
+// tabs:R1,R2,R3[:F][:L][:close] and tabs-max:R open several commit tabs (M5b).
 // Returns "end", "sweep", "step[:N]", "step-closed[:N]", "details", "tab:…" or nothing.
 #[tauri::command]
 pub fn dev_autoscroll() -> Option<String> {
@@ -227,7 +228,7 @@ pub fn dev_autoscroll() -> Option<String> {
     match v.as_str() {
         "1" => Some("end".into()),
         "sweep" | "step" | "step-closed" | "details" => Some(v),
-        _ if is_tab_mode(&v) || is_diffs_mode(&v) => Some(v),
+        _ if is_tab_mode(&v) || is_diffs_mode(&v) || is_tabs_mode(&v) => Some(v),
         _ => v
             .strip_prefix("step:")
             .or_else(|| v.strip_prefix("step-closed:"))
@@ -246,6 +247,21 @@ fn is_tab_mode(v: &str) -> bool {
         .unwrap_or(rest);
     let parts: Vec<&str> = rest.split(':').collect();
     (1..=2).contains(&parts.len()) && parts.iter().all(|p| p.parse::<u32>().is_ok())
+}
+
+// tabs:R1,R2,R3[:F][:L][:close] (M5b: tab switches, the close-tab event) and tabs-max:R.
+fn is_tabs_mode(v: &str) -> bool {
+    let num = |p: &str| p.parse::<u32>().is_ok();
+    if let Some(r) = v.strip_prefix("tabs-max:") {
+        return num(r);
+    }
+    let Some(rest) = v.strip_prefix("tabs:") else {
+        return false;
+    };
+    let rest = rest.strip_suffix(":close").unwrap_or(rest);
+    let parts: Vec<&str> = rest.split(':').collect();
+    let rows: Vec<&str> = parts[0].split(',').collect();
+    parts.len() <= 3 && !rows.is_empty() && rows.iter().all(|p| num(p)) && parts[1..].iter().all(|p| num(p))
 }
 
 fn is_diffs_mode(v: &str) -> bool {
@@ -291,7 +307,32 @@ pub fn dev_window_size() -> Option<(f64, f64)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_diffs_mode, is_tab_mode};
+    use super::{is_diffs_mode, is_tab_mode, is_tabs_mode};
+
+    #[test]
+    fn tabs_modes() {
+        for ok in [
+            "tabs:0,1,2",
+            "tabs:0,1,2:0:200",
+            "tabs:0,1,2:0:200:close",
+            "tabs:3:1",
+            "tabs-max:21",
+        ] {
+            assert!(is_tabs_mode(ok), "{ok}");
+        }
+        for bad in [
+            "tabs",
+            "tabs:",
+            "tabs:0,,1",
+            "tabs:a",
+            "tabs:0:1:2:3",
+            "tabs-max:",
+            "tabs-max:x",
+            "tabs:0:close:1",
+        ] {
+            assert!(!is_tabs_mode(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn tab_modes() {
