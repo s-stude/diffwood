@@ -1,6 +1,6 @@
 # Plan: M5a — One commit view with a text diff
 
-Status: approved by Codex (chat-007 msg-005); waits for the user. Updated: 2026-12-08.
+Status: approved — by Codex (chat-007 msg-005) and the user, with the recommended answers to Open questions 1–6. Updated: 2026-12-08.
 
 Part of [roadmap](roadmap.md), phase 3 (Inspect changes). Mock: `docs/mocks/index.html` (`openCommit()`, `tabbarHtml()`, `filesSidebarHtml()`, `commitMainHtml()`, the keydown handler; presets "Commit tab: side by side", "Commit tab: inline", "Rename and delete"). Git access: [ADR-002](../adr/002-git-cli-backend.md). Branch: `m5a-diff` (made from `m4-details`; M1–M4 are not merged into `master` yet).
 
@@ -511,6 +511,7 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 ## Decisions
 
+- Plan approved by the user, with the recommended answers to Open questions 1–6 (Monaco with the split style CSP, recorded as ADR-004 in Task 4; one replaceable commit tab; Windows-1252 fallback; folded unchanged regions; 10 MiB per side; content decides text vs binary). Implementation in autopilot mode with Codex review, option B; the user checks stay for the user. User, 2026-12-08.
 - Branch `m5a-diff` from `m4-details`; merging M1–M4 into `master` waits for the user. Agent, 2026-12-08.
 - Blob sides from one `ls-tree` per side (one exact tree entry, bounded output), and content from `cat-file --batch` by OID. This is path-free in `cat-file`, gives submodule OIDs, and a clean `missing` in partial clones. Not `<rev>:<path>` (exit 128 on `../`, `missing` for submodules), not a pathspec `diff-tree` (descendant records, Codex finding 3), and not blob OIDs in the M4 payload (about +9 MB of JSON for a 100 000-file commit) [code-trace+agent-check: probes; inferred: payload]. Agent.
 - `--batch-check` before `--batch`, so a too-large side is never read, and the sizes can be shown [inferred]. Agent.
@@ -540,6 +541,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - `.gitattributes` `diff=` drivers and `working-tree-encoding` (the view does not read attributes).
 
 ## Open questions
+
+All six decided by the user (2026-12-08): the recommended answers.
 
 1. Monaco needs `'unsafe-inline'` for style elements and style attributes. Change the style CSP, or use another editor? — recommended: keep Monaco and add `style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'` (scripts, connections and fonts stay strict), recorded as ADR-004. Without it, the lines all sit at top 0 and have no colors, and no Monaco option avoids it [code-trace+agent-check: CSP variants in WebKit and Chromium]. Alternative: CodeMirror 6 with `@codemirror/merge`, which may keep the strict CSP but needs new research and changes roadmap Open question 5 [docs-trace].
 2. How much tab structure in M5a? — recommended: History plus at most one commit tab; opening another commit replaces it; ✕ closes it. M5b adds more tabs and their shortcuts. Both views stay mounted, so the history keeps its state now [inferred; roadmap M5b].
