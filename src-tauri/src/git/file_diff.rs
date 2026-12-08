@@ -5,16 +5,18 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
 use super::details::Hook;
-use super::details::{FileKind, Request, Steps};
+use super::details::{FileKind, Steps};
+use super::history::SessionId;
 use super::history::is_oid;
 use super::process::Limited;
 use super::runner::{Git, GitOutput};
+use super::slot::{Request, Shutdown, Slot};
 use crate::error::{AppError, AppResult, ErrorCode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -499,6 +501,44 @@ impl Reader {
             })?;
         ok_status(&out, "Git cannot read the file content.")?;
         parse_batch(&out.stdout, oids, sizes)
+    }
+}
+
+// One file diff read at a time per app.
+#[derive(Default)]
+pub struct FileDiffs {
+    slot: Slot,
+    reader: Reader,
+}
+
+impl FileDiffs {
+    pub fn close(&self, id: SessionId) -> AppResult<()> {
+        self.slot.close(id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn get(
+        &self,
+        git: &Git,
+        id: SessionId,
+        root: &Path,
+        oid: &str,
+        parent: Option<&str>,
+        path: &PathArg,
+        old_path: Option<&PathArg>,
+    ) -> AppResult<FileDiff> {
+        self.slot
+            .run(id, |req| self.reader.read(git, req, root, oid, parent, path, old_path))
+    }
+}
+
+impl Shutdown for FileDiffs {
+    fn cancel_all(&self) {
+        self.slot.cancel_all();
+    }
+
+    fn wait_until(&self, deadline: Instant) {
+        self.slot.wait_until(deadline);
     }
 }
 

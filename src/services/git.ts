@@ -4,7 +4,10 @@ import {
   type AppError,
   type CommitDetails,
   type CommitPage,
+  type DetailsSlot,
+  type FileDiff,
   type HistorySession,
+  type PathArg,
   type Ref,
   type RepositoryInfo,
   type SessionId,
@@ -88,6 +91,7 @@ export function closeHistory(intent: SessionId): Promise<void> {
 }
 
 export function getCommitDetails(
+  slot: DetailsSlot,
   intent: SessionId,
   root: string,
   oid: string,
@@ -95,16 +99,39 @@ export function getCommitDetails(
 ): Promise<CommitDetails> {
   return call(
     "get_commit_details",
-    { epoch: intent.epoch, seq: intent.seq, root, oid, parent },
+    { slot, epoch: intent.epoch, seq: intent.seq, root, oid, parent },
     "GitView could not read the commit.",
   );
 }
 
-export function closeDetails(intent: SessionId): Promise<void> {
+export function closeDetails(slot: DetailsSlot, intent: SessionId): Promise<void> {
   return call(
     "close_details",
-    { epoch: intent.epoch, seq: intent.seq },
+    { slot, epoch: intent.epoch, seq: intent.seq },
     "GitView could not stop reading the commit.",
+  );
+}
+
+export function getFileDiff(
+  intent: SessionId,
+  root: string,
+  oid: string,
+  parent: string | null,
+  path: PathArg,
+  oldPath: PathArg | null,
+): Promise<FileDiff> {
+  return call(
+    "get_file_diff",
+    { epoch: intent.epoch, seq: intent.seq, root, oid, parent, path, oldPath },
+    "GitView could not read the file.",
+  );
+}
+
+export function closeFileDiff(intent: SessionId): Promise<void> {
+  return call(
+    "close_file_diff",
+    { epoch: intent.epoch, seq: intent.seq },
+    "GitView could not stop reading the file.",
   );
 }
 

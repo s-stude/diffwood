@@ -110,3 +110,6 @@ export type FileDiff = {
   old: DiffSide | null;
   new: DiffSide | null;
 };
+
+// The request slot of a details read: the drawer of the history, or the commit tab.
+export type DetailsSlot = "drawer" | "tab";

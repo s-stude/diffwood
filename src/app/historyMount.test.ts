@@ -1,0 +1,24 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+describe("details deps", () => {
+  it("the drawer store reads and closes the drawer slot", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const mock = vi.mocked(invoke);
+    mock.mockImplementation(async (cmd) => (cmd === "history_epoch" ? 9 : undefined));
+    const { detailsDeps } = await import("./historyMount");
+    const intent = await detailsDeps.nextIntent();
+    await detailsDeps.getCommitDetails(intent, "/r", "a", null);
+    await detailsDeps.closeDetails(intent);
+    const calls = mock.mock.calls.map(([cmd, args]) => [cmd, (args as { slot?: string })?.slot]);
+    expect(calls).toContainEqual(["get_commit_details", "drawer"]);
+    expect(calls).toContainEqual(["close_details", "drawer"]);
+    expect(calls.filter(([cmd]) => cmd === "close_details")).toEqual([
+      ["close_details", "drawer"],
+      ["close_details", "tab"],
+      ["close_details", "drawer"],
+    ]);
+    expect(calls).toContainEqual(["close_file_diff", undefined]);
+  });
+});

@@ -79,7 +79,6 @@ impl Default for Limits {
 const STDERR_KEEP: usize = 64 << 10;
 const STDERR_LATE: Duration = Duration::from_millis(200);
 const SUPERVISOR_TICK: Duration = Duration::from_millis(20);
-const SHUTDOWN_WAIT: Duration = Duration::from_secs(1);
 const LOG_FORMAT: &str = "--format=tformat:%H%x00%P%x00%aN%x00%at%x00%s";
 const RESOLVE_BYTES: usize = 8192;
 const SHALLOW_BYTES: u64 = 16 << 20;
@@ -646,18 +645,30 @@ impl History {
 
     // Cancels the active, pending and retired sessions and waits, within one budget, until
     // their processes are reaped.
+    #[cfg(test)]
     pub fn shutdown(&self) {
+        super::slot::shutdown(self);
+    }
+}
+
+impl super::slot::Shutdown for History {
+    // No new sessions; the active one joins the retired ones, and all are cancelled.
+    fn cancel_all(&self) {
         let sessions: Vec<Arc<Session>> = {
             let mut slot = self.slot();
             slot.shutting_down = true;
-            let mut all = std::mem::take(&mut slot.retired);
-            all.extend(slot.session.take());
-            all
+            if let Some(s) = slot.session.take() {
+                slot.retired.push(s);
+            }
+            slot.retired.clone()
         };
-        let deadline = Instant::now() + SHUTDOWN_WAIT;
         for s in &sessions {
             s.cancel();
         }
+    }
+
+    fn wait_until(&self, deadline: Instant) {
+        let sessions = self.slot().retired.clone();
         for s in &sessions {
             s.wait_until(deadline.saturating_duration_since(Instant::now()), Session::finished);
         }

@@ -4,15 +4,15 @@
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use super::history::{SessionId, changed, is_oid, read_shallow};
-use super::process::{Limited, collect_limited, kill_group, spawn_in_group, spawn_with_input};
+use super::process::{Limited, collect_limited, spawn_in_group, spawn_with_input};
 use super::runner::{Git, GitOutput, spawn_error};
+pub use super::slot::{Request, cancelled};
+use super::slot::{Shutdown, Slot};
 use crate::error::{AppError, AppResult, ErrorCode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -111,10 +111,6 @@ impl Default for Limits {
 const SHALLOW_PATH_BYTES: usize = 8192;
 const SHOW_FORMAT: &str = "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B";
 
-pub fn cancelled() -> AppError {
-    AppError::new(ErrorCode::Cancelled, "A newer request replaced this one.")
-}
-
 fn not_found() -> AppError {
     AppError::new(
         ErrorCode::CommitNotFound,
@@ -133,86 +129,9 @@ fn bad_diff() -> AppError {
     AppError::new(ErrorCode::GitFailed, "Git returned a file list in an unknown format.")
 }
 
-#[derive(Default)]
-struct ReqState {
-    cancelled: bool,
-    pid: Option<libc::pid_t>,
-    running: bool,
-}
-
-// One details read. A cancel sets the flag (so `collect_limited` stops) and kills the process
-// group that runs at that moment; a spawn happens only under the state lock and only while the
-// request is not cancelled.
-pub struct Request {
-    // Read by the test hook only.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) id: SessionId,
-    flag: AtomicBool,
-    state: Mutex<ReqState>,
-    changed: Condvar,
-}
-
-impl Request {
-    pub fn new(id: SessionId) -> Self {
-        Self {
-            id,
-            flag: AtomicBool::new(false),
-            state: Mutex::new(ReqState::default()),
-            changed: Condvar::new(),
-        }
-    }
-
-    fn lock(&self) -> MutexGuard<'_, ReqState> {
-        self.state.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    pub fn cancel(&self) {
-        let mut g = self.lock();
-        g.cancelled = true;
-        self.flag.store(true, Ordering::SeqCst);
-        if let Some(pid) = g.pid {
-            kill_group(pid);
-        }
-    }
-
-    pub fn is_cancelled(&self) -> bool {
-        self.lock().cancelled
-    }
-
-    // No process of this request is left (its last child is reaped).
-    fn idle(&self) -> bool {
-        !self.lock().running
-    }
-
-    fn wait_idle(&self, limit: Duration) {
-        let deadline = Instant::now() + limit;
-        let mut g = self.lock();
-        while g.running {
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return;
-            }
-            g = match self.changed.wait_timeout(g, left) {
-                Ok((g, _)) => g,
-                Err(p) => p.into_inner().0,
-            };
-        }
-    }
-}
-
-#[derive(Default)]
-struct Slot {
-    latest: Option<SessionId>,
-    current: Option<Arc<Request>>,
-    // Cancelled requests whose process may still be reaped; shutdown waits for them too.
-    retired: Vec<Arc<Request>>,
-    shutting_down: bool,
-}
-
-// One details read at a time per app (Design → Request order and cancel). Only an intent newer
-// than every intent seen so far claims the slot; it cancels the current read at once.
+// One details read at a time per slot (`drawer` or `tab`).
 pub struct Details {
-    slot: Mutex<Slot>,
+    slot: Slot,
     reader: Reader,
 }
 
@@ -222,35 +141,16 @@ impl Default for Details {
     }
 }
 
-const SHUTDOWN_WAIT: Duration = Duration::from_secs(1);
-
 impl Details {
     pub fn new(reader: Reader) -> Self {
         Self {
-            slot: Mutex::new(Slot::default()),
+            slot: Slot::default(),
             reader,
         }
     }
 
-    fn slot(&self) -> MutexGuard<'_, Slot> {
-        self.slot.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    fn claim(slot: &mut Slot, id: SessionId) -> AppResult<()> {
-        if slot.shutting_down || slot.latest.is_some_and(|latest| id <= latest) {
-            return Err(cancelled());
-        }
-        slot.latest = Some(id);
-        if let Some(old) = slot.current.take() {
-            old.cancel();
-            slot.retired.retain(|r| !r.idle());
-            slot.retired.push(old);
-        }
-        Ok(())
-    }
-
     pub fn close(&self, id: SessionId) -> AppResult<()> {
-        Self::claim(&mut self.slot(), id)
+        self.slot.close(id)
     }
 
     pub fn get(
@@ -261,42 +161,22 @@ impl Details {
         oid: &str,
         parent: Option<&str>,
     ) -> AppResult<CommitDetails> {
-        let req = Arc::new(Request::new(id));
-        {
-            let mut slot = self.slot();
-            Self::claim(&mut slot, id)?;
-            slot.current = Some(req.clone());
-        }
-        let result = self.reader.read(git, &req, root, oid, parent);
-        {
-            let mut slot = self.slot();
-            if slot.current.as_ref().is_some_and(|r| Arc::ptr_eq(r, &req)) {
-                slot.current = None;
-            }
-        }
-        if req.is_cancelled() {
-            return Err(cancelled());
-        }
-        result
+        self.slot.run(id, |req| self.reader.read(git, req, root, oid, parent))
     }
 
-    // No new claims; the current read is cancelled, and the wait covers it and the retired
-    // reads that are still being reaped, within one budget.
+    #[cfg(test)]
     pub fn shutdown(&self) {
-        let all: Vec<Arc<Request>> = {
-            let mut slot = self.slot();
-            slot.shutting_down = true;
-            let mut all = std::mem::take(&mut slot.retired);
-            all.extend(slot.current.take());
-            all
-        };
-        let deadline = Instant::now() + SHUTDOWN_WAIT;
-        for r in &all {
-            r.cancel();
-        }
-        for r in &all {
-            r.wait_idle(deadline.saturating_duration_since(Instant::now()));
-        }
+        super::slot::shutdown(self);
+    }
+}
+
+impl Shutdown for Details {
+    fn cancel_all(&self) {
+        self.slot.cancel_all();
+    }
+
+    fn wait_until(&self, deadline: Instant) {
+        self.slot.wait_until(deadline);
     }
 }
 
@@ -616,7 +496,6 @@ impl Steps<'_> {
 
     // The M4 commit and base check without the message and the file list: `oid` is a commit,
     // `parent` is one of its parents (or `None` for a root), and a shallow boundary is refused.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn check_commit(&self, oid: &str, parent: Option<&str>) -> AppResult<()> {
         let parents = self.parents(oid)?;
         check_base(&parents, parent)?;

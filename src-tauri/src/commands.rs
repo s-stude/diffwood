@@ -6,10 +6,12 @@ use tauri::State;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::Git;
 use crate::git::details::{CommitDetails, Details};
+use crate::git::file_diff::{FileDiff, FileDiffs, PathArg};
 use crate::git::history::{CommitPage, History, HistorySession, SessionId};
 use crate::git::locate::{LocateEnv, locate};
 use crate::git::refs::{self, Ref};
 use crate::git::repo::{self, RepositoryInfo};
+use crate::git::slot::{Shutdown, shutdown_all};
 
 // The located Git. Only a success is cached, so installing Git while the app runs works on the next open.
 #[derive(Default, Clone)]
@@ -93,13 +95,39 @@ pub async fn close_history(history: State<'_, HistoryState>, epoch: u64, seq: u6
     blocking(move || history.close(SessionId { epoch, seq })).await
 }
 
-pub type DetailsState = Arc<Details>;
+// Two details slots: the drawer and the commit tab read their details without cancelling each
+// other (docs/plans/m5a-diff.md, Request slots).
+#[derive(Default)]
+pub struct DetailsSlots {
+    drawer: Details,
+    tab: Details,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DetailsSlot {
+    Drawer,
+    Tab,
+}
+
+impl DetailsSlots {
+    pub fn get(&self, slot: DetailsSlot) -> &Details {
+        match slot {
+            DetailsSlot::Drawer => &self.drawer,
+            DetailsSlot::Tab => &self.tab,
+        }
+    }
+}
+
+pub type DetailsState = Arc<DetailsSlots>;
+pub type FileDiffsState = Arc<FileDiffs>;
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn get_commit_details(
     state: State<'_, GitState>,
     details: State<'_, DetailsState>,
+    slot: DetailsSlot,
     epoch: u64,
     seq: u64,
     root: String,
@@ -109,7 +137,7 @@ pub async fn get_commit_details(
     let state = state.inner().clone();
     let details = details.inner().clone();
     blocking(move || {
-        details.get(
+        details.get(slot).get(
             &state.get()?,
             SessionId { epoch, seq },
             &PathBuf::from(root),
@@ -121,9 +149,50 @@ pub async fn get_commit_details(
 }
 
 #[tauri::command]
-pub async fn close_details(details: State<'_, DetailsState>, epoch: u64, seq: u64) -> AppResult<()> {
+pub async fn close_details(details: State<'_, DetailsState>, slot: DetailsSlot, epoch: u64, seq: u64) -> AppResult<()> {
     let details = details.inner().clone();
-    blocking(move || details.close(SessionId { epoch, seq })).await
+    blocking(move || details.get(slot).close(SessionId { epoch, seq })).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn get_file_diff(
+    state: State<'_, GitState>,
+    diffs: State<'_, FileDiffsState>,
+    epoch: u64,
+    seq: u64,
+    root: String,
+    oid: String,
+    parent: Option<String>,
+    path: PathArg,
+    old_path: Option<PathArg>,
+) -> AppResult<FileDiff> {
+    let state = state.inner().clone();
+    let diffs = diffs.inner().clone();
+    blocking(move || {
+        diffs.get(
+            &state.get()?,
+            SessionId { epoch, seq },
+            &PathBuf::from(root),
+            &oid,
+            parent.as_deref(),
+            &path,
+            old_path.as_ref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn close_file_diff(diffs: State<'_, FileDiffsState>, epoch: u64, seq: u64) -> AppResult<()> {
+    let diffs = diffs.inner().clone();
+    blocking(move || diffs.close(SessionId { epoch, seq })).await
+}
+
+// App exit: all four slots are cancelled first, then they share one 1 s deadline.
+pub fn shutdown(history: &History, details: &DetailsSlots, diffs: &FileDiffs) {
+    let parts: [&dyn Shutdown; 4] = [history, &details.drawer, &details.tab, diffs];
+    shutdown_all(&parts);
 }
 
 // The debug start options also work in a release build made with `--features dev-options`

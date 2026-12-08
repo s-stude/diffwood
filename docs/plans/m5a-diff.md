@@ -389,17 +389,17 @@ One task = one commit; each commit keeps the app working and the checks green. R
 
 - `cargo test`, clippy, fmt; `npm run typecheck`.
 
-### [ ] Task 2: Slots, commands, TypeScript services
+### [x] Task 2: Slots, commands, TypeScript services
 
 #### Steps:
 
-1. [ ] `slot.rs` out of `details.rs` (no behavior change; M4 slot tests move or stay and pass). Two `Details` slots, `drawer` and `tab` (`slot` argument), and a `FileDiffs` slot. Commands `get_file_diff` and `close_file_diff`; registered in `lib.rs`; all slots shut down on exit.
-2. [ ] `git.ts`:
+1. [x] `slot.rs` out of `details.rs` (no behavior change; M4 slot tests move or stay and pass). Two `Details` slots, `drawer` and `tab` (`slot` argument), and a `FileDiffs` slot. Commands `get_file_diff` and `close_file_diff`; registered in `lib.rs`; all slots shut down on exit.
+2. [x] `git.ts`:
    - `getFileDiff(intent, root, oid, parent, path, oldPath)` and `closeFileDiff(intent)`;
    - `getCommitDetails` / `closeDetails` with `slot`;
    - `intents.claim()` closes all four;
    - the drawer details store uses `drawer`.
-3. [ ] Tests:
+3. [x] Tests:
    - A newer `get_file_diff` cancels an older slow one: the old call returns `cancelled` within 1 s, and its process group is gone.
    - A `tab` details read does not cancel a `drawer` read, and the other way round. A file diff read cancels neither.
    - `close_file_diff` stops a slow read.
@@ -532,6 +532,8 @@ One task = one commit; each commit keeps the app working and the checks green. R
 - Task 1 found a pre-existing M4 defect: `git show -s` still runs rename detection, so in a `blob:none` partial clone it needs blobs and fails with "could not fetch … from promisor remote" (exit 128) for a commit with rename candidates (fixture commit "change"). The shared `show` now passes `--no-renames` (the output format does not change). This fixes the M4 drawer in partial clones too. Test `the_commit_read_needs_no_blob_in_a_partial_clone`; positive control: without the flag it fails [code-trace+agent-check]. The M4 fake Git reads the format at `$7` now. Agent.
 - Task 1: a path segment `.` or `..` is refused like an empty segment (no spawn), because Git never stores such entries [inferred]. Windows-1252 bytes 0x81, 0x8D, 0x8F, 0x90, 0x9D (not defined) map to the C1 control of the same value, as the WHATWG encoding table does [docs-trace]. A UTF-8 BOM followed by bytes that are not UTF-8 decodes the whole file as Windows-1252 [inferred]. Agent.
 - Task 1: when `oldPath` is not given, the old side is read at `path` (a rename always sends `oldPath`) [code-trace: `a_rename_reads_the_old_side_from_the_old_path`]. Agent.
+- Task 2: `slot.rs` holds `Request`, `Slot` (claim, close, `run`) and a `Shutdown` trait (`cancel_all`, `wait_until(deadline)`); `History`, `Details` and `FileDiffs` implement it, and `commands::shutdown` cancels all four slots first, then waits with one 1 s deadline (`slot::shutdown_all`). Tauri state holds `DetailsSlots { drawer, tab }`; the commands take `slot: "drawer" | "tab"`. The frontend `DetailsDeps` shape does not change: `historyMount.detailsDepsFor(slot)` binds the slot [code-trace+agent-check: `slot_tests.rs`, `historyMount.test.ts`]. Agent.
+- Task 2: a held History resolve does not delay the exit wait (its `resolving` flag is set only while `rev-parse` runs), so the shared-deadline test uses a stub part that never becomes idle: all parts get `cancel_all` before any `wait_until`, a slow file diff ends `cancelled` within 300 ms, and the total is about 1 s [code-trace+agent-check: `all_parts_are_cancelled_first_and_share_one_deadline`]. Agent.
 
 ## Deferred
 

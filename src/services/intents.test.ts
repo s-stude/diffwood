@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createIntents } from "./intents";
-import type { SessionId } from "./types";
+import type { DetailsSlot, SessionId } from "./types";
 
 describe("intents", () => {
   it("sends no history call before the epoch returns and the claim is sent", async () => {
@@ -14,8 +14,11 @@ describe("intents", () => {
       closeHistory: async (i: SessionId) => {
         log.push(`close ${i.epoch}/${i.seq}`);
       },
-      closeDetails: async (i: SessionId) => {
-        log.push(`close details ${i.epoch}/${i.seq}`);
+      closeDetails: async (slot: DetailsSlot, i: SessionId) => {
+        log.push(`close ${slot} ${i.epoch}/${i.seq}`);
+      },
+      closeFileDiff: async (i: SessionId) => {
+        log.push(`close diff ${i.epoch}/${i.seq}`);
       },
     });
     const a = intents.next().then((i) => log.push(`use ${i.epoch}/${i.seq}`));
@@ -24,7 +27,15 @@ describe("intents", () => {
     expect(log).toEqual(["epoch"]);
     release(7);
     await Promise.all([a, b]);
-    expect(log).toEqual(["epoch", "close 7/0", "close details 7/0", "use 7/1", "use 7/2"]);
+    expect(log).toEqual([
+      "epoch",
+      "close 7/0",
+      "close drawer 7/0",
+      "close tab 7/0",
+      "close diff 7/0",
+      "use 7/1",
+      "use 7/2",
+    ]);
   });
 
   it("sequence numbers only grow and the epoch is asked once", async () => {
@@ -33,6 +44,7 @@ describe("intents", () => {
       historyEpoch: async () => ++asked,
       closeHistory: async () => undefined,
       closeDetails: async () => undefined,
+      closeFileDiff: async () => undefined,
     });
     const seen: number[] = [];
     for (let i = 0; i < 5; i++) seen.push((await intents.next()).seq);
@@ -49,6 +61,9 @@ describe("intents", () => {
       closeDetails: async () => {
         throw new Error("y");
       },
+      closeFileDiff: async () => {
+        throw new Error("z");
+      },
     });
     expect(await intents.next()).toEqual({ epoch: 3, seq: 1 });
   });
@@ -62,6 +77,7 @@ describe("intents", () => {
       },
       closeHistory: async () => undefined,
       closeDetails: async () => undefined,
+      closeFileDiff: async () => undefined,
     });
     await expect(intents.next()).rejects.toThrow();
     expect(await intents.next()).toEqual({ epoch: 4, seq: 1 });
@@ -79,12 +95,21 @@ describe("claim", () => {
       closeHistory: async (i: SessionId) => {
         log.push(`close ${i.epoch}/${i.seq}`);
       },
-      closeDetails: async (i: SessionId) => {
-        log.push(`close details ${i.epoch}/${i.seq}`);
+      closeDetails: async (slot: DetailsSlot, i: SessionId) => {
+        log.push(`close ${slot} ${i.epoch}/${i.seq}`);
+      },
+      closeFileDiff: async (i: SessionId) => {
+        log.push(`close diff ${i.epoch}/${i.seq}`);
       },
     });
     await Promise.all([intents.claim(), intents.claim()]);
     expect(await intents.next()).toEqual({ epoch: 2, seq: 1 });
-    expect(log).toEqual(["epoch", "close 2/0", "close details 2/0"]);
+    expect(log).toEqual([
+      "epoch",
+      "close 2/0",
+      "close drawer 2/0",
+      "close tab 2/0",
+      "close diff 2/0",
+    ]);
   });
 });

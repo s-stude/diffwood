@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import {
   closeDetails,
+  closeFileDiff,
   closeHistory,
   getBranches,
   getCommitDetails,
@@ -11,14 +12,14 @@ import {
   startHistory,
 } from "../services/git";
 import { createIntents } from "../services/intents";
-import type { RepositoryInfo } from "../services/types";
+import type { DetailsSlot, RepositoryInfo } from "../services/types";
 import { currentHistory, registerHistory, unregisterHistory } from "./currentHistory";
 import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./details";
 import { countedDetails } from "./devStats";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
 import { appStore } from "./store";
 
-const intents = createIntents({ historyEpoch, closeHistory, closeDetails });
+const intents = createIntents({ historyEpoch, closeHistory, closeDetails, closeFileDiff });
 
 // Called once at app start: the page claims its epoch even if it never shows history.
 export function claimHistoryEpoch(): Promise<void> {
@@ -38,10 +39,20 @@ export const historyDeps: HistoryDeps = {
   setRepositoryInfo: (info, openedId) => appStore.getState().setRepositoryInfo(info, openedId),
 };
 
+export function detailsDepsFor(slot: DetailsSlot): DetailsDeps {
+  return {
+    getCommitDetails: (intent, root, oid, parent) =>
+      getCommitDetails(slot, intent, root, oid, parent),
+    closeDetails: (intent) => closeDetails(slot, intent),
+    nextIntent: intents.next,
+  };
+}
+
+const drawerDeps = detailsDepsFor("drawer");
+
 export const detailsDeps: DetailsDeps = {
-  getCommitDetails: countedDetails(getCommitDetails),
-  closeDetails,
-  nextIntent: intents.next,
+  ...drawerDeps,
+  getCommitDetails: countedDetails(drawerDeps.getCommitDetails),
 };
 
 const detailsOf = new WeakMap<HistoryStore, DetailsStore>();
