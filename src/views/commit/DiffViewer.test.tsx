@@ -31,6 +31,8 @@ const input = (key: string, original: string, modified: string, path = "a.ts"): 
   modified,
 });
 
+const tick = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
+
 async function loaded() {
   await act(async () => {
     release?.();
@@ -57,6 +59,8 @@ describe("DiffViewer", () => {
     ]);
     const first = fake.live();
     view.rerender(<DiffViewer input={input("2", "x", "y", "build/Dockerfile")} mode="split" />);
+    expect(first.some((m) => m.disposed)).toBe(false);
+    await tick();
     expect(first.every((m) => m.disposed)).toBe(true);
     expect(fake.live().map((m) => [m.text, m.language])).toEqual([
       ["x", "dockerfile"],
@@ -64,13 +68,15 @@ describe("DiffViewer", () => {
     ]);
     expect(editor.model?.original).toBe(fake.live()[0]);
     view.rerender(<DiffViewer input={null} mode="split" />);
+    await tick();
     expect(fake.live()).toHaveLength(0);
     expect(editor.model).toBeNull();
   });
 
-  it("unmount disposes the editor and the models", async () => {
+  it("unmount disposes the editor and the models, also a pair waiting for disposal", async () => {
     const view = render(<DiffViewer input={input("1", "a", "b")} mode="split" />);
     await loaded();
+    view.rerender(<DiffViewer input={input("2", "c", "d")} mode="split" />);
     view.unmount();
     expect(fake.editors[0].disposed).toBe(true);
     expect(fake.live()).toHaveLength(0);
