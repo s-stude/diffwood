@@ -156,7 +156,7 @@ See [completed/m5a-diff.md](completed/m5a-diff.md). Done 2026-12-08 on branch `m
 
 ### [ ] M5b: Commit tabs and saved view state
 
-See [m5b-tabs.md](m5b-tabs.md). In progress on branch `m5b-tabs`: Tasks 1–6 committed; Codex approved both review batches and the fixes from the user checks; all packaged measurements and the heap checks pass (Safari: without compiled code, see the plan); the user did User checks 1–5. Open: the user's confirmation of the Safari heap reading, and the merge. The M5b Deferred items are in `docs/backlog/` (user's choice, 2026-12-08).
+See [m5b-tabs.md](m5b-tabs.md). In progress on branch `m5b-tabs`: Tasks 1–6 committed; Codex approved both review batches and the fixes from the user checks; all packaged measurements and the heap checks pass (Safari: without compiled code, see the plan); the user did User checks 1–5. The user accepted the Safari heap reading. Open: the merge (user). The M5b Deferred items are in `docs/backlog/` (user's choice, 2026-12-08).
 
 ### [ ] M6
 
