@@ -14,7 +14,8 @@
     "test": "vitest run --passWithNoTests",
     "bench:graph": "GITVIEW_BENCH=1 vitest run --execArgv=--expose-gc --reporter=verbose --silent=false src/graph/bench.test.ts",
     "mocks": "npx serve docs/mocks -l ${PORT:-3000}",
-    "notices": "node scripts/third-party-notices.mjs"
+    "notices": "node scripts/third-party-notices.mjs",
+    "release": "CI=true tauri build --bundles app,dmg"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",

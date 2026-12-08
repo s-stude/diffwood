@@ -162,7 +162,7 @@ See [completed/m5b-tabs.md](completed/m5b-tabs.md). Done 2026-12-08 on branch `m
 
 ### [ ] M6
 
-Plan: [m6-desktop.md](m6-desktop.md) (approved 2026-12-08; implementation in progress).
+Plan: [m6-desktop.md](m6-desktop.md) (approved 2026-12-08). Tasks 1–3, 4 (part 1: notices, About), 5 and 6 implemented on branch `m6-desktop`; batch 1 approved by Codex; waiting for the icon pick (Task 4 part 2), the Codex review of Tasks 4–6 and the user checks. Product name Diffwood, identifier `com.diffwood.diffwood`, version 1.0.0; release notes: [docs/release-notes.md](../release-notes.md).
 
 ## Decisions
 
