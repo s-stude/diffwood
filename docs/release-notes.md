@@ -1,6 +1,6 @@
 # Diffwood release notes
 
-## 1.0.0 (not released yet)
+## 1.0.0 — 2026-12-09
 
 Diffwood is a read-only Git explorer for macOS. It shows branches, the commit history with its graph, commit details and file diffs. It never changes a repository: it runs only Git commands that read.
 
