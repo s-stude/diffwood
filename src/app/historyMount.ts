@@ -15,7 +15,12 @@ import {
 import { createIntents } from "../services/intents";
 import type { DetailsSlot, RepositoryInfo } from "../services/types";
 import { currentHistory, registerHistory, unregisterHistory } from "./currentHistory";
-import { createDetailsStore, type DetailsDeps, type DetailsStore } from "./details";
+import {
+  createDetailsStore,
+  DRAWER_CACHE_BUDGET,
+  type DetailsDeps,
+  type DetailsStore,
+} from "./details";
 import { createFileDiffStore, type FileDiffDeps, type FileDiffStore } from "./fileDiff";
 import { countedDetails, countedFileDiff } from "./devStats";
 import { createHistoryStore, type HistoryDeps, type HistoryStore } from "./history";
@@ -158,7 +163,9 @@ export function useHistoryStore(
       fileFolders: repo.drawerFolders,
     });
     const disconnect = connectPrefs(store, root, prefs);
-    const detailsStore = createDetailsStore(root, details);
+    const detailsStore = createDetailsStore(root, details, {
+      cache: { budget: DRAWER_CACHE_BUDGET },
+    });
     const tabDetailsStore = createDetailsStore(root, tabDetails, { cache: {} });
     detailsOf.set(store, detailsStore);
     tabsOf.set(store, tabsWithPrefs(root, prefs));

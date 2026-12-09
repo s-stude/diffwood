@@ -41,6 +41,8 @@ Help → Keyboard Shortcuts (⌘/) shows the list in the app.
 | Esc | Close the details or a menu |
 | ⌥↑ ⌥↓ | Commit tab: previous or next change |
 
+A middle click on a commit tab closes it. In a filter field, Esc leaves the field.
+
 ### Saved settings
 
 The recent repositories, the preferences (sidebar and details widths, diff mode, collapsed folders, "all lanes") and the window size and position are in `~/Library/Application Support/com.diffwood.diffwood/settings.json`. At its first start, the app copies the settings of the earlier codename build from `~/Library/Application Support/dev.gitview.app/` once. It leaves that folder in place; you can delete it. If the settings file has content the app cannot use (for example after a crash during a save), the app keeps a copy of it (`settings.damaged-<date>.json`) next to it and starts with default settings. If the file cannot be read at all (for example no permission) or the copy cannot be made, the app shows a notice, uses default settings and saves no changes in that session; the file stays as it is. If the saved window position is no longer on a screen (for example after a monitor was removed), the window opens in the center.
@@ -49,11 +51,9 @@ The recent repositories, the preferences (sidebar and details widths, diff mode,
 
 - With very long histories (50 000 commits loaded) the page uses about 130 MB more memory.
 - After a commit tab is closed, the diff editor keeps the last closed view in memory until the next one opens.
-- A file with more than 1 000 changes is shown without folded unchanged lines, and nothing says why.
-- Inline mode shows one empty removed line for an added file.
-- Commit tabs cannot be reordered or closed as a group.
-- The changed files tree in the details panel has no filter; the details panel shows no time zone, signature status or notes.
-- A tab switch reads its file diff from Git again; the horizontal scroll of a diff sometimes comes back at the start.
+- Commit tabs cannot be reordered or closed as a group (a middle click closes one tab).
+- The details panel shows no time zone, signature status or notes.
+- After a tab switch, the horizontal scroll of a diff comes back at the start when no long line is in view.
 
 ### Third-party software
 

@@ -346,6 +346,36 @@ describe("CommitView with several tabs: shared editor and saved view", () => {
     expect(e.calls.filter((c) => c.startsWith("restore"))).toHaveLength(3);
   });
 
+  it("the frame after the restore sets the saved horizontal scroll again (Task 9)", async () => {
+    const { tabs } = setup();
+    open(tabs, A);
+    await showing("a:f.txt");
+    diffDone();
+    const e = editor();
+    const side = (left: number) => ({ viewState: { scrollLeft: left } });
+    e.saveViewState = () =>
+      ({ n: 9, text: "a:f.txt", original: side(0), modified: side(500) }) as never;
+    open(tabs, B);
+    await showing("b:f.txt");
+    diffDone();
+    act(() => tabs.getState().activate(A.oid));
+    await showing("a:f.txt");
+    diffDone();
+    runFrames();
+    expect(e.calls.filter((c) => c.startsWith("scroll"))).toEqual([]);
+    runFrames();
+    expect(e.calls.filter((c) => c.startsWith("scroll"))).toEqual(["scroll modified 500"]);
+    open(tabs, B);
+    await showing("b:f.txt");
+    act(() => tabs.getState().activate(A.oid));
+    await showing("a:f.txt");
+    diffDone();
+    runFrames();
+    act(() => tabs.getState().activate(B.oid));
+    runFrames();
+    expect(e.calls.filter((c) => c.startsWith("scroll"))).toEqual(["scroll modified 500"]);
+  });
+
   it("History activation saves the view; a late diff event of an older pair does not restore", async () => {
     const { tabs } = setup();
     open(tabs, A);
@@ -459,6 +489,7 @@ describe("CommitView with several tabs: shared editor and saved view", () => {
     act(() => tabs.getState().activate(A.oid));
     await showing("a:f.txt");
     diffDone();
+    runFrames();
     runFrames();
     expect(screen.getByTestId("change-counter").textContent).toContain("2 / 2");
   });

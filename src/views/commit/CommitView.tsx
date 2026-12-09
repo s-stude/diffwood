@@ -6,6 +6,7 @@ import { diffKey, type FileDiffStore } from "../../app/fileDiff";
 import { targetTab, type CommitTab, type TabsStore } from "../../app/tabs";
 import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
 import { devDiff } from "../../diff/devDiff";
+import { FOLD_MAX_CHANGES } from "../../diff/options";
 import { comparisonBase } from "../../services/compare";
 import { diffNotices, formatSize } from "../../services/diffText";
 import { fileKey, firstFileKey, visibleFileRows } from "../../services/fileTree";
@@ -297,6 +298,9 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
   }, [onStep, go]);
   const notices = useMemo(() => (diff && file ? diffNotices(diff, file.status) : []), [diff, file]);
   const quitEarly = result !== null && result.key === key && result.quitEarly;
+  // DiffViewer folds unchanged lines only up to FOLD_MAX_CHANGES changes.
+  const unfolded =
+    result !== null && result.key === key && !quitEarly && list.length > FOLD_MAX_CHANGES;
   const base = target?.base ?? null;
 
   let cover = null;
@@ -335,6 +339,9 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
           ))}
           {quitEarly ? (
             <Notice>The diff took too long; the file is shown as one change.</Notice>
+          ) : null}
+          {unfolded ? (
+            <Notice>{`Unchanged lines are not folded: this file has more than ${FOLD_MAX_CHANGES.toLocaleString("en-US")} changes.`}</Notice>
           ) : null}
           {mode === "split" && diff?.state === "text" ? (
             <div className="flex h-[26px] shrink-0 items-center border-b border-line bg-[#fafafb] text-[12px] text-mute">

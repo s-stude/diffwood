@@ -40,15 +40,31 @@ const sameKey = (a: DetailsKey | null, b: DetailsKey) =>
 const cacheKey = (k: DetailsKey) => `${k.oid}\u0000${k.base ?? ""}`;
 
 // The commit tab cache (docs/plans/completed/m5b-tabs.md, Design → Requests): results of open tabs, kept
-// under an estimated byte budget. The estimate counts UTF-16 strings and an object overhead per
-// file; it is not a measurement of the JS heap.
+// under an estimated byte budget. The drawer cache (docs/plans/completed/backlog-cleanup.md, Design → Cache
+// rules) has only its budget. The budget counts every entry except the current key's. The estimate
+// counts UTF-16 strings, an object overhead per file and a fixed cost per entry; it is not a
+// measurement of the JS heap.
 export const DETAILS_CACHE_BUDGET = 32 * 1024 * 1024;
+export const DRAWER_CACHE_BUDGET = 8 * 1024 * 1024;
+export const ENTRY_BYTES = 1024;
+
+const len = (s: string | undefined | null) => s?.length ?? 0;
 
 export function estimateBytes(d: CommitDetails): number {
-  let chars = d.message.length;
-  for (const f of d.files) chars += f.path.length + (f.oldPath?.length ?? 0);
-  return 2 * chars + 200 * d.files.length;
+  let chars = len(d.message) + len(d.oid) + len(d.base);
+  chars +=
+    len(d.author.name) + len(d.author.email) + len(d.committer.name) + len(d.committer.email);
+  for (const p of d.parents) chars += p.length;
+  for (const f of d.files) {
+    chars += f.path.length + len(f.oldPath) + len(f.pathBytes) + len(f.oldPathBytes);
+  }
+  return 2 * chars + 200 * d.files.length + ENTRY_BYTES;
 }
+
+// A shallow boundary or a partial clone gives details that can change when objects arrive; only
+// complete details are cached.
+export const isComplete = (d: CommitDetails) =>
+  d.boundary !== true && !d.notes.includes("lines_unavailable");
 
 export type DetailsOptions = { cache?: { budget?: number } };
 
@@ -100,7 +116,7 @@ export function createDetailsStore(
       if (budget === null) return;
       const k = cacheKey(key);
       cache.delete(k);
-      cache.set(k, { details, bytes: estimateBytes(details) });
+      if (isComplete(details)) cache.set(k, { details, bytes: estimateBytes(details) });
       trim();
     };
 
@@ -162,6 +178,7 @@ export function createDetailsStore(
         if (!alive || !key) return;
         const g = ++generation;
         stop();
+        cache.delete(cacheKey(key));
         set({ details: null, error: null, loading: true });
         void read(g, key);
       },
@@ -172,6 +189,7 @@ export function createDetailsStore(
         stop();
         active = null;
         set({ key: null, details: null, error: null, loading: false });
+        trim();
         close();
       },
 
@@ -180,6 +198,7 @@ export function createDetailsStore(
         alive = false;
         generation++;
         stop();
+        cache.clear();
         close();
       },
     };

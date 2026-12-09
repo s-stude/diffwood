@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
-import { Check, Copy, X } from "lucide-react";
+import { Check, Copy, Search, X } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type { DetailsStore } from "../../app/details";
 import type { HistoryStore } from "../../app/history";
 import { fullDate, messageBody } from "../../services/format";
+import { visibleFileRows } from "../../services/fileTree";
 import { refsAt } from "../../services/refsAt";
 import type { Commit, CommitDetails, Person } from "../../services/types";
 import FileTree from "../../components/FileTree";
@@ -63,16 +64,23 @@ function CopyHash({ oid }: { oid: string }) {
 function Files({
   d,
   store,
+  filter,
   onOpen,
 }: {
   d: CommitDetails;
   store: HistoryStore;
+  filter: string;
   onOpen?: (fileKey: string) => void;
 }) {
   const collapsed = useStore(store, (s) => s.fileFolders);
   const [selected, setSelected] = useState<string | null>(null);
+  const none = useMemo(
+    () => filter !== "" && visibleFileRows(d.files, collapsed, filter).length === 0,
+    [d.files, collapsed, filter],
+  );
   if (d.boundary) return null;
   if (d.files.length === 0) return <div className="px-4 py-3 text-mute">No changed files</div>;
+  if (none) return <div className="px-4 py-3 text-mute">No matching files</div>;
   return (
     <FileTree
       files={d.files}
@@ -81,7 +89,25 @@ function Files({
       selected={selected}
       onSelect={setSelected}
       onOpen={onOpen}
+      filter={filter}
     />
+  );
+}
+
+// The files filter of the drawer (docs/plans/completed/backlog-cleanup.md, Design → Drawer filter): it stays
+// while stepping through commits and goes with the drawer. Esc leaves the field (useHistoryKeys).
+function FilterField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="mx-4 my-1.5 flex h-[26px] shrink-0 items-center gap-1.5 rounded-md border border-line bg-white px-2 focus-within:border-acc focus-within:ring-2 focus-within:ring-[#2f6fdb33]">
+      <Search size={13} className="shrink-0 text-mute" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Filter files"
+        aria-label="Filter files"
+        className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[#9aa0a8]"
+      />
+    </label>
   );
 }
 
@@ -97,6 +123,7 @@ export default function CommitDrawer({ store, details, width, onOpen }: Props) {
   const { closeDrawer, selectOid } = store.getState();
   const labels = useMemo(() => refsAt(refs, head), [refs, head]);
   const showLoading = useDelayed(loading, LOADING_DELAY);
+  const [filter, setFilter] = useState("");
   if (!selection) return null;
   const c = selection.commit;
   const mine = d && d.oid === c.oid ? d : null;
@@ -245,9 +272,17 @@ export default function CommitDrawer({ store, details, width, onOpen }: Props) {
           </Notice>
         ) : null}
       </div>
+      {mine?.boundary || mine?.files.length === 0 ? null : (
+        <FilterField value={filter} onChange={setFilter} />
+      )}
       <div className="flex min-h-[72px] flex-1 flex-col overflow-hidden" data-testid="drawer-files">
         {mine ? (
-          <Files d={mine} store={store} onOpen={onOpen ? (key) => onOpen(c, key) : undefined} />
+          <Files
+            d={mine}
+            store={store}
+            filter={filter}
+            onOpen={onOpen ? (key) => onOpen(c, key) : undefined}
+          />
         ) : error ? (
           <div className="px-4 py-3" role="alert">
             <div className="text-delfg">{error.message}</div>

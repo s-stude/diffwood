@@ -52,13 +52,26 @@
   display: none;
 }
 
-/* Side by side: the empty side of an added or deleted file shows no change fill (Monaco 0.58.0
-   classes; the version is pinned, ADR-004). Inline mode keeps Monaco's marks. */
+/* The empty side of an added or deleted file is one empty line of Monaco's model (Monaco 0.58.0
+   classes; the version is pinned, ADR-004). It shows no change fill, sign, line number or overview
+   mark, in both modes. Inline mode shows the old lines as a view zone in the modified editor; for
+   an added file its only line is the empty one. The old line numbers are always in the original
+   editor and the new ones in the modified editor. */
 .gv-no-old .editor.original .line-delete,
 .gv-no-old .editor.original .char-delete,
+.gv-no-old .editor.modified .view-zones .line-delete,
 .gv-no-new .editor.modified .line-insert,
 .gv-no-new .editor.modified .char-insert {
   background: transparent;
+}
+.gv-no-old .editor.original .delete-sign,
+.gv-no-old .editor.original .line-numbers,
+.gv-no-old .editor.modified .inline-deleted-margin-view-zone,
+.gv-no-old .diffOverviewRuler.original,
+.gv-no-new .editor.modified .insert-sign,
+.gv-no-new .editor.modified .line-numbers,
+.gv-no-new .diffOverviewRuler.modified {
+  visibility: hidden;
 }
 
 /* The current change of the change navigation (⌥↑ ⌥↓): a left bar and a light tint. */

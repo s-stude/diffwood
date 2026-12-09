@@ -8,11 +8,15 @@ type TabProps = {
   on: boolean;
   title: string;
   onActivate: () => void;
+  onMiddleClick?: () => void;
   children: React.ReactNode;
   wide?: boolean;
 };
 
-function Tab({ ref, on, title, onActivate, children, wide }: TabProps) {
+// A middle click is a middle-button press and release on the same tab. `auxclick` is not used:
+// macOS 13.3 WebKit does not send it (docs/plans/completed/backlog-cleanup.md, Design → Middle-click).
+function Tab({ ref, on, title, onActivate, onMiddleClick, children, wide }: TabProps) {
+  const middle = useRef(false);
   return (
     <div
       ref={ref}
@@ -20,6 +24,20 @@ function Tab({ ref, on, title, onActivate, children, wide }: TabProps) {
       aria-selected={on}
       title={title}
       onClick={onActivate}
+      onMouseDown={(e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        middle.current = true;
+      }}
+      onMouseUp={(e) => {
+        if (e.button !== 1) return;
+        const pressed = middle.current;
+        middle.current = false;
+        if (pressed) onMiddleClick?.();
+      }}
+      onMouseLeave={() => {
+        middle.current = false;
+      }}
       className={`group relative flex shrink-0 cursor-default items-center gap-1.5 border-r border-line pl-3 ${wide ? "pr-4" : "pr-1.5"} ${on ? "bg-win font-medium text-ink" : "text-mute hover:bg-[#ececef]"}`}
     >
       {on ? (
@@ -45,7 +63,13 @@ function CommitTabItem({ id, tabs }: { id: string; tabs: TabsStore }) {
   if (!tab) return null;
   const { activate, close } = tabs.getState();
   return (
-    <Tab ref={ref} on={on} title={tab.commit.subject} onActivate={() => activate(id)}>
+    <Tab
+      ref={ref}
+      on={on}
+      title={tab.commit.subject}
+      onActivate={() => activate(id)}
+      onMiddleClick={() => close(id)}
+    >
       {tab.commit.parents.length > 1 ? (
         <GitMerge size={13} strokeWidth={1.75} className="shrink-0" />
       ) : (

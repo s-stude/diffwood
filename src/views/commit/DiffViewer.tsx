@@ -93,7 +93,7 @@ function quitEarly(editor: MonacoEditor.IStandaloneDiffEditor): boolean {
 // view is hidden, its view state is saved into the pair's owner tab, unless the pair's restore is
 // still pending. A new pair whose key equals the owner's saved view is restored in order C: the
 // diff editor state after the first diff, then both editor states again in the next frame, after a
-// re-check (docs/plans/completed/m5b-tabs.md, Research). Unmount disposes the editor, the view model and the
+// re-check (docs/plans/completed/m5b-tabs.md, Research), then the horizontal scroll once more. Unmount disposes the editor, the view model and the
 // models; a load that ends after the unmount creates nothing. Unchanged regions are hidden only
 // after the first diff of a pair, and only up to FOLD_MAX_CHANGES changes; a new pair starts with
 // them shown, so no region of the old pair is folded again (docs/plans/completed/m5b-tabs.md, Decisions).
@@ -224,12 +224,26 @@ export default function DiffViewer({
       pair.frame = requestAnimationFrame(() => {
         pair.frame = null;
         if (!current()) return;
-        l.editor.getOriginalEditor().restoreViewState(state.original);
-        l.editor.getModifiedEditor().restoreViewState(state.modified);
-        pair.restore = null;
-        devDiff.restoredKey = pair.key;
-        devDiff.restoredAt = performance.now();
-        callbacks.current.onRestored?.({ owner: pair.owner, key: pair.key, change: view.change });
+        const sides = [
+          [l.editor.getOriginalEditor(), state.original],
+          [l.editor.getModifiedEditor(), state.modified],
+        ] as const;
+        for (const [e, s] of sides) e.restoreViewState(s);
+        // Monaco applies a restored horizontal scroll at its next render and limits it to the
+        // widest rendered line, so a file whose lines are view zones (a deleted file in inline
+        // mode) comes back at 0; the next frame sets it again (docs/plans/completed/backlog-cleanup.md, Task 9).
+        pair.frame = requestAnimationFrame(() => {
+          pair.frame = null;
+          if (!current()) return;
+          for (const [e, s] of sides) {
+            const left = s?.viewState?.scrollLeft ?? 0;
+            if (e.getScrollLeft() < left) e.setScrollLeft(left);
+          }
+          pair.restore = null;
+          devDiff.restoredKey = pair.key;
+          devDiff.restoredAt = performance.now();
+          callbacks.current.onRestored?.({ owner: pair.owner, key: pair.key, change: view.change });
+        });
       });
     });
   }, [ready, input]);

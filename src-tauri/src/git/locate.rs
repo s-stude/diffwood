@@ -305,11 +305,14 @@ mod tests {
     #[test]
     fn git_with_a_background_child_holding_stdout_is_found_in_time() {
         let a = crate::test_support::tempdir();
-        fake_git(a.path(), "sleep 5 & echo 'git version 2.50.0'");
+        // The background child holds stdout for 30 s and the timeout is 20 s: a locator that waits
+        // for the pipe's end fails at the timeout. One that kills the process group when Git exits
+        // is far under the 10 s limit, which leaves room for a loaded machine.
+        fake_git(a.path(), "sleep 30 & echo 'git version 2.50.0'");
         let start = Instant::now();
-        let git = locate(&env_with(vec![a.path().into()], Duration::from_secs(3))).unwrap();
+        let git = locate(&env_with(vec![a.path().into()], Duration::from_secs(20))).unwrap();
         assert_eq!(git.version, Version(2, 50, 0));
-        assert!(start.elapsed() < Duration::from_secs(2), "took {:?}", start.elapsed());
+        assert!(start.elapsed() < Duration::from_secs(10), "took {:?}", start.elapsed());
     }
 
     #[test]

@@ -6,6 +6,7 @@ import { createFileDiffStore, type FileDiffDeps } from "../../app/fileDiff";
 import { activeTab, createTabsStore, targetTab } from "../../app/tabs";
 import { modalStore } from "../../app/modal";
 import { change, fakeMonaco } from "../../test/fakeMonaco";
+import { FOLD_MAX_CHANGES } from "../../diff/options";
 import type {
   ChangedFile,
   Commit,
@@ -129,6 +130,28 @@ describe("CommitView", () => {
     expect(screen.getByTestId("diff-file").textContent).toBe("src/a.ts");
     expect(screen.getByText("Changed files (3)")).toBeTruthy();
     expect(screen.getByText(`Compared with first parent ${P1.slice(0, 7)}`)).toBeTruthy();
+  });
+
+  it("an added file that becomes a rename after objects arrive reads its diff again (batch 2 review)", async () => {
+    const c = commit([P1]);
+    let complete = false;
+    const added: ChangedFile = { ...file("new.txt"), status: "A", oldKind: undefined };
+    const renamed: ChangedFile = { ...file("new.txt"), status: "R", oldPath: "old.txt" };
+    const { tabs, diffReads } = setup(c, (x) =>
+      complete
+        ? details(x, { files: [renamed], totalFiles: 1 })
+        : details(x, { files: [added], totalFiles: 1, notes: ["lines_unavailable"] }),
+    );
+    act(() => tabs.getState().open(c));
+    await settle();
+    await waitFor(() => expect(diffReads).toEqual([[c.oid, P1, "new.txt", null]]));
+    const other = commit([P1], { oid: "f".repeat(40), subject: "Other" });
+    act(() => tabs.getState().open(other));
+    await settle();
+    complete = true;
+    act(() => tabs.getState().activate(c.oid));
+    await settle();
+    await waitFor(() => expect(diffReads.at(-1)).toEqual([c.oid, P1, "new.txt", "old.txt"]));
   });
 
   it("a tab opened with a file keeps that file", async () => {
@@ -488,6 +511,25 @@ describe("CommitView", () => {
       await shown(commit([P1]), "u:src/u:a.ts");
       fire([change(1, 1)], true);
       expect(screen.getByText(/The diff took too long/)).toBeTruthy();
+    });
+
+    it("says why a file with more than FOLD_MAX_CHANGES changes is not folded", async () => {
+      const { tabs } = await shown(commit([P1]), "u:src/u:a.ts");
+      const many = (n: number) => Array.from({ length: n }, (_, i) => change(2 * i + 1, 2 * i + 1));
+      const notice = () => screen.queryByText(/Unchanged lines are not folded/);
+      fire(many(FOLD_MAX_CHANGES));
+      expect(notice()).toBeNull();
+      fire(many(FOLD_MAX_CHANGES + 1));
+      expect(notice()?.textContent).toBe(
+        "Unchanged lines are not folded: this file has more than 1,000 changes.",
+      );
+      fire(many(FOLD_MAX_CHANGES + 1), true);
+      expect(notice()).toBeNull();
+      expect(screen.getByText(/The diff took too long/)).toBeTruthy();
+      fire(many(FOLD_MAX_CHANGES + 1));
+      expect(notice()).toBeTruthy();
+      act(() => tabs.getState().selectFile("u:src/u:b.ts"));
+      expect(notice()).toBeNull();
     });
 
     it("↑ ↓ move over the visible file rows; not from the filter or the editor", async () => {

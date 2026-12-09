@@ -33,7 +33,7 @@ pub fn open_repository(git: &Git, path: &Path) -> AppResult<RepositoryInfo> {
             ErrorCode::BareRepository,
             format!(
                 "{} is a bare repository. {} opens repositories with a working tree.",
-                path.display(),
+                display_path(path),
                 crate::PRODUCT_NAME
             ),
         ));
@@ -46,12 +46,13 @@ pub fn open_repository(git: &Git, path: &Path) -> AppResult<RepositoryInfo> {
                 ErrorCode::NotARepository,
                 format!(
                     "{} is inside a .git folder. Choose the repository folder.",
-                    path.display()
+                    display_path(path)
                 ),
             ));
         }
         return Err(
-            AppError::new(ErrorCode::GitFailed, format!("Git cannot read {}.", path.display())).with_detail(top.stderr),
+            AppError::new(ErrorCode::GitFailed, format!("Git cannot read {}.", display_path(path)))
+                .with_detail(top.stderr),
         );
     }
     let top = top.stdout_line()?;
@@ -112,12 +113,27 @@ pub fn get_repository_info(git: &Git, root: &Path) -> AppResult<RepositoryInfo> 
     })
 }
 
+// A path in a user message: the home folder shows as `~` (whole components only). Details and logs
+// keep the full path.
+fn display_path(path: &Path) -> String {
+    shown_path(path, crate::settings_file::home_dir().as_deref())
+}
+
+fn shown_path(path: &Path, home: Option<&Path>) -> String {
+    let home = home.filter(|h| h.is_absolute() && h.parent().is_some());
+    match home.and_then(|h| path.strip_prefix(h).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
 fn check_folder(path: &Path) -> AppResult<()> {
     let meta = std::fs::metadata(path).map_err(|e| io_error(path, &e))?;
     if !meta.is_dir() {
         return Err(AppError::new(
             ErrorCode::NotADirectory,
-            format!("{} is a file, not a folder.", path.display()),
+            format!("{} is a file, not a folder.", display_path(path)),
         ));
     }
     std::fs::read_dir(path).map_err(|e| io_error(path, &e))?;
@@ -128,15 +144,18 @@ fn io_error(path: &Path, err: &io::Error) -> AppError {
     match err.kind() {
         io::ErrorKind::NotFound => AppError::new(
             ErrorCode::PathNotFound,
-            format!("Cannot open {}. The folder was moved or deleted.", path.display()),
+            format!("Cannot open {}. The folder was moved or deleted.", display_path(path)),
         ),
         io::ErrorKind::PermissionDenied => AppError::new(
             ErrorCode::PermissionDenied,
-            format!("{} has no permission to read {}.", crate::PRODUCT_NAME, path.display()),
+            format!(
+                "{} has no permission to read {}. Allow access in System Settings → Privacy & Security → Files and Folders, then open it again.",
+                crate::PRODUCT_NAME,
+                display_path(path)
+            ),
         ),
-        _ => {
-            AppError::new(ErrorCode::GitFailed, format!("Cannot read {}.", path.display())).with_detail(err.to_string())
-        }
+        _ => AppError::new(ErrorCode::GitFailed, format!("Cannot read {}.", display_path(path)))
+            .with_detail(err.to_string()),
     }
 }
 
@@ -185,7 +204,7 @@ pub fn classify_discovery_error(path: &Path, stderr: &str) -> AppError {
             ErrorCode::DubiousOwnership,
             format!(
                 "Git does not trust the repository at {} because another user owns the folder. If you trust it, add it to Git's safe.directory setting (see git help config).",
-                path.display()
+                display_path(path)
             ),
         )
         .with_detail(stderr)
@@ -194,11 +213,11 @@ pub fn classify_discovery_error(path: &Path, stderr: &str) -> AppError {
             ErrorCode::NotARepository,
             format!(
                 "{} is not a Git repository. Choose a folder that contains a Git repository, or a folder inside one.",
-                path.display()
+                display_path(path)
             ),
         )
     } else {
-        AppError::new(ErrorCode::GitFailed, format!("Git cannot read {}.", path.display())).with_detail(stderr)
+        AppError::new(ErrorCode::GitFailed, format!("Git cannot read {}.", display_path(path))).with_detail(stderr)
     }
 }
 
@@ -320,7 +339,25 @@ mod tests {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
         let result = open_repository(&git(), &dir);
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(result.unwrap_err().code, ErrorCode::PermissionDenied);
+        let err = result.unwrap_err();
+        assert_eq!(err.code, ErrorCode::PermissionDenied);
+        assert!(
+            err.message.contains("Privacy & Security → Files and Folders"),
+            "{}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn home_folder_shows_as_tilde() {
+        let home = Some(Path::new("/Users/ab"));
+        assert_eq!(shown_path(Path::new("/Users/ab/src/x"), home), "~/src/x");
+        assert_eq!(shown_path(Path::new("/Users/ab"), home), "~");
+        assert_eq!(shown_path(Path::new("/Users/abc/x"), home), "/Users/abc/x");
+        assert_eq!(shown_path(Path::new("/opt/x"), home), "/opt/x");
+        assert_eq!(shown_path(Path::new("/Users/ab/x"), None), "/Users/ab/x");
+        assert_eq!(shown_path(Path::new("/x"), Some(Path::new("/"))), "/x");
+        assert_eq!(shown_path(Path::new("/x"), Some(Path::new(""))), "/x");
     }
 
     #[test]

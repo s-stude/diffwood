@@ -6,6 +6,8 @@ import { createDetailsStore, type DetailsStore } from "../../app/details";
 import { createHistoryStore, NOT_LOADED, type HistoryDeps } from "../../app/history";
 import type { Commit, CommitDetails } from "../../services/types";
 import CommitDrawer from "./CommitDrawer";
+import { onHistoryKey } from "./useHistoryKeys";
+import { useStore } from "zustand";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
@@ -80,6 +82,15 @@ function setup(
   render(<CommitDrawer store={store} details={detailsStore} width={320} onOpen={onOpen} />);
   return { store, detailsStore, selectOid };
 }
+
+const file = (path: string) => ({
+  status: "M" as const,
+  path,
+  oldKind: "file" as const,
+  newKind: "file" as const,
+  additions: 1,
+  deletions: 0,
+});
 
 describe("CommitDrawer", () => {
   it("shows the list row's header at once, before the details arrive", () => {
@@ -239,5 +250,70 @@ describe("CommitDrawer", () => {
   it("has no Open in tab button without an open action", () => {
     setup(commit([P1]), null);
     expect(screen.queryByRole("button", { name: "Open in tab" })).toBeNull();
+  });
+
+  describe("files filter", () => {
+    const c = commit([P1]);
+    const next = commit([P1], { oid: "f".repeat(40), subject: "Next" });
+    const withFiles = (x: Commit, paths: string[]) =>
+      details(x, { files: paths.map(file), totalFiles: paths.length });
+    const field = () => screen.getByLabelText("Filter files") as HTMLInputElement;
+
+    it("shows only matching files; no match says so", async () => {
+      setup(c, withFiles(c, ["src/a.ts", "src/b.ts", "top.txt"]));
+      expect(await screen.findByText("top.txt")).toBeTruthy();
+      fireEvent.change(field(), { target: { value: "a.ts" } });
+      expect(screen.getByText("a.ts")).toBeTruthy();
+      expect(screen.queryByText("b.ts")).toBeNull();
+      expect(screen.queryByText("top.txt")).toBeNull();
+      fireEvent.change(field(), { target: { value: "nothing" } });
+      expect(screen.getByText("No matching files")).toBeTruthy();
+    });
+
+    it("keeps the text while stepping to another commit, also through a loading state", async () => {
+      const { store, detailsStore } = setup(c, withFiles(c, ["src/a.ts", "top.txt"]));
+      fireEvent.change(field(), { target: { value: "top" } });
+      act(() => {
+        store.setState({ selection: { commit: next, index: 1 } });
+        detailsStore.setState({ key: { oid: next.oid, base: P1 }, details: null, loading: true });
+      });
+      expect(field().value).toBe("top");
+      act(() => detailsStore.setState({ details: withFiles(next, ["top.md", "src/c.ts"]) }));
+      expect(await screen.findByText("top.md")).toBeTruthy();
+      expect(screen.queryByText("c.ts")).toBeNull();
+      expect(field().value).toBe("top");
+    });
+
+    it("Esc leaves the field and the drawer stays open", () => {
+      const { store } = setup(c, withFiles(c, ["top.txt"]));
+      field().focus();
+      expect(document.activeElement).toBe(field());
+      const e = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      Object.defineProperty(e, "target", { value: field() });
+      onHistoryKey(e, store);
+      expect(document.activeElement).not.toBe(field());
+      expect(store.getState().drawer).toBe(true);
+    });
+
+    it("is cleared when the drawer closes (the history view unmounts it)", async () => {
+      const { store, detailsStore } = setup(c, withFiles(c, ["top.txt"]));
+      cleanup();
+      // As HistoryView: the drawer is shown only while it is open.
+      function Shown() {
+        const open = useStore(store, (s) => s.drawer);
+        return open ? <CommitDrawer store={store} details={detailsStore} width={320} /> : null;
+      }
+      render(<Shown />);
+      fireEvent.change(field(), { target: { value: "top" } });
+      act(() => store.getState().closeDrawer());
+      expect(screen.queryByLabelText("Filter files")).toBeNull();
+      act(() => store.setState({ drawer: true }));
+      expect(field().value).toBe("");
+    });
+
+    it("has no field for a commit without changed files", () => {
+      setup(c, details(c));
+      expect(screen.queryByLabelText("Filter files")).toBeNull();
+    });
   });
 });

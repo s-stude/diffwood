@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppError, CommitDetails, SessionId } from "../services/types";
 import {
   createDetailsStore,
+  ENTRY_BYTES,
   estimateBytes,
   type DetailsDeps,
   type DetailsOptions,
@@ -246,7 +247,7 @@ describe("details cache (commit tabs)", () => {
   it("over the budget the least recently targeted entry goes first; the target stays", async () => {
     const big = { ...details("a"), message: "x".repeat(1_000_000) };
     const size = estimateBytes(big);
-    expect(size).toBe(2_000_000);
+    expect(size).toBe(2 * (1_000_000 + "a".length + "Anna@xAnna@x".length) + ENTRY_BYTES);
     const { store, reads } = setup({ cache: { budget: size + 10_000 } });
     await show(store, "a");
     reads[0].resolve(big);
@@ -289,7 +290,84 @@ describe("details cache (commit tabs)", () => {
     expect(reads.map((r) => r.oid)).toEqual(["a", "b", "a"]);
   });
 
-  it("the drawer store (no cache option) reads again", async () => {
+  it("a boundary or lines_unavailable result is not cached; the next show reads the complete one", async () => {
+    const { store, reads } = setup({ cache: {} });
+    await show(store, "a");
+    reads[0].resolve({ ...details("a"), boundary: true });
+    await flush();
+    await show(store, "c");
+    reads[1].resolve({ ...details("c"), notes: ["lines_unavailable"] });
+    await flush();
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "c", "a"]);
+    reads[2].resolve(details("a"));
+    await flush();
+    expect(store.getState().details?.boundary).toBeUndefined();
+    await show(store, "c");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "c", "a", "c"]);
+    reads[3].resolve({ ...details("c"), notes: ["renames_skipped"] });
+    await flush();
+    await show(store, "a");
+    await show(store, "c");
+    expect(reads).toHaveLength(4);
+  });
+
+  it("an oversized current result goes when clear() drops the key", async () => {
+    const { store, reads } = setup({ cache: { budget: 10 } });
+    await show(store, "a");
+    reads[0].resolve(details("a"));
+    await flush();
+    store.getState().clear();
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "a"]);
+  });
+
+  it("empty details count too: the budget evicts them", async () => {
+    expect(estimateBytes(details(""))).toBeGreaterThanOrEqual(ENTRY_BYTES);
+    const { store, reads } = setup({ cache: { budget: ENTRY_BYTES + ENTRY_BYTES / 2 } });
+    for (const [i, oid] of ["a", "b", "c"].entries()) {
+      await show(store, oid);
+      reads[i].resolve({ ...details(oid), message: "" });
+      await flush();
+    }
+    await show(store, "b");
+    expect(reads).toHaveLength(3);
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b", "c", "a"]);
+  });
+
+  it("a failed retry after a cached success does not bring the old result back", async () => {
+    const { store, reads } = setup({ cache: {} });
+    await show(store, "a");
+    reads[0].resolve(details("a"));
+    await flush();
+    await show(store, "b");
+    reads[1].resolve(details("b"));
+    await flush();
+    await show(store, "a");
+    expect(reads).toHaveLength(2);
+    store.getState().retry();
+    await flush();
+    reads[2].reject({ code: "git_failed", message: "boom" });
+    await flush();
+    expect(store.getState().error?.message).toBe("boom");
+    await show(store, "b");
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b", "a", "a"]);
+  });
+
+  it("a late result of an older key does not enter the cache", async () => {
+    const { store, reads } = setup({ cache: {} });
+    await show(store, "a");
+    await show(store, "b");
+    reads[0].resolve(details("a"));
+    reads[1].resolve(details("b"));
+    await flush();
+    await show(store, "a");
+    expect(reads.map((r) => r.oid)).toEqual(["a", "b", "a"]);
+  });
+
+  it("a store without the cache option reads again", async () => {
     const { store, reads } = setup();
     await show(store, "a");
     reads[0].resolve(details("a"));

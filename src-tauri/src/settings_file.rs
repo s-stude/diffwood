@@ -49,7 +49,7 @@ pub fn support_dir() -> Option<PathBuf> {
     home_dir().map(|h| h.join("Library/Application Support"))
 }
 
-fn home_dir() -> Option<PathBuf> {
+pub fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)

@@ -116,4 +116,60 @@ describe("TabBar", () => {
     render(<TabBar tabs={null} />);
     expect(screen.getByRole("tab").getAttribute("aria-selected")).toBe("true");
   });
+
+  describe("middle click", () => {
+    const middle = (el: Element) => {
+      fireEvent.mouseDown(el, { button: 1 });
+      fireEvent.mouseUp(el, { button: 1 });
+    };
+    const setup = () => {
+      const tabs = createTabsStore();
+      render(<TabBar tabs={tabs} />);
+      act(() => {
+        for (const n of [1, 2, 3]) tabs.getState().open(other(n));
+      });
+      const tab = (n: number) =>
+        screen.getAllByRole("tab").find((t) => t.textContent?.startsWith(String(n).repeat(7)))!;
+      return { tabs, tab };
+    };
+
+    it("closes an inactive tab and the active tab, one tab each", () => {
+      const { tabs, tab } = setup();
+      expect(tabs.getState().active).toBe(other(3).oid);
+      middle(tab(1));
+      expect(tabs.getState().order).toEqual([other(2).oid, other(3).oid]);
+      expect(tabs.getState().active).toBe(other(3).oid);
+      middle(tab(3));
+      expect(tabs.getState().order).toEqual([other(2).oid]);
+    });
+
+    it("closes the tab when done over its close button", () => {
+      const { tabs, tab } = setup();
+      const x = tab(2).querySelector("button")!;
+      middle(x);
+      expect(tabs.getState().order).toEqual([other(1).oid, other(3).oid]);
+    });
+
+    it("does nothing on History, for a release without a press, or for the left button", () => {
+      const { tabs, tab } = setup();
+      middle(screen.getAllByRole("tab")[0]);
+      fireEvent.mouseUp(tab(1), { button: 1 });
+      fireEvent.mouseDown(tab(1), { button: 1 });
+      fireEvent.mouseLeave(tab(1));
+      fireEvent.mouseUp(tab(1), { button: 1 });
+      expect(tabs.getState().order).toHaveLength(3);
+      fireEvent.mouseDown(tab(1), { button: 0 });
+      fireEvent.mouseUp(tab(1), { button: 0 });
+      fireEvent.click(tab(1));
+      expect(tabs.getState().order).toHaveLength(3);
+      expect(tabs.getState().active).toBe(other(1).oid);
+    });
+
+    it("the middle press does not start the browser's default action", () => {
+      const { tab } = setup();
+      const e = new MouseEvent("mousedown", { button: 1, bubbles: true, cancelable: true });
+      tab(1).dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(true);
+    });
+  });
 });

@@ -46,6 +46,8 @@ export type FakeSide = {
   revealLineInCenter: (line: number) => void;
   revealRangeInCenterIfOutsideViewport: (r: Range) => void;
   restoreViewState: (v: string) => void;
+  getScrollLeft: () => number;
+  setScrollLeft: (left: number) => void;
   createDecorationsCollection: () => {
     set: (d: { range: Range; options: { className?: string } }[]) => void;
     clear: () => void;
@@ -125,6 +127,8 @@ export function fakeMonaco() {
             }),
             restoreViewState: (v) =>
               e.calls.push(`restore modified ${v} into ${e.model?.original.text}`),
+            getScrollLeft: () => 0,
+            setScrollLeft: (left) => e.calls.push(`scroll modified ${left}`),
           }),
           getOriginalEditor: () => ({
             revealLineInCenter: (line) => e.revealed.push(`original ${line}`),
@@ -143,6 +147,8 @@ export function fakeMonaco() {
             }),
             restoreViewState: (v) =>
               e.calls.push(`restore original ${v} into ${e.model?.original.text}`),
+            getScrollLeft: () => 0,
+            setScrollLeft: (left) => e.calls.push(`scroll original ${left}`),
           }),
           getDiffComputationResult: () => ({ quitEarly: e.quitEarly }),
           saves: 0,
