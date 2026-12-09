@@ -1,6 +1,36 @@
 # Diffwood
 
-Diffwood (codename GitView) is a read-only Git repository explorer for macOS: browse branches, history and commits without changing the repository. Tauri v2 + React + TypeScript; the Rust backend runs the Git command line.
+**A fast, read-only Git explorer for macOS.** Diffwood shows your branches, the commit history with its graph, the details of each commit and clear file diffs. It never changes your repository: it runs only Git commands that read. Open a repository, look at what changed and why, and close it. Nothing is staged, committed, checked out or pushed.
+
+![Diffwood: branches, commit history and the graph](docs/screenshots/history.png)
+
+## Features
+
+- **History and graph.** All local branches, remote branches and tags in one sidebar, with a search field. The commit table shows the graph, the message, the refs, the author, the date and the hash. It stays fast with very long histories (50 000+ commits).
+- **Commit details.** Click a commit to see the full message, the author, the date, the parents, the refs and the changed files as a folder tree with a file filter.
+- **Side-by-side and inline diffs.** Open a commit in its own tab to read each file diff with syntax colors. Unchanged code folds away. Go to the previous or next file (↑ ↓) and the previous or next change (⌥↑ ⌥↓).
+- **Tabs.** Keep many commits open at once. ⌘1…9 goes to a tab, ⌘W or a middle click closes it.
+- **Keyboard first.** Each main action has a key. ⌘/ shows the full list.
+- **It remembers.** Recent repositories, panel widths, the diff mode, collapsed folders and the window size and position stay the same after a restart.
+- **Safe by design.** Diffwood only reads. You can open any repository and change nothing in it.
+
+![Commit details: message, metadata and changed files](docs/screenshots/details.png)
+
+![Side-by-side diff in a commit tab](docs/screenshots/diff-side-by-side.png)
+
+![Inline diff](docs/screenshots/diff-inline.png)
+
+![Keyboard shortcuts (⌘/)](docs/screenshots/keyboard-shortcuts.png)
+
+## Install
+
+Download `Diffwood_<version>_aarch64.dmg`, open it and drag **Diffwood** to **Applications**. This build is not notarized by Apple, so macOS blocks the first start once: open **System Settings → Privacy & Security** and click **Open Anyway**. The [release notes](docs/release-notes.md) give the full steps, the requirements and the known limits.
+
+Diffwood needs macOS 13.3 or later on Apple silicon and Git 2.39 or later (the Xcode Command Line Tools or Homebrew Git).
+
+# Development
+
+Diffwood (codename GitView) is built with Tauri v2, React and TypeScript. The Rust backend runs the Git command line.
 
 Plans: [roadmap](docs/plans/completed/roadmap.md) (M0–M6 done). Release notes: [docs/release-notes.md](docs/release-notes.md). Open work: [docs/backlog/](docs/backlog/). Decisions: [ADRs](docs/adr/README.md). UI mock: `npm run mocks`, then open http://localhost:3000.
 
