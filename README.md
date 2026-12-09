@@ -2,7 +2,7 @@
 
 **A fast, read-only Git explorer for macOS.** Diffwood shows your branches, the commit history with its graph, the details of each commit and clear file diffs. It never changes your repository: it runs only Git commands that read. Open a repository, look at what changed and why, and close it. Nothing is staged, committed, checked out or pushed.
 
-![Diffwood: branches, commit history and the graph](docs/screenshots/history.png)
+![Diffwood: commit history with the commit details](docs/screenshots/details.png)
 
 ## Features
 
