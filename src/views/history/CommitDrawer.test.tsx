@@ -78,7 +78,7 @@ function setup(
     nextIntent: async () => ({ epoch: 1, seq: 1 }),
   });
   if (d) detailsStore.setState({ key: { oid: c.oid, base: d.base }, details: d, loading: false });
-  else detailsStore.setState({ key: { oid: c.oid, base: null }, loading: true });
+  else detailsStore.setState({ key: { oid: c.oid, base: c.parents[0] ?? null }, loading: true });
   render(<CommitDrawer store={store} details={detailsStore} width={320} onOpen={onOpen} />);
   return { store, detailsStore, selectOid };
 }
@@ -204,6 +204,7 @@ describe("CommitDrawer", () => {
     act(() => {
       store.setState({ selection: { commit: next, index: 1 } });
       detailsStore.setState({
+        key: { oid: next.oid, base: P1 },
         details: details(next, { files: [file("src/b.ts"), file("z.txt")], totalFiles: 2 }),
       });
     });
@@ -315,5 +316,42 @@ describe("CommitDrawer", () => {
       setup(c, details(c));
       expect(screen.queryByLabelText("Filter files")).toBeNull();
     });
+  });
+});
+
+describe("CommitDrawer shows only its own request (Codex msg-014 item 1)", () => {
+  it("a range result for the same newest commit is not shown", async () => {
+    const { commitRange } = await import("../../services/range");
+    const c = commit([P1]);
+    const { detailsStore } = setup(c, null);
+    const older = commit([P2], { oid: "9".repeat(40) });
+    act(() =>
+      detailsStore.setState({
+        key: { oid: c.oid, base: P2, range: commitRange([c, older]) },
+        details: details(c, { base: P2, additions: 41, files: [file("r.txt")], totalFiles: 1 }),
+        loading: false,
+      }),
+    );
+    expect(screen.queryByText("+41")).toBeNull();
+    expect(screen.queryByText("r.txt")).toBeNull();
+  });
+
+  it("a stale range error is not shown", async () => {
+    const { commitRange } = await import("../../services/range");
+    const c = commit([P1]);
+    const { detailsStore } = setup(c, null);
+    act(() =>
+      detailsStore.setState({
+        key: {
+          oid: c.oid,
+          base: P2,
+          range: commitRange([c, commit([P2], { oid: "9".repeat(40) })]),
+        },
+        error: { code: "range_invalid", message: "not one line" },
+        loading: false,
+      }),
+    );
+    expect(screen.queryByText("not one line")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });

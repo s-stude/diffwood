@@ -1222,3 +1222,56 @@ fn lines_fixture() {
     std::fs::write(r.join(".ready"), "").unwrap();
     println!("lines fixture: {}", r.display());
 }
+
+fn range_read(dir: &Path, oid: &str, base: Option<&str>, path: &PathArg) -> AppResult<FileDiff> {
+    Reader::default().read_with(&git(), &req(), dir, oid, base, path, None, true)
+}
+
+fn linear_repo(t: &tempfile::TempDir) -> (PathBuf, Vec<String>) {
+    let dir = canon(t.path());
+    sh(&dir, &["init", "-q"]);
+    let mut oids = Vec::new();
+    for (i, text) in ["one\n", "two\n", "three\n"].iter().enumerate() {
+        std::fs::write(dir.join("f.txt"), text).unwrap();
+        sh(&dir, &["add", "f.txt"]);
+        sh(&dir, &["commit", "-q", "-m", &format!("c{i}")]);
+        oids.push(sh(&dir, &["rev-parse", "HEAD"]));
+    }
+    (dir, oids)
+}
+
+#[test]
+fn range_file_diff_spans_commits() {
+    let t = tempdir();
+    let (dir, oids) = linear_repo(&t);
+    let d = range_read(&dir, &oids[2], Some(&oids[0]), &p("f.txt")).unwrap();
+    assert_eq!(text(&d.old), "one\n");
+    assert_eq!(text(&d.new), "three\n");
+    let e = read(&dir, &oids[2], Some(&oids[0]), &p("f.txt"), None).unwrap_err();
+    assert_eq!(
+        e.code,
+        ErrorCode::GitFailed,
+        "without the flag the base must be a parent"
+    );
+}
+
+#[test]
+fn range_file_diff_root_base_absent_old() {
+    let t = tempdir();
+    let (dir, oids) = linear_repo(&t);
+    let d = range_read(&dir, &oids[2], None, &p("f.txt")).unwrap();
+    assert!(d.old.is_none());
+    assert_eq!(text(&d.new), "three\n");
+}
+
+#[test]
+fn range_file_diff_refuses_non_ancestor() {
+    let t = tempdir();
+    let (dir, oids) = linear_repo(&t);
+    sh(&dir, &["checkout", "-q", "-b", "side", &oids[0]]);
+    std::fs::write(dir.join("f.txt"), "side\n").unwrap();
+    sh(&dir, &["commit", "-q", "-am", "side"]);
+    let side = sh(&dir, &["rev-parse", "HEAD"]);
+    let e = range_read(&dir, &oids[2], Some(&side), &p("f.txt")).unwrap_err();
+    assert_eq!(e.code, ErrorCode::RangeInvalid);
+}

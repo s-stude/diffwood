@@ -1,23 +1,25 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { useStore } from "zustand";
 import { appStore } from "../../app/store";
 import SidebarHandle from "../../components/SidebarHandle";
 import { useSidebarWidth } from "../../components/sidebarWidth";
 import type { DetailsStore } from "../../app/details";
-import type { HistoryStore } from "../../app/history";
+import type { HistoryStore, RangeSelection } from "../../app/history";
 import type { TabsStore } from "../../app/tabs";
-import { comparisonBase } from "../../services/compare";
+import type { CommitRange } from "../../services/range";
 import type { Commit } from "../../services/types";
 import BranchExplorer from "./BranchExplorer";
-import CommitDrawer from "./CommitDrawer";
 import CommitTable from "./CommitTable";
+import HistoryDrawer from "./HistoryDrawer";
 import { useDevSteps } from "./devSteps";
 import { drawerWidthFor } from "./drawerWidth";
 import ResizeHandle from "./ResizeHandle";
+import { useDrawerDetails, useRange } from "./useDrawerDetails";
 import { useHistoryKeys } from "./useHistoryKeys";
 
 type Props = { store: HistoryStore; details: DetailsStore | null; tabs: TabsStore };
 type Open = (commit: Commit, fileKey?: string) => void;
+type OpenRange = (range: RangeSelection, cr: CommitRange, fileKey?: string) => void;
 
 function useWidth() {
   const [el, setEl] = useState<HTMLElement | null>(null);
@@ -35,32 +37,21 @@ function useWidth() {
   return [width, ref] as const;
 }
 
-// The drawer reads the selected commit while it is open; closing it (or clearing the
-// selection) stops a slow read.
-function useDrawerDetails(store: HistoryStore, details: DetailsStore | null) {
-  const selection = useStore(store, (s) => s.selection);
-  const drawer = useStore(store, (s) => s.drawer);
-  const oid = selection?.commit.oid;
-  const parents = selection?.commit.parents;
-  useEffect(() => {
-    if (!details) return;
-    if (drawer && oid && parents) details.getState().show(oid, comparisonBase(parents));
-    else details.getState().clear();
-  }, [details, drawer, oid, parents]);
-}
-
 function Main({
   store,
   details,
   onOpen,
   onOpenDrawer,
+  onOpenRange,
 }: {
   store: HistoryStore;
   details: DetailsStore | null;
   onOpen: Open;
   onOpenDrawer: Open;
+  onOpenRange: OpenRange;
 }) {
-  useDrawerDetails(store, details);
+  const range = useRange(store);
+  useDrawerDetails(store, details, range);
   useDevSteps(store, details);
   const open = useStore(store, (s) => s.drawer && s.selection !== null);
   const drawerWidth = useStore(store, (s) => s.drawerWidth);
@@ -79,7 +70,14 @@ function Main({
               void appStore.getState().setPreferences((p) => ({ ...p, drawerWidth }))
             }
           />
-          <CommitDrawer store={store} details={details} width={width} onOpen={onOpenDrawer} />
+          <HistoryDrawer
+            store={store}
+            details={details}
+            width={width}
+            range={range}
+            onOpen={onOpenDrawer}
+            onOpenRange={(key) => range && onOpenRange(range.range, range.cr, key)}
+          />
         </>
       ) : null}
     </div>
@@ -98,6 +96,14 @@ export default function HistoryView({ store, details, tabs }: Props) {
       tabs.getState().open(c, key === undefined ? { parent: 0 } : { fileKey: key, parent: 0 }),
     [tabs],
   );
+  const onOpenRange = useCallback<OpenRange>(
+    (r, cr, key) =>
+      tabs.getState().open(r.newest, {
+        range: { ...cr, oldestCommit: r.oldest },
+        ...(key === undefined ? {} : { fileKey: key }),
+      }),
+    [tabs],
+  );
   const drawerOpen = useStore(store, (s) => s.drawer && s.selection !== null);
   const drawerWidth = useStore(store, (s) => s.drawerWidth);
   const reserved = drawerOpen ? drawerWidth : 0;
@@ -106,7 +112,13 @@ export default function HistoryView({ store, details, tabs }: Props) {
     <div className="flex min-h-0 min-w-0 flex-1">
       <BranchExplorer store={store} width={sidebar} />
       <SidebarHandle width={sidebar} reserved={reserved} />
-      <Main store={store} details={details} onOpen={onOpen} onOpenDrawer={onOpenDrawer} />
+      <Main
+        store={store}
+        details={details}
+        onOpen={onOpen}
+        onOpenDrawer={onOpenDrawer}
+        onOpenRange={onOpenRange}
+      />
     </div>
   );
 }

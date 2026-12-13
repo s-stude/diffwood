@@ -20,6 +20,7 @@ pub enum ErrorCode {
     HistoryBusy,
     HistoryChanged,
     CommitNotFound,
+    RangeInvalid,
     Cancelled,
 }
 

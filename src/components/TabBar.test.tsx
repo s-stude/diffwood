@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createTabsStore, TAB_LIMIT_NOTICE } from "../app/tabs";
+import { commitRange } from "../services/range";
 import TabBar from "./TabBar";
 
 afterEach(cleanup);
@@ -171,5 +172,20 @@ describe("TabBar", () => {
       tab(1).dispatchEvent(e);
       expect(e.defaultPrevented).toBe(true);
     });
+  });
+});
+
+describe("TabBar range tab", () => {
+  it("shows the count and both short hashes, inclusive in the title", () => {
+    const tabs = createTabsStore();
+    render(<TabBar tabs={tabs} />);
+    const rows = [other(3), other(2), other(1)];
+    act(() =>
+      tabs.getState().open(rows[0], { range: { ...commitRange(rows), oldestCommit: rows[2] } }),
+    );
+    const tab = screen.getAllByRole("tab")[1];
+    expect(tab.textContent).toContain("3 commits");
+    expect(tab.textContent).toContain("1111111 – 3333333");
+    expect(tab.getAttribute("title")).toBe("1111111 – 3333333 (both included)");
   });
 });

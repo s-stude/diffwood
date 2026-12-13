@@ -11,7 +11,7 @@ The Rust backend can read a repository with the `git` executable or with a libra
 
 ## Decision
 
-Rust commands run `git` as a child process (`std::process::Command`, `-C <repo root>`, no shell) and parse its output. Only read-only subcommands are used: `rev-parse`, `for-each-ref`, `log`, `show`, `diff-tree`, `cat-file`. Output formats use NUL separators (`-z`, `%x00`) so that file names and messages parse safely.
+Rust commands run `git` as a child process (`std::process::Command`, `-C <repo root>`, no shell) and parse its output. Only read-only subcommands are used: `rev-parse`, `for-each-ref`, `log`, `show`, `diff-tree`, `cat-file` (and since ADR-005 `merge-base --is-ancestor`, `rev-list`, `hash-object` without `-w`). Output formats use NUL separators (`-z`, `%x00`) so that file names and messages parse safely.
 
 Read-only commands alone do not make a read safe, so every call also has (added 2026-12-07 after the Codex review, chat-000 msg-002):
 

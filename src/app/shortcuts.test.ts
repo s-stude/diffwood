@@ -242,6 +242,15 @@ describe("the shortcuts panel list", () => {
       tabs.getState().activate("history");
       if (preventDefault.mock.calls.length > 0) handled.add(names[k] ?? k);
     }
+    for (const k of ["ArrowUp", "ArrowDown"]) {
+      const { e, preventDefault } = key(k, {
+        metaKey: false,
+        shiftKey: true,
+        target: null,
+      } as Partial<KeyboardEvent>);
+      onHistoryKey(e, store, tabs);
+      if (preventDefault.mock.calls.length > 0) handled.add("⇧↑ ⇧↓");
+    }
     expect([...handled].sort()).toEqual([...new Set(rows("History"))].sort());
   });
 

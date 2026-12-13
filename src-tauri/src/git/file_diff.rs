@@ -369,6 +369,7 @@ impl Reader {
         }
     }
 
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub fn read(
         &self,
@@ -380,6 +381,23 @@ impl Reader {
         path: &PathArg,
         old_path: Option<&PathArg>,
     ) -> AppResult<FileDiff> {
+        self.read_with(git, req, root, oid, parent, path, old_path, false)
+    }
+
+    // `range`: `parent` is the base of a commit range (docs/adr/005-range-comparison.md), an
+    // ancestor of `oid`, or `None` for the empty tree. The set check is the details read's.
+    #[allow(clippy::too_many_arguments)]
+    pub fn read_with(
+        &self,
+        git: &Git,
+        req: &Request,
+        root: &Path,
+        oid: &str,
+        parent: Option<&str>,
+        path: &PathArg,
+        old_path: Option<&PathArg>,
+        range: bool,
+    ) -> AppResult<FileDiff> {
         if !is_oid(oid.as_bytes()) || parent.is_some_and(|p| !is_oid(p.as_bytes())) {
             return Err(failed("This is not a commit ID."));
         }
@@ -389,7 +407,16 @@ impl Reader {
             None => new_path.clone(),
         };
         let steps = self.steps(git, req, root);
-        steps.check_commit(oid, parent)?;
+        if range {
+            steps.parents(oid)?;
+            if let Some(p) = parent
+                && !steps.is_ancestor(p, oid)?
+            {
+                return Err(AppError::new(ErrorCode::RangeInvalid, super::details::NOT_ONE_LINE));
+            }
+        } else {
+            steps.check_commit(oid, parent)?;
+        }
 
         let new = self.entry(&steps, oid, &new_path)?;
         let old = match parent {
@@ -561,6 +588,7 @@ impl FileDiffs {
         self.slot.close(id)
     }
 
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub fn get(
         &self,
@@ -572,8 +600,25 @@ impl FileDiffs {
         path: &PathArg,
         old_path: Option<&PathArg>,
     ) -> AppResult<FileDiff> {
-        self.slot
-            .run(id, |req| self.reader.read(git, req, root, oid, parent, path, old_path))
+        self.get_with(git, id, root, oid, parent, path, old_path, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn get_with(
+        &self,
+        git: &Git,
+        id: SessionId,
+        root: &Path,
+        oid: &str,
+        parent: Option<&str>,
+        path: &PathArg,
+        old_path: Option<&PathArg>,
+        range: bool,
+    ) -> AppResult<FileDiff> {
+        self.slot.run(id, |req| {
+            self.reader
+                .read_with(git, req, root, oid, parent, path, old_path, range)
+        })
     }
 }
 

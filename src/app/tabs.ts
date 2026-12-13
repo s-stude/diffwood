@@ -1,4 +1,6 @@
 import { createStore, type StoreApi } from "zustand";
+import { comparisonBase } from "../services/compare";
+import type { CommitRange } from "../services/range";
 import type { Commit } from "../services/types";
 import type { DiffMode } from "./preferences";
 
@@ -10,8 +12,13 @@ export type TabId = "history" | string;
 
 export type SavedView = { key: string; state: unknown; change: number | null };
 
+// A range tab (docs/plans/completed/multi-commit-diff.md, Design → Tabs): `commit` is the newest selected
+// commit, `range.oldest` the oldest one; its base is the first parent of the oldest.
+export type TabRange = CommitRange & { oldestCommit: Commit };
+
 export type CommitTab = {
   commit: Commit;
+  range: TabRange | null;
   parent: number;
   fileKey: string | null;
   filter: string;
@@ -19,7 +26,18 @@ export type CommitTab = {
   view: SavedView | null;
 };
 
-export type OpenOptions = { fileKey?: string; parent?: number };
+export type OpenOptions = { fileKey?: string; parent?: number; range?: TabRange };
+
+// The internal tab id; never shown as a Git expression.
+export const tabIdOf = (commit: Commit, range?: TabRange | null) =>
+  range ? `range:${range.oldest}..${commit.oid}:${range.id}` : commit.oid;
+
+export const tabId = (tab: CommitTab) => tabIdOf(tab.commit, tab.range);
+
+export const tabBase = (tab: CommitTab): string | null =>
+  tab.range
+    ? comparisonBase(tab.range.oldestCommit.parents)
+    : comparisonBase(tab.commit.parents, tab.parent);
 
 export type TabsState = {
   active: TabId;
@@ -95,7 +113,7 @@ export function createTabsStore(options: TabsOptions = {}): TabsStore {
       diffWrap: options.diffWrap ?? false,
 
       open: (commit, opts = {}) => {
-        const id = commit.oid;
+        const id = tabIdOf(commit, opts.range);
         const s = get();
         const tab = s.tabs.get(id);
         if (tab) {
@@ -108,6 +126,13 @@ export function createTabsStore(options: TabsOptions = {}): TabsStore {
             p.fileKey = opts.fileKey;
             p.view = null;
           }
+          // A reopened range takes the current commit data (a deepen can give the oldest
+          // commit a parent), and its details are read again (Codex msg-007 item 3).
+          if (opts.range) {
+            p.commit = commit;
+            p.range = opts.range;
+            if (comparisonBase(opts.range.oldestCommit.parents) !== tabBase(tab)) p.view = null;
+          }
           if (Object.keys(p).length > 0) patch(id, p);
           set({ active: id, retained: id });
           return;
@@ -119,7 +144,8 @@ export function createTabsStore(options: TabsOptions = {}): TabsStore {
         const tabs = new Map(s.tabs);
         tabs.set(id, {
           commit,
-          parent: opts.parent ?? 0,
+          range: opts.range ?? null,
+          parent: opts.range ? 0 : (opts.parent ?? 0),
           fileKey: opts.fileKey ?? null,
           filter: "",
           collapsed: new Set(options.commitFolders?.() ?? []),
@@ -164,7 +190,13 @@ export function createTabsStore(options: TabsOptions = {}): TabsStore {
       // details arrive), else the first file is selected; the saved view is dropped.
       setParent: (parent) => {
         const tab = activeTab(get());
-        if (!tab || parent === tab.parent || parent < 0 || parent >= tab.commit.parents.length)
+        if (
+          !tab ||
+          tab.range ||
+          parent === tab.parent ||
+          parent < 0 ||
+          parent >= tab.commit.parents.length
+        )
           return;
         patchActive({ parent, view: null });
       },

@@ -286,6 +286,14 @@ impl Shallow {
         }
     }
 
+    // One snapshot check for many OIDs.
+    pub(crate) fn any_of(&self, oids: &[String]) -> AppResult<bool> {
+        if self.current()? != self.id {
+            return Err(changed());
+        }
+        Ok(oids.iter().any(|o| self.oids.contains(o)))
+    }
+
     pub(crate) fn boundary(&self, oid: &str) -> AppResult<bool> {
         if self.current()? != self.id {
             return Err(changed());

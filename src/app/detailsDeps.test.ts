@@ -40,3 +40,30 @@ describe("tab details deps", () => {
     ]);
   });
 });
+
+describe("range details deps (docs/plans/completed/multi-commit-diff.md, Task 3)", () => {
+  it("both slots send the range to invoke", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const mock = vi.mocked(invoke);
+    mock.mockClear();
+    mock.mockImplementation(async (cmd) => (cmd === "history_epoch" ? 9 : undefined));
+    const { detailsDeps, tabDetailsDeps, fileDiffDeps } = await import("./historyMount");
+    const range = { oldest: "b", commits: ["a", "b"] };
+    const intent = await detailsDeps.nextIntent();
+    await detailsDeps.getCommitDetails(intent, "/r", "a", "p", range);
+    await tabDetailsDeps.getCommitDetails(intent, "/r", "a", "p", range);
+    await fileDiffDeps.getFileDiff(intent, "/r", "a", "p", { text: "f" }, null, true);
+    const sent = mock.mock.calls
+      .filter(([cmd]) => cmd === "get_commit_details" || cmd === "get_file_diff")
+      .map(([cmd, args]) => [
+        cmd,
+        (args as { slot?: string }).slot,
+        (args as { range?: unknown }).range,
+      ]);
+    expect(sent).toEqual([
+      ["get_commit_details", "drawer", range],
+      ["get_commit_details", "tab", range],
+      ["get_file_diff", undefined, true],
+    ]);
+  });
+});

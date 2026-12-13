@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand";
 import { toAppError } from "../services/git";
-import type { AppError, CommitDetails, SessionId } from "../services/types";
+import { rangeArg, type CommitRange } from "../services/range";
+import type { AppError, CommitDetails, RangeArg, SessionId } from "../services/types";
 import { PRODUCT_NAME } from "./product";
 
 export type DetailsDeps = {
@@ -9,20 +10,22 @@ export type DetailsDeps = {
     root: string,
     oid: string,
     parent: string | null,
+    range?: RangeArg,
   ) => Promise<CommitDetails>;
   closeDetails: (intent: SessionId) => Promise<void>;
   nextIntent: () => Promise<SessionId>;
   delayMs?: number;
 };
 
-export type DetailsKey = { oid: string; base: string | null };
+// `range`: a commit range (oid = newest); its `id` is part of the key.
+export type DetailsKey = { oid: string; base: string | null; range?: CommitRange | null };
 
 export type DetailsState = {
   key: DetailsKey | null;
   details: CommitDetails | null;
   error: AppError | null;
   loading: boolean;
-  show: (oid: string, base: string | null) => void;
+  show: (oid: string, base: string | null, range?: CommitRange | null) => void;
   retain: (keys: DetailsKey[]) => void;
   retry: () => void;
   clear: () => void;
@@ -34,10 +37,13 @@ export type DetailsStore = StoreApi<DetailsState>;
 // A held arrow key repeats every ~33 ms; only the commit where the key stops is read.
 export const DETAILS_DELAY = 50;
 
-const sameKey = (a: DetailsKey | null, b: DetailsKey) =>
-  a !== null && a.oid === b.oid && a.base === b.base;
+export const sameKey = (a: DetailsKey | null, b: DetailsKey) =>
+  a !== null &&
+  a.oid === b.oid &&
+  a.base === b.base &&
+  (a.range?.id ?? null) === (b.range?.id ?? null);
 
-const cacheKey = (k: DetailsKey) => `${k.oid}\u0000${k.base ?? ""}`;
+const cacheKey = (k: DetailsKey) => `${k.oid}\u0000${k.base ?? ""}\u0000${k.range?.id ?? ""}`;
 
 // The commit tab cache (docs/plans/completed/m5b-tabs.md, Design → Requests): results of open tabs, kept
 // under an estimated byte budget. The drawer cache (docs/plans/completed/backlog-cleanup.md, Design → Cache
@@ -127,7 +133,9 @@ export function createDetailsStore(
       try {
         const intent = await deps.nextIntent();
         if (!alive || g !== generation) return;
-        const details = await deps.getCommitDetails(intent, root, key.oid, key.base);
+        const details = key.range
+          ? await deps.getCommitDetails(intent, root, key.oid, key.base, rangeArg(key.range))
+          : await deps.getCommitDetails(intent, root, key.oid, key.base);
         if (!alive || g !== generation) return;
         remember(key, details);
         set({ details, error: null, loading: false });
@@ -146,9 +154,11 @@ export function createDetailsStore(
       error: null,
       loading: false,
 
-      show: (oid, base) => {
-        const key = { oid, base };
-        if (!alive || sameKey(get().key, key)) return;
+      show: (oid, base, range = null) => {
+        const key: DetailsKey = range ? { oid, base, range } : { oid, base };
+        // The same key again reads again only after an error (a refused range can become valid
+        // after a deepen, with the same key).
+        if (!alive || (sameKey(get().key, key) && !get().error)) return;
         const g = ++generation;
         stop();
         if (active !== null) {

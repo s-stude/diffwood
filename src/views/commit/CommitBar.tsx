@@ -4,7 +4,7 @@ import type { CommitTab, TabsStore } from "../../app/tabs";
 // mounted whatever the file, details or diff state, so the parent can always be changed back.
 export default function CommitBar({ tab, tabs }: { tab: CommitTab; tabs: TabsStore }) {
   const parents = tab.commit.parents;
-  if (parents.length < 2) return null;
+  if (parents.length < 2 || tab.range) return null;
   return (
     <div
       className="flex h-[34px] shrink-0 items-center justify-end border-b border-line bg-[#fafafb] px-4"

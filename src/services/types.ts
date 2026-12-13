@@ -23,6 +23,7 @@ export const APP_ERROR_CODES = [
   "history_busy",
   "history_changed",
   "commit_not_found",
+  "range_invalid",
   "cancelled",
 ] as const;
 
@@ -115,3 +116,7 @@ export type FileDiff = {
 
 // The request slot of a details read: the drawer of the history, or the commit tab.
 export type DetailsSlot = "drawer" | "tab";
+
+// A commit range of adjacent History rows (src-tauri/src/git/details.rs `RangeArg`): the selected
+// OIDs newest first, `oldest` the last one.
+export type RangeArg = { oldest: string; commits: string[] };

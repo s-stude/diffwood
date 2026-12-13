@@ -8,6 +8,7 @@ import {
   type FileDiff,
   type HistorySession,
   type PathArg,
+  type RangeArg,
   type Ref,
   type RepositoryInfo,
   type SessionId,
@@ -101,10 +102,11 @@ export function getCommitDetails(
   root: string,
   oid: string,
   parent: string | null,
+  range?: RangeArg,
 ): Promise<CommitDetails> {
   return call(
     "get_commit_details",
-    { slot, epoch: intent.epoch, seq: intent.seq, root, oid, parent },
+    { slot, epoch: intent.epoch, seq: intent.seq, root, oid, parent, ...(range ? { range } : {}) },
     `${PRODUCT_NAME} could not read the commit.`,
   );
 }
@@ -124,10 +126,20 @@ export function getFileDiff(
   parent: string | null,
   path: PathArg,
   oldPath: PathArg | null,
+  range = false,
 ): Promise<FileDiff> {
   return call(
     "get_file_diff",
-    { epoch: intent.epoch, seq: intent.seq, root, oid, parent, path, oldPath },
+    {
+      epoch: intent.epoch,
+      seq: intent.seq,
+      root,
+      oid,
+      parent,
+      path,
+      oldPath,
+      ...(range ? { range: true } : {}),
+    },
     `${PRODUCT_NAME} could not read the file.`,
   );
 }
@@ -162,6 +174,7 @@ export type DevAutoScroll =
   | { mode: "parent"; row: number; parent: number | null }
   | { mode: "limit"; row: number; file: number }
   | { mode: "menu"; event: string }
+  | { mode: "range"; from: number; to: number; open: boolean }
   | null;
 
 export async function devAutoScroll(): Promise<DevAutoScroll> {
@@ -176,6 +189,10 @@ export async function devAutoScroll(): Promise<DevAutoScroll> {
       slow: !!diffs[3],
       pause: !!diffs[4],
     };
+  }
+  const range = /^range:(\d+):(\d+)(:open)?$/.exec(mode ?? "");
+  if (range) {
+    return { mode: "range", from: Number(range[1]), to: Number(range[2]), open: !!range[3] };
   }
   const menu = /^menu:([a-z-]+)$/.exec(mode ?? "");
   if (menu) return { mode: "menu", event: menu[1] };

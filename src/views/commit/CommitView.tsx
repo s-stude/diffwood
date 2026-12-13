@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { editor as MonacoEditor } from "monaco-editor/editor";
 import { useStore } from "zustand";
-import type { DetailsStore } from "../../app/details";
+import { sameKey, type DetailsKey, type DetailsState, type DetailsStore } from "../../app/details";
 import { diffKey, type FileDiffStore } from "../../app/fileDiff";
-import { targetTab, type CommitTab, type TabsStore } from "../../app/tabs";
+import {
+  tabBase,
+  tabId,
+  targetTab,
+  type CommitTab,
+  type TabRange,
+  type TabsStore,
+} from "../../app/tabs";
 import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
 import { devDiff } from "../../diff/devDiff";
 import { FOLD_MAX_CHANGES } from "../../diff/options";
-import { comparisonBase } from "../../services/compare";
 import { diffNotices, formatSize } from "../../services/diffText";
 import { fileKey, firstFileKey, visibleFileRows } from "../../services/fileTree";
 import { logKey } from "../../app/keyLog";
@@ -36,15 +42,16 @@ export const MAX_SIDE_LINES = 200_000;
 // retained one while History is active. Only its keys are read.
 export type Target = { tabId: string; tab: CommitTab; base: string | null };
 
+const targetOf = (tab: CommitTab): Target => ({ tabId: tabId(tab), tab, base: tabBase(tab) });
+
+const keyOf = (tab: CommitTab): DetailsKey =>
+  tab.range
+    ? { oid: tab.commit.oid, base: tabBase(tab), range: tab.range }
+    : { oid: tab.commit.oid, base: tabBase(tab) };
+
 function useTarget(tabs: TabsStore): Target | null {
   const tab = useStore(tabs, targetTab);
-  return useMemo(
-    () =>
-      tab
-        ? { tabId: tab.commit.oid, tab, base: comparisonBase(tab.commit.parents, tab.parent) }
-        : null,
-    [tab],
-  );
+  return useMemo(() => (tab ? targetOf(tab) : null), [tab]);
 }
 
 // Details of the target only, with the base of its parent. No target clears the store, which
@@ -52,24 +59,25 @@ function useTarget(tabs: TabsStore): Target | null {
 function useTabDetails(tabs: TabsStore, details: DetailsStore, target: Target | null) {
   const oid = target?.tab.commit.oid;
   const base = target?.base;
+  const range: TabRange | null | undefined = target?.tab.range;
   useEffect(() => {
-    if (oid !== undefined && base !== undefined) details.getState().show(oid, base);
+    if (oid !== undefined && base !== undefined) details.getState().show(oid, base, range);
     else if (details.getState().key) details.getState().clear();
-  }, [details, oid, base]);
+  }, [details, oid, base, range]);
   const open = useStore(tabs, (s) => s.tabs);
   useEffect(() => {
-    details.getState().retain(
-      [...open.values()].map((t) => ({
-        oid: t.commit.oid,
-        base: comparisonBase(t.commit.parents, t.parent),
-      })),
-    );
+    details.getState().retain([...open.values()].map(keyOf));
   }, [details, open]);
 }
 
-// The details of this target: the same OID and the same base (full comparison key).
-export function detailsFor(d: CommitDetails | null, target: Target | null): CommitDetails | null {
-  if (!d || !target) return null;
+// The details of this target: the store's key is the full comparison key of the target
+// (commit, base and, for a range, the selection identity), and the details have its commit and base.
+export function detailsFor(
+  s: Pick<DetailsState, "key" | "details">,
+  target: Target | null,
+): CommitDetails | null {
+  const d = s.details;
+  if (!d || !target || !sameKey(s.key, keyOf(target.tab))) return null;
   return d.oid === target.tab.commit.oid && d.base === target.base ? d : null;
 }
 
@@ -90,6 +98,7 @@ function useFirstFile(tabs: TabsStore, mine: CommitDetails | null, target: Targe
 function useSelectedDiff(target: Target | null, file: ChangedFile | null, fileDiff: FileDiffStore) {
   const oid = target?.tab.commit.oid;
   const base = target?.base;
+  const range = target?.tab.range != null;
   useEffect(() => {
     if (oid === undefined || base === undefined || !file) {
       fileDiff.getState().clear();
@@ -100,14 +109,20 @@ function useSelectedDiff(target: Target | null, file: ChangedFile | null, fileDi
       file.oldPath !== undefined
         ? { text: file.oldPath, ...(file.oldPathBytes ? { bytes: file.oldPathBytes } : {}) }
         : null;
-    fileDiff.getState().show(diffKey(oid, base, fileKey(file)), { oid, base, path, oldPath });
-  }, [fileDiff, oid, base, file]);
+    fileDiff.getState().show(diffKey(oid, base, fileKey(file)), {
+      oid,
+      base,
+      path,
+      oldPath,
+      ...(range ? { range } : {}),
+    });
+  }, [fileDiff, oid, base, file, range]);
 }
 
 // The current diff key of a tab: a view saved for another file or parent no longer applies.
 function tabDiffKey(tab: CommitTab): string | null {
   if (tab.fileKey === null) return null;
-  return diffKey(tab.commit.oid, comparisonBase(tab.commit.parents, tab.parent), tab.fileKey);
+  return diffKey(tab.commit.oid, tabBase(tab), tab.fileKey);
 }
 
 function sizes(d: FileDiff): string {
@@ -351,7 +366,8 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
               <div className="flex-1 truncate border-r border-line px-3">
                 {diff.old ? (
                   <>
-                    Parent · <span className="font-mono">{base?.slice(0, 7) ?? "—"}</span>
+                    {target.tab.range ? "Base" : "Parent"} ·{" "}
+                    <span className="font-mono">{base?.slice(0, 7) ?? "—"}</span>
                     {file.oldPath !== undefined ? (
                       <>
                         {" "}
@@ -430,11 +446,7 @@ function useCommitKeys(tabs: TabsStore, details: DetailsStore, step: RefObject<S
       if (e.shiftKey) return "ignored: ⇧";
       if (inEditor) return "ignored: editor";
       if (editable(e.target)) return "ignored: text field";
-      const d = detailsFor(details.getState().details, {
-        tabId: active,
-        tab,
-        base: comparisonBase(tab.commit.parents, tab.parent),
-      });
+      const d = detailsFor(details.getState(), targetOf(tab));
       if (!d) return "ignored: no details";
       const rows = visibleFileRows(d.files, tab.collapsed, tab.filter).filter(
         (r) => r.type === "file",
@@ -464,7 +476,8 @@ export default function CommitView({ tabs, details, fileDiff }: Props) {
   const target = useTarget(tabs);
   useTabDetails(tabs, details, target);
   const d = useStore(details, (s) => s.details);
-  const mine = useMemo(() => detailsFor(d, target), [d, target]);
+  const key = useStore(details, (s) => s.key);
+  const mine = useMemo(() => detailsFor({ key, details: d }, target), [key, d, target]);
   useFirstFile(tabs, mine, target);
   const step = useRef<Step | null>(null);
   const onStep = useCallback((s: Step | null) => {

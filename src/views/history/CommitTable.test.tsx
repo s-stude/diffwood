@@ -278,6 +278,37 @@ describe("selection and keys (M4)", () => {
     expect((await rowOf("subject 1")).getAttribute("aria-selected")).toBe("false");
   });
 
+  it("⇧-click marks every row between; a plain click ends the range", async () => {
+    const { store } = keyed(many(5));
+    fireEvent.click(await rowOf("subject 2"));
+    fireEvent.click(await rowOf("subject 4"), { shiftKey: true });
+    const marked = async () => {
+      const out: boolean[] = [];
+      for (const n of [1, 2, 3, 4, 5])
+        out.push((await rowOf(`subject ${n}`)).getAttribute("aria-selected") === "true");
+      return out;
+    };
+    expect(await marked()).toEqual([false, true, true, true, false]);
+    expect(store.getState().rangeAnchor?.index).toBe(1);
+    fireEvent.click(await rowOf("subject 5"));
+    expect(await marked()).toEqual([false, false, false, false, true]);
+  });
+
+  it("⇧↓ and ⇧↑ extend the range; plain ↓ moves", async () => {
+    const { store } = keyed(many(5));
+    fireEvent.click(await rowOf("subject 2"));
+    key("ArrowDown", { shiftKey: true });
+    key("ArrowDown", { shiftKey: true });
+    expect([store.getState().rangeAnchor?.index, store.getState().selection?.index]).toEqual([
+      1, 3,
+    ]);
+    key("ArrowUp", { shiftKey: true });
+    expect(store.getState().selection?.index).toBe(2);
+    key("ArrowDown");
+    expect(store.getState().rangeAnchor).toBeNull();
+    expect(store.getState().selection?.index).toBe(3);
+  });
+
   it("↓ marks the next row and scrolls it into view below the header; ↑ at row 0 stays", async () => {
     const { store } = keyed(many(50));
     await rowOf("subject 1");

@@ -11,6 +11,7 @@ export type FileDiffDeps = {
     parent: string | null,
     path: PathArg,
     oldPath: PathArg | null,
+    range?: boolean,
   ) => Promise<FileDiff>;
   closeFileDiff: (intent: SessionId) => Promise<void>;
   nextIntent: () => Promise<SessionId>;
@@ -22,6 +23,8 @@ export type FileDiffRequest = {
   base: string | null;
   path: PathArg;
   oldPath: PathArg | null;
+  // The base is a commit range base (docs/adr/005-range-comparison.md).
+  range?: boolean;
 };
 
 export type FileDiffState = {
@@ -115,7 +118,9 @@ export function createFileDiffStore(
       try {
         const intent = await deps.nextIntent();
         if (!alive || g !== generation) return;
-        const diff = await deps.getFileDiff(intent, root, r.oid, r.base, r.path, r.oldPath);
+        const diff = r.range
+          ? await deps.getFileDiff(intent, root, r.oid, r.base, r.path, r.oldPath, true)
+          : await deps.getFileDiff(intent, root, r.oid, r.base, r.path, r.oldPath);
         if (!alive || g !== generation) return;
         cache.delete(key);
         if (cacheable(diff)) {

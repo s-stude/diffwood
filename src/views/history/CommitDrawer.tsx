@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { Check, Copy, Search, X } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import type { DetailsStore } from "../../app/details";
+import { sameKey, type DetailsStore } from "../../app/details";
 import type { HistoryStore } from "../../app/history";
+import { comparisonBase } from "../../services/compare";
 import { fullDate, messageBody } from "../../services/format";
 import { visibleFileRows } from "../../services/fileTree";
 import { refsAt } from "../../services/refsAt";
@@ -17,6 +18,9 @@ type Props = {
   details: DetailsStore;
   width: number;
   onOpen?: (commit: Commit, fileKey?: string) => void;
+  // The files filter; HistoryDrawer keeps it while the drawer is open (also across ranges).
+  filter?: string;
+  onFilter?: (filter: string) => void;
 };
 
 const COPIED_FOR = 1400;
@@ -24,7 +28,13 @@ const COPIED_FOR = 1400;
 const samePerson = (a: Person, b: Person) =>
   a.name === b.name && a.email === b.email && a.time === b.time;
 
-function Notice({ children, tone = "mute" }: { children: ReactNode; tone?: "mute" | "warn" }) {
+export function Notice({
+  children,
+  tone = "mute",
+}: {
+  children: ReactNode;
+  tone?: "mute" | "warn";
+}) {
   const cls =
     tone === "warn"
       ? "border-[#f1e1b8] bg-[#fff8e6] text-[#7a5a12]"
@@ -33,25 +43,29 @@ function Notice({ children, tone = "mute" }: { children: ReactNode; tone?: "mute
 }
 
 function CopyHash({ oid }: { oid: string }) {
+  return <CopyText text={oid} title="Copy full hash" />;
+}
+
+export function CopyText({ text, title }: { text: string; title: string }) {
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(null), COPIED_FOR);
     return () => clearTimeout(t);
   }, [copied]);
-  const on = copied === oid;
+  const on = copied === text;
   return (
     <>
       <button
         type="button"
         onClick={() => {
-          void writeText(oid).then(
-            () => setCopied(oid),
+          void writeText(text).then(
+            () => setCopied(text),
             () => undefined,
           );
         }}
-        title="Copy full hash"
-        aria-label="Copy full hash"
+        title={title}
+        aria-label={title}
         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-[#f0f1f3] ${on ? "text-addfg" : "text-mute"}`}
       >
         {on ? <Check size={12} /> : <Copy size={12} />}
@@ -61,7 +75,7 @@ function CopyHash({ oid }: { oid: string }) {
   );
 }
 
-function Files({
+export function Files({
   d,
   store,
   filter,
@@ -96,7 +110,7 @@ function Files({
 
 // The files filter of the drawer (docs/plans/completed/backlog-cleanup.md, Design → Drawer filter): it stays
 // while stepping through commits and goes with the drawer. Esc leaves the field (useHistoryKeys).
-function FilterField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function FilterField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <label className="mx-4 my-1.5 flex h-[26px] shrink-0 items-center gap-1.5 rounded-md border border-line bg-white px-2 focus-within:border-acc focus-within:ring-2 focus-within:ring-[#2f6fdb33]">
       <Search size={13} className="shrink-0 text-mute" />
@@ -111,22 +125,30 @@ function FilterField({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-export default function CommitDrawer({ store, details, width, onOpen }: Props) {
+export default function CommitDrawer({ store, details, width, onOpen, ...props }: Props) {
   const selection = useStore(store, (s) => s.selection);
   const refs = useStore(store, (s) => s.refs);
   const head = useStore(store, (s) => s.head);
   const findFailed = useStore(store, (s) => s.findFailed);
   const finding = useStore(store, (s) => s.finding);
   const d = useStore(details, (s) => s.details);
-  const error = useStore(details, (s) => s.error);
+  const key = useStore(details, (s) => s.key);
+  const storeError = useStore(details, (s) => s.error);
   const loading = useStore(details, (s) => s.loading);
   const { closeDrawer, selectOid } = store.getState();
   const labels = useMemo(() => refsAt(refs, head), [refs, head]);
   const showLoading = useDelayed(loading, LOADING_DELAY);
-  const [filter, setFilter] = useState("");
+  const [ownFilter, setOwnFilter] = useState("");
+  const filter = props.filter ?? ownFilter;
+  const setFilter = props.onFilter ?? setOwnFilter;
   if (!selection) return null;
   const c = selection.commit;
-  const mine = d && d.oid === c.oid ? d : null;
+  // Data and errors of this commit's own request only (first parent, no range): a range result
+  // for the same newest commit can still be in the store for one render (Codex msg-014).
+  const base = comparisonBase(c.parents);
+  const own = sameKey(key, { oid: c.oid, base });
+  const mine = own && d && d.oid === c.oid && d.base === base ? d : null;
+  const error = own ? storeError : null;
   const body = mine ? messageBody(mine.message) : "";
   const commitLabels = labels.get(c.oid);
 

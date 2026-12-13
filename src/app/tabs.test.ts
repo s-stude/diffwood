@@ -1,6 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Commit } from "../services/types";
-import { activeTab, createTabsStore, MAX_TABS, TAB_LIMIT_NOTICE, targetTab } from "./tabs";
+import { commitRange } from "../services/range";
+import {
+  activeTab,
+  createTabsStore,
+  MAX_TABS,
+  TAB_LIMIT_NOTICE,
+  tabBase,
+  targetTab,
+  type TabRange,
+} from "./tabs";
 
 const commit = (n: number): Commit => ({
   oid: String(n % 10).repeat(39) + String(Math.floor(n / 10)),
@@ -202,5 +211,77 @@ describe("tabs", () => {
     expect(activeTab(s())?.collapsed.has("u:src")).toBe(false);
     s().open(commit(3));
     expect([...(activeTab(s())?.collapsed ?? [])]).toEqual(["u:lib"]);
+  });
+});
+
+describe("range tabs (docs/plans/completed/multi-commit-diff.md, Task 3)", () => {
+  const c = (n: string, parents: string[]): Commit => ({
+    oid: n.repeat(40),
+    parents,
+    author: "Ann",
+    time: 0,
+    subject: n,
+  });
+  const N = c("n", ["m".repeat(40), "t".repeat(40)]);
+  const X = c("x", ["o".repeat(40)]);
+  const O = c("o", ["b".repeat(40)]);
+  const range = (rows: Commit[]): TabRange => ({
+    ...commitRange(rows),
+    oldestCommit: rows[rows.length - 1],
+  });
+
+  it("a range tab has its own id, base = first parent of the oldest, and no parent switch", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    const pair = range([N, O]);
+    s().open(N, { range: pair });
+    const id = `range:${O.oid}..${N.oid}:${pair.id}`;
+    expect(s().order).toEqual([id]);
+    const tab = activeTab(s())!;
+    expect(tabBase(tab)).toBe("b".repeat(40));
+    s().setParent(1);
+    expect(activeTab(s())?.parent).toBe(0);
+    s().open(N);
+    expect(s().order).toEqual([id, N.oid]);
+    expect(tabBase(activeTab(s())!)).toBe("m".repeat(40));
+    s().open(N, { range: pair });
+    expect(s().active).toBe(id);
+    expect(s().order).toHaveLength(2);
+  });
+
+  it("two selections with the same ends are two tabs, each with its own file", () => {
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    const pair = range([N, O]);
+    const triple = range([N, X, O]);
+    s().open(N, { range: pair, fileKey: "u:a.txt" });
+    s().open(N, { range: triple });
+    expect(s().order).toHaveLength(2);
+    expect(activeTab(s())?.fileKey).toBeNull();
+    expect(activeTab(s())?.range?.id).toBe(triple.id);
+    expect(s().tabs.get(s().order[0])?.fileKey).toBe("u:a.txt");
+  });
+});
+
+describe("range tab reopen (Codex msg-007 item 3)", () => {
+  it("reopening a range takes the fresh oldest commit and its base", () => {
+    const c = (n: string, parents: string[]): Commit => ({
+      oid: n.repeat(40),
+      parents,
+      author: "Ann",
+      time: 0,
+      subject: n,
+    });
+    const N = c("n", ["o".repeat(40)]);
+    const shallowO = c("o", []);
+    const deepO = c("o", ["b".repeat(40)]);
+    const tabs = createTabsStore();
+    const s = tabs.getState;
+    s().open(N, { range: { ...commitRange([N, shallowO]), oldestCommit: shallowO } });
+    expect(tabBase(activeTab(s())!)).toBeNull();
+    s().activate("history");
+    s().open(N, { range: { ...commitRange([N, deepO]), oldestCommit: deepO } });
+    expect(s().order).toHaveLength(1);
+    expect(tabBase(activeTab(s())!)).toBe("b".repeat(40));
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
-import { GitCommitHorizontal, GitMerge, History, X } from "lucide-react";
+import { GitCommitHorizontal, GitCompare, GitMerge, History, X } from "lucide-react";
 import type { TabsStore } from "../app/tabs";
 
 type TabProps = {
@@ -66,17 +66,34 @@ function CommitTabItem({ id, tabs }: { id: string; tabs: TabsStore }) {
     <Tab
       ref={ref}
       on={on}
-      title={tab.commit.subject}
+      title={
+        tab.range
+          ? `${tab.range.oldest.slice(0, 7)} – ${tab.commit.oid.slice(0, 7)} (both included)`
+          : tab.commit.subject
+      }
       onActivate={() => activate(id)}
       onMiddleClick={() => close(id)}
     >
-      {tab.commit.parents.length > 1 ? (
+      {tab.range ? (
+        <GitCompare size={13} strokeWidth={1.75} className="shrink-0" />
+      ) : tab.commit.parents.length > 1 ? (
         <GitMerge size={13} strokeWidth={1.75} className="shrink-0" />
       ) : (
         <GitCommitHorizontal size={13} strokeWidth={1.75} className="shrink-0" />
       )}
-      <span className="font-mono text-[12px]">{tab.commit.oid.slice(0, 7)}</span>
-      <span className="max-w-[160px] truncate font-normal text-mute">{tab.commit.subject}</span>
+      {tab.range ? (
+        <>
+          <span>{`${tab.range.commits.length} commits`}</span>
+          <span className="font-mono text-[12px] font-normal text-mute">
+            {`${tab.range.oldest.slice(0, 7)} – ${tab.commit.oid.slice(0, 7)}`}
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="font-mono text-[12px]">{tab.commit.oid.slice(0, 7)}</span>
+          <span className="max-w-[160px] truncate font-normal text-mute">{tab.commit.subject}</span>
+        </>
+      )}
       <button
         type="button"
         onClick={(e) => {

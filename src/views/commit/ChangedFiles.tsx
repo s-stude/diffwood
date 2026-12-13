@@ -1,7 +1,7 @@
 import { useStore } from "zustand";
 import { Search } from "lucide-react";
 import type { DetailsStore } from "../../app/details";
-import type { CommitTab, TabsStore } from "../../app/tabs";
+import { tabBase, type CommitTab, type TabsStore } from "../../app/tabs";
 import type { CommitDetails } from "../../services/types";
 import FileTree from "../../components/FileTree";
 import { LOADING_DELAY, useDelayed } from "../../components/useDelayed";
@@ -31,6 +31,7 @@ export default function ChangedFiles({ tab, tabs, details, mine, width }: Props)
   const showLoading = useDelayed(loading, LOADING_DELAY);
   const { selectFile, setFilter, toggleFolder } = tabs.getState();
   const c = tab.commit;
+  const base = tabBase(tab);
   const more = mine ? messageBody(mine.message) : "";
   const count = mine && !mine.boundary ? ` (${mine.totalFiles.toLocaleString("en-US")})` : "";
 
@@ -54,6 +55,8 @@ export default function ChangedFiles({ tab, tabs, details, mine, width }: Props)
         filter={tab.filter}
       />
     );
+  } else if (error?.code === "range_invalid") {
+    body = <Notice tone="warn">{error.message}</Notice>;
   } else if (error) {
     body = (
       <div className="px-3 py-3" role="alert">
@@ -76,18 +79,28 @@ export default function ChangedFiles({ tab, tabs, details, mine, width }: Props)
       <div className="shrink-0 px-3 pt-3 pb-2">
         <div className="text-[11px] font-semibold text-mute">Changed files{count}</div>
         <div className="mt-1 max-h-[30vh] overflow-y-auto" data-testid="tab-message">
-          <div className="font-medium break-words select-text">{c.subject}</div>
-          {more ? (
+          <div className="font-medium break-words select-text">
+            {tab.range ? `${tab.range.commits.length} commits` : c.subject}
+          </div>
+          {more && !tab.range ? (
             <p className="mt-1 text-[12px] leading-[17px] break-words whitespace-pre-wrap text-[#4b5563] select-text">
               {more}
             </p>
           ) : null}
         </div>
         <div className="truncate text-[11.5px] text-mute">
-          <span className="font-mono" title={c.oid}>
-            {c.oid.slice(0, 7)}
-          </span>{" "}
-          · {c.author} · {shortDate(c.time)}
+          {tab.range ? (
+            <span className="font-mono" title={`${tab.range.oldest} – ${c.oid}`}>
+              {`${tab.range.oldest.slice(0, 7)} – ${c.oid.slice(0, 7)} (both included)`}
+            </span>
+          ) : (
+            <>
+              <span className="font-mono" title={c.oid}>
+                {c.oid.slice(0, 7)}
+              </span>{" "}
+              · {c.author} · {shortDate(c.time)}
+            </>
+          )}
         </div>
         <label className="mt-2.5 flex h-[26px] items-center gap-1.5 rounded-md border border-line bg-white px-2 focus-within:border-acc focus-within:ring-2 focus-within:ring-[#2f6fdb33]">
           <Search size={13} className="shrink-0 text-mute" />
@@ -103,7 +116,16 @@ export default function ChangedFiles({ tab, tabs, details, mine, width }: Props)
           />
         </label>
       </div>
-      {c.parents.length > 1 ? (
+      {tab.range ? (
+        // Only validated details name the base: a shallow boundary also has no parents.
+        mine ? (
+          <Notice>
+            {base === null
+              ? "Compared with the empty tree: the oldest selected commit is a root commit"
+              : `Compared with ${base.slice(0, 7)}, the first parent of the oldest selected commit`}
+          </Notice>
+        ) : null
+      ) : c.parents.length > 1 ? (
         <Notice>
           {tab.parent === 0
             ? `Compared with first parent ${c.parents[0].slice(0, 7)}`

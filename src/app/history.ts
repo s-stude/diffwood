@@ -33,6 +33,10 @@ export const NOT_LOADED = "This parent is not in the loaded history. Refresh.";
 // row is not in the loaded list (after a refresh); `index` is a hint for its row.
 export type Selection = { commit: Commit; index: number };
 
+// Adjacent rows from the anchor to the focus (`selection`), newest first
+// (docs/plans/completed/multi-commit-diff.md, Design → Selection).
+export type RangeSelection = { commits: Commit[]; newest: Commit; oldest: Commit };
+
 export type HistoryState = {
   root: string;
   openedId: number;
@@ -62,6 +66,9 @@ export type HistoryState = {
   // Graph column shows every lane (horizontal scroll) instead of the cut; per repository.
   allLanes: boolean;
   selection: Selection | null;
+  // The other end of a ⇧ range; null = one commit. Its index and the focus index are exact: a
+  // range lives only in one list (a new list clears it; pages only append).
+  rangeAnchor: Selection | null;
   drawer: boolean;
   drawerWidth: number;
   // Collapsed folders of the drawer's files tree (keys of fileTree.ts); kept across commits.
@@ -80,6 +87,8 @@ export type HistoryState = {
   dismissNotice: () => void;
   toggleAllLanes: () => void;
   selectAt: (index: number) => void;
+  extendAt: (index: number) => void;
+  extend: (delta: number) => void;
   move: (delta: number) => void;
   page: (direction: 1 | -1) => void;
   selectEdge: (edge: "first" | "last") => void;
@@ -113,6 +122,7 @@ const DEFAULT_HISTORY_PREFS: HistoryPrefs = {
 const noList = () => ({ list: emptyList(), count: 0, shallow: false });
 const noSelection = () => ({
   selection: null,
+  rangeAnchor: null,
   drawer: false,
   finding: false,
   findFailed: null,
@@ -243,10 +253,15 @@ export function createHistoryStore(
       if (!live(session)) return;
       set((s) => {
         let list = s.list;
+        let rangeAnchor = s.rangeAnchor;
         if (s.commitsSession === session) list.append(page.commits);
-        else list = CommitList.of(page.commits);
+        else {
+          list = CommitList.of(page.commits);
+          rangeAnchor = null;
+        }
         return {
           list,
+          rangeAnchor,
           count: list.count,
           shallow: list.shallow,
           commitsSession: session,
@@ -367,6 +382,7 @@ export function createHistoryStore(
 
       retry: async () => {
         const g = begin();
+        set({ rangeAnchor: null });
         if (get().refsError || get().selected === null) {
           const refs = await loadRefs(g);
           if (!refs) return;
@@ -439,7 +455,51 @@ export function createHistoryStore(
         const commit = get().list.commitAt(index);
         if (!commit) return;
         stopSearch();
-        set({ selection: { commit, index }, drawer: true, finding: false, findFailed: null });
+        set({
+          selection: { commit, index },
+          rangeAnchor: null,
+          drawer: true,
+          finding: false,
+          findFailed: null,
+        });
+      },
+
+      // ⇧-click: the current selection becomes the anchor (no selection, or its commit not in the
+      // list: a plain click).
+      extendAt: (index) => {
+        const commit = get().list.commitAt(index);
+        const { list, selection, rangeAnchor } = get();
+        if (!commit) return;
+        // A new range starts at the selection's row in this list: after a refresh the saved index
+        // can be stale, and a commit that is no longer in the list cannot be an anchor.
+        const at = rangeAnchor
+          ? rangeAnchor.index
+          : selection
+            ? list.indexOf(selection.commit.oid, selection.index)
+            : -1;
+        if (!selection || at < 0) return get().selectAt(index);
+        stopSearch();
+        const anchor = rangeAnchor ?? { commit: selection.commit, index: at };
+        set({
+          selection: { commit, index },
+          rangeAnchor: anchor.index === index ? null : anchor,
+          drawer: true,
+          finding: false,
+          findFailed: null,
+        });
+      },
+
+      // ⇧↑ ⇧↓: like `move`, but the anchor stays.
+      extend: (delta) => {
+        const { list, count, selection, rangeAnchor, move, extendAt } = get();
+        if (count === 0) return;
+        const row = selection
+          ? rangeAnchor
+            ? selection.index
+            : list.indexOf(selection.commit.oid, selection.index)
+          : -1;
+        if (row < 0) return move(delta);
+        extendAt(Math.max(0, Math.min(count - 1, row + delta)));
       },
 
       move: (delta) => {
@@ -497,7 +557,7 @@ export function createHistoryStore(
       // nor open the drawer again.
       closeDrawer: () => {
         stopSearch();
-        set({ drawer: false, finding: false, findFailed: null });
+        set({ drawer: false, rangeAnchor: null, finding: false, findFailed: null });
       },
 
       setDrawerWidth: (drawerWidth) => set({ drawerWidth }),
@@ -520,3 +580,33 @@ export function createHistoryStore(
     };
   });
 }
+
+const rangeMemo = new WeakMap<CommitList, { lo: number; hi: number; value: RangeSelection }>();
+
+// The selected range, or null for one commit. The same object while list and ends stay.
+export function selectedRange(
+  s: Pick<HistoryState, "list" | "selection" | "rangeAnchor">,
+): RangeSelection | null {
+  const a = s.rangeAnchor;
+  const f = s.selection;
+  if (!a || !f || a.index === f.index) return null;
+  const lo = Math.min(a.index, f.index);
+  const hi = Math.max(a.index, f.index);
+  const cached = rangeMemo.get(s.list);
+  if (cached && cached.lo === lo && cached.hi === hi) return cached.value;
+  const commits: Commit[] = [];
+  for (let i = lo; i <= hi; i++) {
+    const c = s.list.commitAt(i);
+    if (!c) return null;
+    commits.push(c);
+  }
+  const value = { commits, newest: commits[0], oldest: commits[commits.length - 1] };
+  rangeMemo.set(s.list, { lo, hi, value });
+  return value;
+}
+
+// Row bounds of the range for the table (-1 when there is no range).
+export const rangeLow = (s: Pick<HistoryState, "selection" | "rangeAnchor">) =>
+  s.rangeAnchor && s.selection ? Math.min(s.rangeAnchor.index, s.selection.index) : -1;
+export const rangeHigh = (s: Pick<HistoryState, "selection" | "rangeAnchor">) =>
+  s.rangeAnchor && s.selection ? Math.max(s.rangeAnchor.index, s.selection.index) : -1;

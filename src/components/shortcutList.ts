@@ -19,9 +19,10 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: "History",
     rows: [
       { keys: "↑ ↓", label: "Move the selection" },
+      { keys: "⇧↑ ⇧↓", label: "Select a range of commits (or ⇧-click)" },
       { keys: "Page Up / Page Down", label: "Move by one page" },
       { keys: "Home / End", label: "First or last loaded commit" },
-      { keys: "Enter", label: "Open the commit in a tab" },
+      { keys: "Enter", label: "Open the commit or the range in a tab" },
       { keys: "Esc", label: "Close the details or a menu" },
     ],
   },

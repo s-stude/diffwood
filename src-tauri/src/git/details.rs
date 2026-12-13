@@ -1,14 +1,15 @@
 // Commit details for the drawer (docs/plans/completed/m4-details.md, Design → Rust command): metadata from
 // `git show -s`, changed files from one `git diff-tree --raw --numstat` call.
 
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use super::history::{SessionId, changed, is_oid, read_shallow};
+use super::history::{SessionId, Shallow, changed, is_oid, read_shallow};
 use super::process::{Limited, collect_limited, spawn_in_group, spawn_with_input};
 use super::runner::{Git, GitOutput, spawn_error};
 pub use super::slot::{Request, cancelled};
@@ -109,6 +110,9 @@ impl Default for Limits {
 }
 
 const SHALLOW_PATH_BYTES: usize = 8192;
+const MISSING_BATCH: usize = 500;
+// The limit also covers stderr: a SHA-256 "bad object" line is longer than one OID (Codex msg-011).
+const MISSING_STDERR: usize = 4096;
 const SHOW_FORMAT: &str = "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B";
 
 fn not_found() -> AppError {
@@ -123,6 +127,22 @@ fn bad_format() -> AppError {
         ErrorCode::GitFailed,
         "Git returned commit details in an unknown format.",
     )
+}
+
+// A range of adjacent History rows (docs/plans/completed/multi-commit-diff.md, Design → Range rule):
+// `commits` are the selected OIDs newest first, `oldest` the last one.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RangeArg {
+    pub oldest: String,
+    pub commits: Vec<String>,
+}
+
+pub const NOT_ONE_LINE: &str =
+    "The selected commits are not one line of history. Select all commits of a merged branch, or fewer commits.";
+pub const RANGE_SHALLOW: &str = "The changes are not known: the selection reaches the end of this shallow clone.";
+
+fn range_invalid(message: &str) -> AppError {
+    AppError::new(ErrorCode::RangeInvalid, message)
 }
 
 fn bad_diff() -> AppError {
@@ -153,6 +173,7 @@ impl Details {
         self.slot.close(id)
     }
 
+    #[cfg(test)]
     pub fn get(
         &self,
         git: &Git,
@@ -161,7 +182,20 @@ impl Details {
         oid: &str,
         parent: Option<&str>,
     ) -> AppResult<CommitDetails> {
-        self.slot.run(id, |req| self.reader.read(git, req, root, oid, parent))
+        self.get_with(git, id, root, oid, parent, None)
+    }
+
+    pub fn get_with(
+        &self,
+        git: &Git,
+        id: SessionId,
+        root: &Path,
+        oid: &str,
+        parent: Option<&str>,
+        range: Option<&RangeArg>,
+    ) -> AppResult<CommitDetails> {
+        self.slot
+            .run(id, |req| self.reader.read_with(git, req, root, oid, parent, range))
     }
 
     #[cfg(test)]
@@ -226,6 +260,7 @@ impl Reader {
         self
     }
 
+    #[cfg(test)]
     pub fn read(
         &self,
         git: &Git,
@@ -234,15 +269,40 @@ impl Reader {
         oid: &str,
         parent: Option<&str>,
     ) -> AppResult<CommitDetails> {
-        if !is_oid(oid.as_bytes()) || parent.is_some_and(|p| !is_oid(p.as_bytes())) {
+        self.read_with(git, req, root, oid, parent, None)
+    }
+
+    // With a range, `oid` is the newest selected commit and `parent` the first parent of the
+    // oldest one (`None`: the oldest is a root, compared with the empty tree).
+    pub fn read_with(
+        &self,
+        git: &Git,
+        req: &Request,
+        root: &Path,
+        oid: &str,
+        parent: Option<&str>,
+        range: Option<&RangeArg>,
+    ) -> AppResult<CommitDetails> {
+        let bad_range =
+            range.is_some_and(|r| !is_oid(r.oldest.as_bytes()) || r.commits.iter().any(|c| !is_oid(c.as_bytes())));
+        if !is_oid(oid.as_bytes()) || parent.is_some_and(|p| !is_oid(p.as_bytes())) || bad_range {
             return Err(AppError::new(ErrorCode::GitFailed, "This is not a commit ID."));
         }
         let meta = self.metadata(git, req, root, oid)?;
         if meta.oid != oid {
             return Err(bad_format());
         }
-        check_base(&meta.parents, parent)?;
-        let boundary = meta.parents.is_empty() && self.steps(git, req, root).is_boundary(oid)?;
+        let steps = self.steps(git, req, root);
+        let boundary = match range {
+            Some(r) => {
+                steps.check_range(oid, parent, r, self.limits.diff_timeout)?;
+                false
+            }
+            None => {
+                check_base(&meta.parents, parent)?;
+                meta.parents.is_empty() && steps.is_boundary(oid)?
+            }
+        };
         let mut details = CommitDetails {
             oid: meta.oid,
             parents: meta.parents,
@@ -262,7 +322,11 @@ impl Reader {
         }
         #[cfg(test)]
         self.steps(git, req, root).at(Stage::BeforeDiff);
-        let (files, notes) = self.diff(git, req, root, oid, parent)?;
+        let empty = match (range, parent) {
+            (Some(_), None) => Some(steps.empty_tree()?),
+            _ => None,
+        };
+        let (files, notes) = self.diff(git, req, root, oid, parent.or(empty.as_deref()))?;
         let unavailable = notes.contains(&Note::LinesUnavailable);
         details.total_files = files.len();
         details.additions = (!unavailable).then(|| files.iter().filter_map(|f| f.additions).sum());
@@ -464,6 +528,16 @@ impl Steps<'_> {
     // clone. The shallow file is read between two parent reads; a deepen in between (parents
     // appear, or the file changes) is `history_changed`, never a false root.
     pub fn is_boundary(&self, oid: &str) -> AppResult<bool> {
+        let shallow = self.shallow()?;
+        #[cfg(test)]
+        self.at(Stage::ShallowRead);
+        if !self.parents(oid)?.is_empty() {
+            return Err(changed());
+        }
+        shallow.boundary(oid)
+    }
+
+    fn shallow(&self) -> AppResult<Shallow> {
         let timeout = self.show_timeout;
         let out = self
             .run(
@@ -481,17 +555,153 @@ impl Steps<'_> {
             )
             .with_detail(out.stderr));
         }
-        let shallow = read_shallow(
+        read_shallow(
             self.root.join(PathBuf::from(OsStr::from_bytes(text))),
             #[cfg(test)]
             || {},
-        )?;
+        )
+    }
+
+    // The range rule (docs/adr/005-range-comparison.md): no selected shallow boundary, `oldest`
+    // is an ancestor of `newest`, and `rev-list newest ^oldest` is exactly the other selected
+    // commits. Only a selection that fails these is `range_invalid`; Git errors keep their code.
+    pub fn check_range(&self, newest: &str, base: Option<&str>, range: &RangeArg, timeout: Duration) -> AppResult<()> {
+        let commits = &range.commits;
+        let distinct: HashSet<&str> = commits.iter().map(String::as_str).collect();
+        if commits.len() < 2
+            || distinct.len() != commits.len()
+            || commits[0] != newest
+            || commits.last() != Some(&range.oldest)
+        {
+            return Err(range_invalid(NOT_ONE_LINE));
+        }
+        // The shallow snapshot comes first and must stay current through the graph reads, so a
+        // deepen in between is `history_changed`, never a false root or a false verdict.
+        let shallow = self.shallow()?;
         #[cfg(test)]
         self.at(Stage::ShallowRead);
-        if !self.parents(oid)?.is_empty() {
-            return Err(changed());
+        let still = || {
+            if shallow.current()? == shallow.id {
+                Ok(())
+            } else {
+                Err(changed())
+            }
+        };
+        let oldest_parents = self.parents(&range.oldest)?;
+        still()?;
+        if base != oldest_parents.first().map(String::as_str) {
+            return Err(AppError::new(
+                ErrorCode::GitFailed,
+                "The comparison base is not the first parent of the oldest selected commit.",
+            ));
         }
-        shallow.boundary(oid)
+        if shallow.any_of(commits)? {
+            return Err(range_invalid(RANGE_SHALLOW));
+        }
+        if !self.is_ancestor(&range.oldest, newest)? {
+            still()?;
+            return Err(range_invalid(NOT_ONE_LINE));
+        }
+        let listed = self.rev_list(newest, &range.oldest, commits.len(), timeout)?;
+        still()?;
+        let same = listed.len() == commits.len() - 1
+            && listed
+                .iter()
+                .all(|o| o != &range.oldest && distinct.contains(o.as_str()));
+        if same {
+            return Ok(());
+        }
+        // A supplied OID that is not in the repository is a missing commit (Retry), not a
+        // selection of two lines.
+        let found: HashSet<&str> = listed.iter().map(String::as_str).collect();
+        let unmatched: Vec<&str> = commits[..commits.len() - 1]
+            .iter()
+            .map(String::as_str)
+            .filter(|c| !found.contains(c))
+            .collect();
+        if self.any_missing(&unmatched)? {
+            return Err(not_found());
+        }
+        Err(range_invalid(NOT_ONE_LINE))
+    }
+
+    // The OIDs go as arguments, not on stdin: `spawn_with_input` writes all input before the
+    // output is read, and a macOS pipe can be much smaller than 16 KB, so a long list on stdin can
+    // block both sides (Codex msg-009). `rev-list --no-walk` stops with "bad object" on a missing one.
+    fn any_missing(&self, oids: &[&str]) -> AppResult<bool> {
+        let timeout = self.show_timeout;
+        for batch in oids.chunks(MISSING_BATCH) {
+            let mut args = vec!["rev-list", "--no-walk"];
+            args.extend_from_slice(batch);
+            args.push("--");
+            let out = self
+                .run(&args, None, timeout, batch.len() * 65 + MISSING_STDERR)?
+                .map_err(|e| self.git.limited_error(e, "rev-list", timeout))?;
+            if out.status == 0 {
+                continue;
+            }
+            if out.stderr.contains("bad object") {
+                return Ok(true);
+            }
+            return Err(
+                AppError::new(ErrorCode::GitFailed, "Git cannot check the selected commits.").with_detail(out.stderr),
+            );
+        }
+        Ok(false)
+    }
+
+    pub fn is_ancestor(&self, ancestor: &str, of: &str) -> AppResult<bool> {
+        let timeout = self.show_timeout;
+        let out = self
+            .run(
+                &["merge-base", "--is-ancestor", ancestor, of],
+                None,
+                timeout,
+                self.show_bytes,
+            )?
+            .map_err(|e| self.git.limited_error(e, "merge-base", timeout))?;
+        match out.status {
+            0 => Ok(true),
+            1 => Ok(false),
+            _ => Err(AppError::new(ErrorCode::GitFailed, "Git cannot compare the commits.").with_detail(out.stderr)),
+        }
+    }
+
+    fn rev_list(&self, newest: &str, oldest: &str, max: usize, timeout: Duration) -> AppResult<Vec<String>> {
+        let count = format!("--max-count={max}");
+        let not = format!("^{oldest}");
+        let out = self
+            .run(&["rev-list", &count, newest, &not, "--"], None, timeout, max * 65 + 1)?
+            .map_err(|e| self.git.limited_error(e, "rev-list", timeout))?;
+        if out.status != 0 {
+            return Err(
+                AppError::new(ErrorCode::GitFailed, "Git cannot list the selected commits.").with_detail(out.stderr),
+            );
+        }
+        out.stdout
+            .split(|b| *b == b'\n')
+            .filter(|l| !l.is_empty())
+            .map(|l| {
+                if is_oid(l) {
+                    Ok(String::from_utf8_lossy(l).into_owned())
+                } else {
+                    Err(bad_format())
+                }
+            })
+            .collect()
+    }
+
+    // The empty tree in the repository's object format (SHA-1 or SHA-256).
+    pub fn empty_tree(&self) -> AppResult<String> {
+        let timeout = self.show_timeout;
+        let out = self
+            .run(&["hash-object", "-t", "tree", "--stdin"], Some(&[][..]), timeout, 128)?
+            .map_err(|e| self.git.limited_error(e, "hash-object", timeout))?;
+        let text = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
+        if out.status != 0 || !is_oid(text) {
+            return Err(AppError::new(ErrorCode::GitFailed, "Git cannot name the empty tree.").with_detail(out.stderr));
+        }
+        Ok(String::from_utf8_lossy(text).into_owned())
     }
 
     // The M4 commit and base check without the message and the file list: `oid` is a commit,
@@ -720,3 +930,7 @@ pub fn parse_diff(out: &[u8], numstat: bool) -> AppResult<Vec<ChangedFile>> {
 #[cfg(test)]
 #[path = "details_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "details_range_tests.rs"]
+mod range_tests;

@@ -9,7 +9,13 @@ import type {
   RepositoryInfo,
   SessionId,
 } from "../services/types";
-import { createHistoryStore, NOT_LOADED, type HistoryDeps, type HistoryStore } from "./history";
+import {
+  createHistoryStore,
+  NOT_LOADED,
+  selectedRange,
+  type HistoryDeps,
+  type HistoryStore,
+} from "./history";
 import { createAppStore } from "./store";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -1021,5 +1027,174 @@ describe("parent search (selectOid, M4)", () => {
     await search;
     await b.page(1, [commit(3)], false);
     expect(b.calls.commits).toHaveLength(2);
+  });
+});
+
+describe("range selection (docs/plans/completed/multi-commit-diff.md, Task 2)", () => {
+  const subjects = (s: HistoryStore) =>
+    selectedRange(s.getState())?.commits.map((c) => c.subject) ?? null;
+  async function firstPage(commits = [commit(1), commit(2), commit(3), commit(4)]) {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, commits, false);
+    return b;
+  }
+
+  it("⇧-click extends from the selection in both directions; newest is the top row", async () => {
+    const { s } = await firstPage();
+    s.getState().selectAt(1);
+    s.getState().extendAt(3);
+    expect(subjects(s)).toEqual(["c2", "c3", "c4"]);
+    expect(selectedRange(s.getState())).toMatchObject({
+      newest: { subject: "c2" },
+      oldest: { subject: "c4" },
+    });
+    s.getState().extendAt(0);
+    expect(subjects(s)).toEqual(["c1", "c2"]);
+    expect(s.getState().selection?.commit.subject).toBe("c1");
+  });
+
+  it("⇧-click without a selection is a plain click", async () => {
+    const { s } = await firstPage();
+    s.getState().extendAt(2);
+    expect(s.getState().selection?.index).toBe(2);
+    expect(s.getState().rangeAnchor).toBeNull();
+    expect(s.getState().drawer).toBe(true);
+  });
+
+  it("extend clamps at both ends and shrinking through the anchor gives one commit", async () => {
+    const { s } = await firstPage();
+    s.getState().selectAt(2);
+    s.getState().extend(1);
+    s.getState().extend(1);
+    s.getState().extend(1);
+    expect(subjects(s)).toEqual(["c3", "c4"]);
+    s.getState().extend(-1);
+    expect(selectedRange(s.getState())).toBeNull();
+    expect(s.getState().rangeAnchor).toBeNull();
+    s.getState().extend(-1);
+    s.getState().extend(-1);
+    s.getState().extend(-1);
+    expect(subjects(s)).toEqual(["c1", "c2", "c3"]);
+  });
+
+  it("selectAt, move and closeDrawer end the range", async () => {
+    const { s } = await firstPage();
+    const ranged = () => {
+      s.getState().selectAt(0);
+      s.getState().extendAt(2);
+      expect(s.getState().rangeAnchor).not.toBeNull();
+    };
+    ranged();
+    s.getState().selectAt(1);
+    expect(s.getState().rangeAnchor).toBeNull();
+    ranged();
+    s.getState().move(1);
+    expect(s.getState().rangeAnchor).toBeNull();
+    ranged();
+    s.getState().closeDrawer();
+    expect(s.getState().rangeAnchor).toBeNull();
+  });
+
+  it.each(["retry", "select"] as const)("%s ends the range", async (action) => {
+    const { s } = await firstPage();
+    s.getState().selectAt(0);
+    s.getState().extendAt(2);
+    if (action === "retry") void s.getState().retry();
+    else void s.getState().select("refs/heads/dev");
+    expect(s.getState().rangeAnchor).toBeNull();
+  });
+
+  it("a new list from a refresh ends the range, also one made on the old list during the refresh", async () => {
+    const b = await firstPage();
+    const { s } = b;
+    s.getState().selectAt(0);
+    void s.getState().refresh();
+    await tick();
+    s.getState().extendAt(2);
+    expect(subjects(s)).toEqual(["c1", "c2", "c3"]);
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    await b.started(1);
+    await b.page(1, [commit(9), commit(1), commit(2), commit(3)], false);
+    expect(s.getState().rangeAnchor).toBeNull();
+    expect(selectedRange(s.getState())).toBeNull();
+    expect(s.getState().selection?.commit.subject).toBe("c3");
+  });
+
+  it("a page appended to the same list keeps the range", async () => {
+    const b = await firstPage([commit(1), commit(2)]);
+    const { s } = b;
+    s.getState().selectAt(0);
+    s.getState().extendAt(1);
+    void s.getState().loadMore();
+    await b.page(1, [commit(3), commit(4)], false);
+    expect(subjects(s)).toEqual(["c1", "c2"]);
+    s.getState().extend(1);
+    expect(subjects(s)).toEqual(["c1", "c2", "c3"]);
+  });
+
+  it("extendAt ends a pending parent search", async () => {
+    const { s } = await firstPage();
+    s.getState().selectAt(0);
+    void s.getState().selectOid("f".repeat(40));
+    await tick();
+    expect(s.getState().finding).toBe(true);
+    s.getState().extendAt(2);
+    expect(s.getState().finding).toBe(false);
+    await tick();
+    expect(subjects(s)).toEqual(["c1", "c2", "c3"]);
+  });
+
+  it("selectedRange returns the same object while the list and the ends stay", async () => {
+    const { s } = await firstPage();
+    s.getState().selectAt(0);
+    s.getState().extendAt(3);
+    const a = selectedRange(s.getState());
+    s.setState({ drawerWidth: 500 });
+    expect(selectedRange(s.getState())).toBe(a);
+    s.getState().extendAt(2);
+    expect(selectedRange(s.getState())).not.toBe(a);
+  });
+});
+
+describe("range anchor after a refresh (Codex msg-007 item 1)", () => {
+  const subjects = (s: HistoryStore) =>
+    selectedRange(s.getState())?.commits.map((c) => c.subject) ?? null;
+  async function refreshedTo(rows: Commit[]) {
+    const b = await loaded();
+    await b.started(0);
+    await b.page(0, [commit(1), commit(2), commit(3)], false);
+    b.s.getState().selectAt(1);
+    void b.s.getState().refresh();
+    await tick();
+    b.calls.info[0].d.resolve(info("/r/a", branch("main")));
+    await tick();
+    b.calls.branches[1].d.resolve([ref("main"), ref("dev")]);
+    await tick();
+    await b.started(1);
+    await b.page(1, rows, false);
+    return b.s;
+  }
+
+  it("⇧↓ after a prepend starts at the selection's new row", async () => {
+    const s = await refreshedTo([commit(9), commit(1), commit(2), commit(3)]);
+    s.getState().extend(1);
+    expect(subjects(s)).toEqual(["c2", "c3"]);
+  });
+
+  it("⇧-click after a prepend starts at the selection's new row", async () => {
+    const s = await refreshedTo([commit(9), commit(1), commit(2), commit(3)]);
+    s.getState().extendAt(3);
+    expect(subjects(s)).toEqual(["c2", "c3"]);
+  });
+
+  it("⇧-click when the selected commit was force-pushed away selects the clicked row alone", async () => {
+    const s = await refreshedTo([commit(9), commit(1), commit(3)]);
+    s.getState().extendAt(2);
+    expect(s.getState().rangeAnchor).toBeNull();
+    expect(s.getState().selection).toMatchObject({ index: 2, commit: { subject: "c3" } });
   });
 });

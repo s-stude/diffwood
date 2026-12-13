@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git::Git;
-use crate::git::details::{CommitDetails, Details};
+use crate::git::details::{CommitDetails, Details, RangeArg};
 use crate::git::file_diff::{FileDiff, FileDiffs, PathArg};
 use crate::git::history::{CommitPage, History, HistorySession, SessionId};
 use crate::git::locate::{LocateEnv, locate};
@@ -134,16 +134,18 @@ pub async fn get_commit_details(
     root: String,
     oid: String,
     parent: Option<String>,
+    range: Option<RangeArg>,
 ) -> AppResult<CommitDetails> {
     let state = state.inner().clone();
     let details = details.inner().clone();
     blocking(move || {
-        details.get(slot).get(
+        details.get(slot).get_with(
             &state.get()?,
             SessionId { epoch, seq },
             &PathBuf::from(root),
             &oid,
             parent.as_deref(),
+            range.as_ref(),
         )
     })
     .await
@@ -167,11 +169,12 @@ pub async fn get_file_diff(
     parent: Option<String>,
     path: PathArg,
     old_path: Option<PathArg>,
+    range: Option<bool>,
 ) -> AppResult<FileDiff> {
     let state = state.inner().clone();
     let diffs = diffs.inner().clone();
     blocking(move || {
-        diffs.get(
+        diffs.get_with(
             &state.get()?,
             SessionId { epoch, seq },
             &PathBuf::from(root),
@@ -179,6 +182,7 @@ pub async fn get_file_diff(
             parent.as_deref(),
             &path,
             old_path.as_ref(),
+            range.unwrap_or(false),
         )
     })
     .await
@@ -306,6 +310,7 @@ pub fn dev_open_path() -> Option<String> {
 // diffs:N[:K][:slow][:pause] moves the file selection of the commit tab (M5a measurements).
 // tabs:R1,R2,R3[:F][:L][:close] and tabs-max:R open several commit tabs; parent:N[:P] switches
 // the parent of a merge; limit:N:F times a file near the line limit (M5b).
+// range:A:B[:open] selects rows A to B as a range and can open its tab (multi-commit-diff).
 // Returns "end", "sweep", "step[:N]", "step-closed[:N]", "details", "tab:…" or nothing.
 #[tauri::command]
 pub fn dev_autoscroll() -> Option<String> {
@@ -321,6 +326,7 @@ pub fn dev_autoscroll() -> Option<String> {
             || is_tabs_mode(&v)
             || is_parent_mode(&v)
             || is_limit_mode(&v)
+            || is_range_mode(&v)
             || is_menu_mode(&v) =>
         {
             Some(v)
@@ -359,6 +365,16 @@ fn is_tabs_mode(v: &str) -> bool {
     let parts: Vec<&str> = rest.split(':').collect();
     let rows: Vec<&str> = parts[0].split(',').collect();
     parts.len() <= 3 && !rows.is_empty() && rows.iter().all(|p| num(p)) && parts[1..].iter().all(|p| num(p))
+}
+
+// range:A:B[:open] (multi-commit-diff): select rows A to B as a range; `:open` opens its tab.
+fn is_range_mode(v: &str) -> bool {
+    let Some(rest) = v.strip_prefix("range:") else {
+        return false;
+    };
+    let rest = rest.strip_suffix(":open").unwrap_or(rest);
+    let parts: Vec<&str> = rest.split(':').collect();
+    parts.len() == 2 && parts.iter().all(|p| p.parse::<u32>().is_ok())
 }
 
 // menu:<event> (M6): send the event of a menu item from Rust after the start.
@@ -474,7 +490,10 @@ fn parse_window(v: &str) -> Option<WindowPlace> {
 
 #[cfg(test)]
 mod tests {
-    use super::{WindowPlace, is_diffs_mode, is_limit_mode, is_parent_mode, is_tab_mode, is_tabs_mode, parse_window};
+    use super::{
+        WindowPlace, is_diffs_mode, is_limit_mode, is_parent_mode, is_range_mode, is_tab_mode, is_tabs_mode,
+        parse_window,
+    };
 
     #[test]
     fn window_places() {
@@ -519,6 +538,12 @@ mod tests {
 
     #[test]
     fn parent_modes() {
+        for ok in ["range:1:5", "range:5:1:open"] {
+            assert!(is_range_mode(ok), "{ok}");
+        }
+        for bad in ["range", "range:1", "range:1:x", "range:1:2:3", "range:1:2:close"] {
+            assert!(!is_range_mode(bad), "{bad}");
+        }
         for ok in ["parent:0", "parent:0:1"] {
             assert!(is_parent_mode(ok), "{ok}");
         }

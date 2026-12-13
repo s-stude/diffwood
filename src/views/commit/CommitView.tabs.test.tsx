@@ -3,7 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createDetailsStore, type DetailsDeps } from "../../app/details";
 import { createFileDiffStore, type FileDiffDeps } from "../../app/fileDiff";
-import { createTabsStore, type TabsStore } from "../../app/tabs";
+import { createTabsStore, type TabRange, type TabsStore } from "../../app/tabs";
+import { commitRange } from "../../services/range";
 import { fakeMonaco, type FakeView } from "../../test/fakeMonaco";
 import type { ChangedFile, Commit, CommitDetails, FileDiff, SessionId } from "../../services/types";
 import CommitView from "./CommitView";
@@ -111,16 +112,22 @@ function setup(
   opts: { auto?: boolean; files?: (oid: string, base: string | null) => string[] } = {},
 ) {
   const auto = opts.auto ?? true;
-  const reads: ({ oid: string; base: string | null } & Deferred<CommitDetails>)[] = [];
+  const reads: ({ oid: string; base: string | null; range?: unknown } & Deferred<CommitDetails>)[] =
+    [];
   const closes: SessionId[] = [];
-  const diffReads: ({ oid: string; base: string | null; path: string } & Deferred<FileDiff>)[] = [];
+  const diffReads: ({
+    oid: string;
+    base: string | null;
+    path: string;
+    range?: boolean;
+  } & Deferred<FileDiff>)[] = [];
   const diffCloses: SessionId[] = [];
   let seq = 0;
   const files = opts.files ?? (() => ["f.txt", "g.txt"]);
   const deps: DetailsDeps = {
-    getCommitDetails: (_i, _r, oid, base) =>
+    getCommitDetails: (_i, _r, oid, base, range) =>
       new Promise((resolve, reject) => {
-        reads.push({ oid, base, resolve, reject });
+        reads.push({ oid, base, range, resolve, reject });
         if (auto) resolve(detailsOf(oid, base, files(oid, base)));
       }),
     closeDetails: async (i) => {
@@ -130,9 +137,9 @@ function setup(
     delayMs: 0,
   };
   const diffDeps: FileDiffDeps = {
-    getFileDiff: (_i, _r, oid, base, path) =>
+    getFileDiff: (_i, _r, oid, base, path, _old, range) =>
       new Promise((resolve, reject) => {
-        diffReads.push({ oid, base, path: path.text, resolve, reject });
+        diffReads.push({ oid, base, path: path.text, range, resolve, reject });
         const text = `${oid.slice(0, 1)}:${path.text}`;
         if (auto) resolve({ state: "text", old: side(text), new: side(`${text}!`) });
       }),
@@ -700,5 +707,100 @@ describe("sidebar message (Task 5)", () => {
     await waitFor(() => expect(block.textContent).toBe(long + body));
     expect(block.querySelector("p")?.className).toContain("whitespace-pre-wrap");
     expect(screen.getByRole("tree").closest(".flex-1")).toBeTruthy();
+  });
+});
+
+describe("CommitView: range tab (docs/plans/completed/multi-commit-diff.md, Task 3)", () => {
+  const M = mk("m", [P1, P2]);
+  const O = mk("o", [P2]);
+  const range = (rows: Commit[]): TabRange => ({
+    ...commitRange(rows),
+    oldestCommit: rows[rows.length - 1],
+  });
+
+  it("reads details with the range and file diffs with the range flag; header says Base; no commit bar", async () => {
+    const { tabs, reads, diffReads } = setup();
+    const r = range([M, O]);
+    act(() => tabs.getState().open(M, { range: r }));
+    await showing("m:f.txt");
+    expect(reads[0]).toMatchObject({
+      oid: M.oid,
+      base: P2,
+      range: { oldest: O.oid, commits: [M.oid, O.oid] },
+    });
+    expect(diffReads[0]).toMatchObject({ oid: M.oid, base: P2, path: "f.txt", range: true });
+    expect(screen.getByText(/^Base/)).toBeTruthy();
+    expect(screen.queryByTestId("commit-bar")).toBeNull();
+    expect(screen.getByTestId("tab-message").textContent).toBe("2 commits");
+    expect(screen.getByText("ooooooo – mmmmmmm (both included)")).toBeTruthy();
+  });
+
+  it("a range the backend refuses shows the warning without Retry", async () => {
+    const { tabs, reads } = setup({ auto: false });
+    act(() => tabs.getState().open(M, { range: range([M, O]) }));
+    await waitFor(() => expect(reads).toHaveLength(1));
+    act(() =>
+      reads[0].reject({
+        code: "range_invalid",
+        message: "The selected commits are not one line of history.",
+      }),
+    );
+    await settle();
+    expect(screen.getByText("The selected commits are not one line of history.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("the single tab and the range tab of the same newest commit keep their own details", async () => {
+    const { tabs, reads } = setup();
+    act(() => tabs.getState().open(M, { range: range([M, O]) }));
+    await showing("m:f.txt");
+    act(() => tabs.getState().open(M));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    expect(reads[1]).toMatchObject({ oid: M.oid, base: P1 });
+    expect(reads[1].range).toBeUndefined();
+    expect(screen.getByTestId("commit-bar")).toBeTruthy();
+  });
+});
+
+describe("CommitView: range base notice (Codex msg-007 item 4)", () => {
+  const M = mk("m", [P1, P2]);
+  const range = (rows: Commit[]): TabRange => ({
+    ...commitRange(rows),
+    oldestCommit: rows[rows.length - 1],
+  });
+
+  it("a range ending at a merge names the oldest commit's first parent, not the merge's", async () => {
+    const { tabs } = setup();
+    act(() => tabs.getState().open(M, { range: range([M, mk("o", [P2])]) }));
+    await showing("m:f.txt");
+    expect(
+      screen.getByText("Compared with 2222222, the first parent of the oldest selected commit"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/first parent 1111111/)).toBeNull();
+  });
+
+  it("a refused shallow range names no base (Codex msg-009 item 2)", async () => {
+    const { tabs, reads } = setup({ auto: false });
+    act(() => tabs.getState().open(M, { range: range([M, mk("r", [])]) }));
+    await waitFor(() => expect(reads).toHaveLength(1));
+    act(() =>
+      reads[0].reject({
+        code: "range_invalid",
+        message: "The changes are not known: the selection reaches the end of this shallow clone.",
+      }),
+    );
+    await settle();
+    expect(screen.getByText(/the selection reaches the end of this shallow clone/)).toBeTruthy();
+    expect(screen.queryByText(/^Compared with/)).toBeNull();
+  });
+
+  it("a root-inclusive range says it compares with the empty tree", async () => {
+    const { tabs, reads } = setup();
+    act(() => tabs.getState().open(M, { range: range([M, mk("r", [])]) }));
+    await showing("m:f.txt");
+    expect(reads[0].base).toBeNull();
+    expect(
+      screen.getByText("Compared with the empty tree: the oldest selected commit is a root commit"),
+    ).toBeTruthy();
   });
 });

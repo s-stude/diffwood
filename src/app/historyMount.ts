@@ -50,8 +50,8 @@ export const historyDeps: HistoryDeps = {
 
 export function detailsDepsFor(slot: DetailsSlot): DetailsDeps {
   return {
-    getCommitDetails: (intent, root, oid, parent) =>
-      getCommitDetails(slot, intent, root, oid, parent),
+    getCommitDetails: (intent, root, oid, parent, range) =>
+      getCommitDetails(slot, intent, root, oid, parent, range),
     closeDetails: (intent) => closeDetails(slot, intent),
     nextIntent: intents.next,
   };

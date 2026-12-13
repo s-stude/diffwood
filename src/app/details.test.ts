@@ -377,3 +377,57 @@ describe("details cache (commit tabs)", () => {
     expect(reads.map((r) => r.oid)).toEqual(["a", "b", "a"]);
   });
 });
+
+describe("range details (docs/plans/completed/multi-commit-diff.md, Task 3)", () => {
+  it("the selection identity is part of the key and the cache key; the range reaches the read", async () => {
+    const { commitRange } = await import("../services/range");
+    const c = (n: string) => ({ oid: n.repeat(40), parents: [], author: "", time: 0, subject: n });
+    const pair = commitRange([c("n"), c("o")]);
+    const triple = commitRange([c("n"), c("x"), c("o")]);
+    const reads: { range?: unknown; resolve: (d: CommitDetails) => void }[] = [];
+    const deps: DetailsDeps = {
+      getCommitDetails: (_i, _r, _oid, _base, range) =>
+        new Promise((resolve) => reads.push({ range, resolve })),
+      closeDetails: async () => undefined,
+      nextIntent: async () => ({ epoch: 1, seq: 1 }),
+      delayMs: 0,
+    };
+    const store = createDetailsStore("/r", deps, { cache: {} });
+    const n = "n".repeat(40);
+    store.getState().show(n, "b", pair);
+    await flush();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(reads[0].range).toEqual({ oldest: pair.oldest, commits: pair.commits });
+    reads[0].resolve(details(n));
+    await flush();
+    expect(store.getState().details?.oid).toBe(n);
+    store.getState().show(n, "b", triple);
+    expect(store.getState().details).toBeNull();
+    await vi.advanceTimersByTimeAsync(10);
+    await flush();
+    expect(reads).toHaveLength(2);
+    store.getState().show(n, "b", pair);
+    expect(store.getState().details?.oid).toBe(n);
+    expect(store.getState().key?.range?.id).toBe(pair.id);
+    expect(reads).toHaveLength(2);
+  });
+});
+
+describe("same key after an error (Codex msg-007 item 3)", () => {
+  it("reads again; the same key after a success still does nothing", async () => {
+    const { store, reads } = setup();
+    store.getState().show("a", null);
+    await vi.advanceTimersByTimeAsync(60);
+    reads[0].reject({ code: "range_invalid", message: "not one line" });
+    await flush();
+    expect(store.getState().error?.code).toBe("range_invalid");
+    store.getState().show("a", null);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(reads).toHaveLength(2);
+    reads[1].resolve(details("a"));
+    await flush();
+    store.getState().show("a", null);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(reads).toHaveLength(2);
+  });
+});

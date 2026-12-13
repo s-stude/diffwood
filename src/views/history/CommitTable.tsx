@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useStore } from "zustand";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronsLeftRight, ChevronsRightLeft, TriangleAlert, X } from "lucide-react";
-import { HEAD_REV, type HistoryStore } from "../../app/history";
+import { HEAD_REV, rangeHigh, rangeLow, type HistoryStore } from "../../app/history";
 import { fullDate, shortDate } from "../../services/format";
 import type { GraphRows } from "../../graph/rows";
 import { refsAt, type Label } from "../../services/refsAt";
@@ -182,12 +182,15 @@ export default function CommitTable({ store, onOpen }: Props) {
   const shallow = useStore(store, (s) => s.shallow);
   const expanded = useStore(store, (s) => s.allLanes);
   const selection = useStore(store, (s) => s.selection);
+  const low = useStore(store, rangeLow);
+  const high = useStore(store, rangeHigh);
   const {
     retry,
     loadMore,
     dismissNotice,
     toggleAllLanes,
     selectAt,
+    extendAt,
     reportFirstVisible,
     reportPageRows,
   } = store.getState();
@@ -314,14 +317,17 @@ export default function CommitTable({ store, onOpen }: Props) {
             const c = list.commitAt(item.index);
             const style = { transform: `translateY(${item.start}px)` };
             if (c) {
-              const on = c.oid === selectedOid;
+              const on = c.oid === selectedOid || (item.index >= low && item.index <= high);
               return (
                 <div
                   key={c.oid}
                   style={style}
                   role="row"
                   aria-selected={on}
-                  onClick={() => selectAt(item.index)}
+                  onMouseDown={(e) => {
+                    if (e.shiftKey) e.preventDefault();
+                  }}
+                  onClick={(e) => (e.shiftKey ? extendAt(item.index) : selectAt(item.index))}
                   onDoubleClick={onOpen ? () => onOpen(c) : undefined}
                   className={`absolute top-0 left-0 flex h-7 w-full cursor-default items-center border-b border-[#f3f3f5] ${on ? "bg-sel" : "hover:bg-[#f6f8fc]"}`}
                 >
