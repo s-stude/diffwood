@@ -1,5 +1,31 @@
 # Diffwood release notes
 
+## 1.1.0 — 2026-12-13
+
+Diffwood 1.1.0 adds two features to the history and the file diffs. The requirements, the install steps and the saved settings file are the same as in 1.0.0 (below).
+
+### New
+
+- **Commit ranges.** In History, ⇧-click a second commit, or use ⇧↑ ⇧↓, to select adjacent commits of one line of history. The details panel becomes "Commit range": the number of commits, the first and last short hashes, their dates, up to 8 subjects and the combined changed files. A copy button gives the matching `git diff` command. Enter, **Open in tab** or a double-click on a file opens one diff of the whole range in a tab, with the usual file diff view.
+  - The range diff compares the first parent of the oldest selected commit with the newest one. A range that includes the first commit of the repository compares with an empty tree.
+  - Diffwood checks each selection with Git. A selection that is not one line of history (for example two branches, or only part of a merged branch) shows a warning and opens no tab. A merge commit as the oldest commit is compared with its first parent, as in the details of one commit.
+- **Word wrap in file diffs.** The **Wrap** button in the diff header wraps long lines on both sides. The choice applies to all tabs and is saved with the other preferences (default: off).
+
+### Keyboard shortcuts
+
+New in History: ⇧↑ ⇧↓ selects a range of commits (or ⇧-click), and Enter opens the commit or the range in a tab. Help → Keyboard Shortcuts (⌘/) shows the full list.
+
+### Install
+
+1. Open `Diffwood_1.1.0_aarch64.dmg`.
+2. Drag **Diffwood** to **Applications**. If 1.0.0 is installed, replace it. Your settings stay.
+3. Do the "Open Anyway" steps of 1.0.0 (below) once for this version.
+
+### Known limits
+
+- A range must be adjacent commits of one line of history. You cannot select separate commits (⌘-click).
+- The limits of 1.0.0 (below) still apply.
+
 ## 1.0.0 — 2026-12-09
 
 Diffwood is a read-only Git explorer for macOS. It shows branches, the commit history with its graph, commit details and file diffs. It never changes a repository: it runs only Git commands that read.
