@@ -39,6 +39,7 @@ type Props = {
   input: DiffInput | null;
   sides?: { old: boolean; new: boolean } | null;
   mode: DiffMode;
+  wrap?: boolean;
   shown?: boolean;
   views?: ViewStore;
   change?: () => number | null;
@@ -101,6 +102,7 @@ export default function DiffViewer({
   input,
   sides = null,
   mode,
+  wrap = false,
   shown = true,
   views,
   change,
@@ -152,9 +154,20 @@ export default function DiffViewer({
     };
   }, []);
 
+  // Inline mode sets `wordWrapOverride2: "off"` on the hidden original side, and side by side mode
+  // does not clear it (Monaco 0.58.0 `diffEditorEditors.js`), so the original side would not wrap
+  // again; "inherit" clears it.
   useEffect(() => {
-    live.current?.editor.updateOptions({ renderSideBySide: mode === "split" });
+    live.current?.editor.updateOptions({
+      renderSideBySide: mode === "split",
+      wordWrapOverride2: "inherit",
+    });
   }, [ready, mode]);
+
+  // `diffWordWrap` applies to both sides (Monaco 0.58.0 `diffEditorEditors.js`).
+  useEffect(() => {
+    live.current?.editor.updateOptions({ diffWordWrap: wrap ? "on" : "off" });
+  }, [ready, wrap]);
 
   useEffect(() => {
     const l = live.current;

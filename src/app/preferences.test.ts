@@ -19,6 +19,7 @@ afterEach(() => vi.restoreAllMocks());
 const valid = () => ({
   version: 1,
   diffMode: "inline",
+  diffWrap: true,
   sidebarWidth: 300,
   drawerWidth: 400,
   repositories: {
@@ -41,6 +42,7 @@ describe("parsePreferences", () => {
 
   it.each([
     ["diffMode", "both", "split"],
+    ["diffWrap", "on", false],
     ["sidebarWidth", "wide", 240],
     ["drawerWidth", null, 320],
   ] as const)("a wrong %s gets its default, the others stay", (field, bad, fallback) => {

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, WrapText } from "lucide-react";
 import type { DiffMode } from "../../app/tabs";
 import type { ChangedFile, FileStatus } from "../../services/types";
 
@@ -24,6 +24,8 @@ type Props = {
   file: ChangedFile;
   mode: DiffMode;
   onMode: (mode: DiffMode) => void;
+  wrap: boolean;
+  onWrap: (wrap: boolean) => void;
   // null: no current change yet ("– / N").
   change: number | null;
   changes: number;
@@ -32,11 +34,13 @@ type Props = {
 };
 
 // The diff header (mock `commitMainHtml()`): status, folder and name, old path, counts, the
-// change counter and the side by side / inline switch.
+// change counter, the word wrap toggle and the side by side / inline switch.
 export default function DiffHeader({
   file,
   mode,
   onMode,
+  wrap,
+  onWrap,
   change,
   changes,
   onPrevious,
@@ -104,6 +108,16 @@ export default function DiffHeader({
           <ChevronDown size={14} />
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => onWrap(!wrap)}
+        aria-pressed={wrap}
+        title="Word wrap"
+        className={`flex h-[26px] shrink-0 items-center gap-1 rounded-md px-2 text-[12px] ${wrap ? "bg-[#efeff1] font-medium" : "text-mute hover:bg-[#f0f1f3]"}`}
+      >
+        <WrapText size={14} />
+        Wrap
+      </button>
       <div className="flex shrink-0 rounded-md bg-[#efeff1] p-[2px] text-[12px]">
         {modeButton("split", "Side by side")}
         {modeButton("inline", "Inline")}

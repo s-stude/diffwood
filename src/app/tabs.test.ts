@@ -168,6 +168,17 @@ describe("tabs", () => {
     expect(createTabsStore().getState().diffMode).toBe("split");
   });
 
+  it("the word wrap comes from the options and each change is reported once", () => {
+    const onDiffWrap = vi.fn();
+    const tabs = createTabsStore({ diffWrap: true, onDiffWrap });
+    expect(tabs.getState().diffWrap).toBe(true);
+    tabs.getState().setDiffWrap(true);
+    expect(onDiffWrap).not.toHaveBeenCalled();
+    tabs.getState().setDiffWrap(false);
+    expect(onDiffWrap).toHaveBeenCalledWith(false);
+    expect(createTabsStore().getState().diffWrap).toBe(false);
+  });
+
   it("a new tab starts with the saved commit folders; toggles are written through", () => {
     let saved: string[] = [];
     const tabs = createTabsStore({

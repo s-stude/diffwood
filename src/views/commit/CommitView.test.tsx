@@ -181,6 +181,19 @@ describe("CommitView", () => {
     expect(tabs.getState().diffMode).toBe("inline");
     expect(editor.options.renderSideBySide).toBe(false);
     expect(screen.queryByText(/^Parent ·/)).toBeNull();
+    expect(editor.options.diffWordWrap).toBe("off");
+    const wrap = screen.getByRole("button", { name: "Wrap" });
+    expect(wrap.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(wrap);
+    expect(tabs.getState().diffWrap).toBe(true);
+    expect(wrap.getAttribute("aria-pressed")).toBe("true");
+    expect(editor.options.diffWordWrap).toBe("on");
+    fireEvent.click(screen.getByRole("button", { name: "Side by side" }));
+    expect(editor.options).toMatchObject({
+      renderSideBySide: true,
+      diffWordWrap: "on",
+      wordWrapOverride2: "inherit",
+    });
   });
 
   it("shows added and deleted column titles", async () => {

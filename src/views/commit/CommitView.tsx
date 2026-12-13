@@ -227,6 +227,7 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
   const error = useStore(fileDiff, (s) => s.error);
   const loading = useStore(fileDiff, (s) => s.loading);
   const mode = useStore(tabs, (s) => s.diffMode);
+  const wrap = useStore(tabs, (s) => s.diffWrap);
   const showLoading = useDelayed(loading, LOADING_DELAY);
   const [result, setResult] = useState<DiffResult | null>(null);
   const owner = target?.tabId ?? null;
@@ -329,6 +330,8 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
             file={file}
             mode={mode}
             onMode={tabs.getState().setDiffMode}
+            wrap={wrap}
+            onWrap={tabs.getState().setDiffWrap}
             change={index}
             changes={list.length}
             onPrevious={() => go(-1)}
@@ -378,6 +381,7 @@ function DiffArea({ target, file, shown, tabs, fileDiff, onStep }: AreaProps) {
           sides={diff?.state === "text" ? { old: diff.old !== null, new: diff.new !== null } : null}
           input={input}
           mode={mode}
+          wrap={wrap}
           shown={shown}
           views={views}
           change={change}

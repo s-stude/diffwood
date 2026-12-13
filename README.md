@@ -8,10 +8,10 @@
 
 - **History and graph.** All local branches, remote branches and tags in one sidebar, with a search field. The commit table shows the graph, the message, the refs, the author, the date and the hash. It stays fast with very long histories (50 000+ commits).
 - **Commit details.** Click a commit to see the full message, the author, the date, the parents, the refs and the changed files as a folder tree with a file filter.
-- **Side-by-side and inline diffs.** Open a commit in its own tab to read each file diff with syntax colors. Unchanged code folds away. Go to the previous or next file (↑ ↓) and the previous or next change (⌥↑ ⌥↓).
+- **Side-by-side and inline diffs.** Open a commit in its own tab to read each file diff with syntax colors. Unchanged code folds away, and long lines can wrap. Go to the previous or next file (↑ ↓) and the previous or next change (⌥↑ ⌥↓).
 - **Tabs.** Keep many commits open at once. ⌘1…9 goes to a tab, ⌘W or a middle click closes it.
 - **Keyboard first.** Each main action has a key. ⌘/ shows the full list.
-- **It remembers.** Recent repositories, panel widths, the diff mode, collapsed folders and the window size and position stay the same after a restart.
+- **It remembers.** Recent repositories, panel widths, the diff mode and word wrap, collapsed folders and the window size and position stay the same after a restart.
 - **Safe by design.** Diffwood only reads. You can open any repository and change nothing in it.
 
 ![Commit details: message, metadata and changed files](docs/screenshots/details.png)

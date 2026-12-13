@@ -99,8 +99,10 @@ function connectPrefs(store: HistoryStore, root: string, prefs: PrefsAccess): ()
 function tabsWithPrefs(root: string, prefs: PrefsAccess): TabsStore {
   return createTabsStore({
     diffMode: prefs.get().diffMode,
+    diffWrap: prefs.get().diffWrap,
     commitFolders: () => repoPrefs(prefs.get(), root).commitFolders,
     onDiffMode: (diffMode) => prefs.set((p) => ({ ...p, diffMode })),
+    onDiffWrap: (diffWrap) => prefs.set((p) => ({ ...p, diffWrap })),
     onFolderToggle: (key, collapsed) =>
       prefs.set((p) =>
         withRepo(p, root, {

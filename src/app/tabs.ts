@@ -28,6 +28,7 @@ export type TabsState = {
   tabs: ReadonlyMap<string, CommitTab>;
   notice: string | null;
   diffMode: DiffMode;
+  diffWrap: boolean;
   open: (commit: Commit, opts?: OpenOptions) => void;
   close: (id?: string) => void;
   activate: (id: TabId) => void;
@@ -38,6 +39,7 @@ export type TabsState = {
   setFilter: (filter: string) => void;
   toggleFolder: (key: string) => void;
   setDiffMode: (mode: DiffMode) => void;
+  setDiffWrap: (wrap: boolean) => void;
   dismissNotice: () => void;
 };
 
@@ -57,13 +59,16 @@ export function targetTab(s: Pick<TabsState, "active" | "retained" | "tabs">): C
   return id === null ? null : (s.tabs.get(id) ?? null);
 }
 
-// The saved preferences (docs/plans/completed/m6-desktop.md, Preferences): the diff mode is app-wide; a new
+// The saved preferences (docs/plans/completed/m6-desktop.md, Preferences): the diff mode and the word
+// wrap are app-wide; a new
 // tab starts with a copy of the repository's `commitFolders`, and each folder toggle is written
 // through to it.
 export type TabsOptions = {
   diffMode?: DiffMode;
+  diffWrap?: boolean;
   commitFolders?: () => readonly string[];
   onDiffMode?: (mode: DiffMode) => void;
+  onDiffWrap?: (wrap: boolean) => void;
   onFolderToggle?: (key: string, collapsed: boolean) => void;
 };
 
@@ -87,6 +92,7 @@ export function createTabsStore(options: TabsOptions = {}): TabsStore {
       tabs: new Map(),
       notice: null,
       diffMode: options.diffMode ?? "split",
+      diffWrap: options.diffWrap ?? false,
 
       open: (commit, opts = {}) => {
         const id = commit.oid;
@@ -176,6 +182,11 @@ export function createTabsStore(options: TabsOptions = {}): TabsStore {
         if (diffMode === get().diffMode) return;
         set({ diffMode });
         options.onDiffMode?.(diffMode);
+      },
+      setDiffWrap: (diffWrap) => {
+        if (diffWrap === get().diffWrap) return;
+        set({ diffWrap });
+        options.onDiffWrap?.(diffWrap);
       },
       dismissNotice: () => set({ notice: null }),
     };

@@ -14,6 +14,7 @@ export type RepoPrefs = {
 export type Preferences = {
   version: 1;
   diffMode: DiffMode;
+  diffWrap: boolean;
   sidebarWidth: number;
   drawerWidth: number;
   repositories: Record<string, RepoPrefs>;
@@ -42,6 +43,7 @@ export function defaultPreferences(): Preferences {
   return {
     version: 1,
     diffMode: "split",
+    diffWrap: false,
     sidebarWidth: SIDEBAR_WIDTH,
     drawerWidth: DRAWER_WIDTH,
     repositories: {},
@@ -127,6 +129,8 @@ export function parsePreferences(raw: unknown): { prefs: Preferences; newer: boo
   if (raw.version !== PREFERENCES_VERSION) warn("version");
   if (raw.diffMode === "split" || raw.diffMode === "inline") prefs.diffMode = raw.diffMode;
   else if (raw.diffMode !== undefined) warn("diffMode");
+  if (typeof raw.diffWrap === "boolean") prefs.diffWrap = raw.diffWrap;
+  else if (raw.diffWrap !== undefined) warn("diffWrap");
   prefs.sidebarWidth = parseWidth(
     raw.sidebarWidth,
     SIDEBAR_MIN,
